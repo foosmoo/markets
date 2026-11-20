@@ -11,11 +11,13 @@ from __future__ import annotations
 import json
 import math
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
+from functools import cache
 from pathlib import Path
 from typing import Any, Final
 from zoneinfo import ZoneInfo
 
+import exchange_calendars as xcals
 import numpy as np
 import pandas as pd
 import requests
@@ -25,6 +27,38 @@ BINANCE_KLINES_URL: Final[str] = "https://data-api.binance.vision/api/v3/klines"
 NY_TZ: Final[str] = "America/New_York"
 NY_ZONE: Final[ZoneInfo] = ZoneInfo(NY_TZ)
 DATA_DIR: Final[Path] = Path(__file__).resolve().parent / "data"
+RTH_OPEN_MINS: Final[int] = 9 * 60 + 30
+RTH_CLOSE_MINS: Final[int] = 16 * 60
+
+
+@cache
+def nyse_calendar() -> xcals.ExchangeCalendar:
+    return xcals.get_calendar("XNYS")
+
+
+def rth_close_minutes(cycle_dates: pd.Series) -> pd.Series:
+    """
+    Maps each ET cycle date to its NYSE close in minutes from 00:00 ET
+    (960 normally, 780 on 13:00 early-close days) or NaN when the market is closed.
+    """
+    cal = nyse_calendar()
+    closes: dict[date, float] = {}
+    for d in pd.unique(cycle_dates):
+        ts = pd.Timestamp(d)
+        if ts < cal.first_session or ts > cal.last_session or not cal.is_session(ts):
+            closes[d] = np.nan
+            continue
+        close_et = cal.session_close(ts).tz_convert(NY_TZ)
+        closes[d] = float(close_et.hour * 60 + close_et.minute)
+    return cycle_dates.map(closes)
+
+
+def previous_trading_day(d: date) -> date | None:
+    cal = nyse_calendar()
+    ts = pd.Timestamp(d)
+    if ts <= cal.first_session or ts > cal.last_session:
+        return None
+    return cal.date_to_session(ts - pd.Timedelta(days=1), direction="previous").date()
 
 
 def fetch_binance_klines(
@@ -91,26 +125,31 @@ def assign_sessions(df: pd.DataFrame) -> pd.DataFrame:
     """
     Tags each 5m candle with:
       1. `et_cycle_date`: anchored at 16:00 ET (so 16:00 ET Day T-1 -> 15:55 ET Day T share Day T).
-      2. `session`: US_AH, APAC, EU_LDN, or US_RTH.
-      3. `is_brrny`: True for 15:00 - 16:00 ET (CME CF BRRNY fixing hour).
+      2. `is_trading_cycle`: True when the cycle date is an NYSE session (excludes weekends and holidays).
+      3. `rth_close_mins`: that session's close in minutes from 00:00 ET (780 on 13:00 early closes).
+      4. `session`: US_AH, APAC, EU_LDN, or US_RTH. On early-close days US_RTH ends at the
+         early close and the remainder of the afternoon is tagged US_AH.
+      5. `is_brrny`: True for 15:00 - 16:00 ET (CME CF BRRNY fixing hour).
     """
     out = df.copy()
     ny_wall = out["dt_et"].dt.tz_localize(None)
 
     # +8h shifts 16:00:00 ET to 00:00:00 of the next calendar date
     out["et_cycle_date"] = (ny_wall + pd.Timedelta(hours=8)).dt.date
-    out["is_weekend_cycle"] = pd.to_datetime(out["et_cycle_date"]).dt.day_of_week >= 5
+    out["rth_close_mins"] = rth_close_minutes(out["et_cycle_date"])
+    out["is_trading_cycle"] = out["rth_close_mins"].notna()
 
     # Minutes from midnight in New York wall-clock time
     mins = ny_wall.dt.hour * 60 + ny_wall.dt.minute
+    rth_close = out["rth_close_mins"].fillna(RTH_CLOSE_MINS)
 
     # Session boundaries in minutes from 00:00 ET:
     # 03:00 = 180, 09:30 = 570, 15:00 = 900, 16:00 = 960, 20:00 = 1200
     conds = [
-        (mins >= 960) & (mins < 1200),  # 16:00 - 20:00 ET
-        (mins >= 1200) | (mins < 180),  # 20:00 - 03:00 ET
-        (mins >= 180) & (mins < 570),   # 03:00 - 09:30 ET
-        (mins >= 570) & (mins < 960),   # 09:30 - 16:00 ET
+        (mins >= rth_close) & (mins < 1200),  # RTH close (normally 16:00) - 20:00 ET
+        (mins >= 1200) | (mins < 180),        # 20:00 - 03:00 ET
+        (mins >= 180) & (mins < 570),         # 03:00 - 09:30 ET
+        (mins >= 570) & (mins < rth_close),   # 09:30 - RTH close ET
     ]
     choices = ["US_AH", "APAC", "EU_LDN", "US_RTH"]
     out["session"] = np.select(conds, choices, default="OTHER")
@@ -145,17 +184,18 @@ def summarize_window(slice_df: pd.DataFrame, hours: float) -> dict[str, float]:
 
 def build_daily_session_table(df: pd.DataFrame) -> pd.DataFrame:
     """
-    Builds a weekday US-session table comparing Overnight Gap (including weekends on Monday)
+    Builds an NYSE-session table comparing Overnight Gap (spanning weekends and holidays)
     against US_AH/Wknd, APAC, EU_LDN, US_RTH (09:30-16:00 ET), and the 15:00-16:00 ET BRRNY fix.
     """
     records: list[dict[str, Any]] = []
-    # Filter to cycles that have a complete US_RTH session (78 five-minute candles = 6.5 hrs)
-    weekday_df = df[~df["is_weekend_cycle"]]
+    trading_df = df[df["is_trading_cycle"]]
 
-    for cycle_date, grp in weekday_df.groupby("et_cycle_date"):
+    for cycle_date, grp in trading_df.groupby("et_cycle_date"):
         rth = grp[grp["session"] == "US_RTH"]
-        if len(rth) < 78:
-            # Skip incomplete current day or partial first day
+        rth_hours = (float(grp["rth_close_mins"].iloc[0]) - RTH_OPEN_MINS) / 60.0
+        # Require a complete US_RTH session (78 five-minute candles, or 42 on a 13:00 early close)
+        if len(rth) < round(rth_hours * 12):
+            # Skip incomplete current day, partial first day, or days with missing klines
             continue
 
         apac = grp[grp["session"] == "APAC"]
@@ -167,7 +207,7 @@ def build_daily_session_table(df: pd.DataFrame) -> pd.DataFrame:
 
         s_apac = summarize_window(apac, len(apac) / 12.0) if len(apac) >= 80 else summarize_window(pd.DataFrame(), 7.0)
         s_eu = summarize_window(eu, len(eu) / 12.0) if len(eu) >= 75 else summarize_window(pd.DataFrame(), 6.5)
-        s_rth = summarize_window(rth, 6.5)
+        s_rth = summarize_window(rth, rth_hours)
         s_brrny = summarize_window(brrny, 1.0)
         s_off = (
             summarize_window(off_hours_same_cycle, off_hours_present)
@@ -195,14 +235,18 @@ def build_daily_session_table(df: pd.DataFrame) -> pd.DataFrame:
     if res.empty:
         return res
 
-    # Exact IBIT Overnight Gap: Prior Weekday RTH Close (16:00 ET) -> Current RTH Open (09:30 ET)
-    # On Mondays, this automatically spans Friday 16:00 ET -> Monday 09:30 ET.
-    res["prev_rth_close"] = res["rth_close"].shift(1)
+    # Exact IBIT Overnight Gap: Prior NYSE Session RTH Close -> Current RTH Open (09:30 ET).
+    # The prior session comes from the NYSE calendar, so Mondays span Friday's close and
+    # post-holiday sessions span the holiday. If that session's klines are incomplete the gap is
+    # left NaN rather than silently stretched across multiple sessions.
+    close_by_date = dict(zip(res["date"], res["rth_close"]))
+    res["prev_date"] = res["date"].map(previous_trading_day)
+    res["prev_rth_close"] = res["prev_date"].map(lambda d: close_by_date.get(d, np.nan)).astype(float)
     res["us_ah_wknd_ret%"] = ((res["apac_open"] - res["prev_rth_close"]) / res["prev_rth_close"]) * 100.0
     res["ibit_ovn_gap%"] = ((res["rth_open"] - res["prev_rth_close"]) / res["prev_rth_close"]) * 100.0
 
     cols_order = [
-        "date", "dow", "ibit_ovn_gap%", "us_ah_wknd_ret%", "apac_ret%", "eu_ret%",
+        "date", "dow", "prev_date", "ibit_ovn_gap%", "us_ah_wknd_ret%", "apac_ret%", "eu_ret%",
         "us_rth_ret%", "brrny_1h_ret%", "rth_range%",
         "rth_vol_M/hr", "off_vol_M/hr", "rth_taker_buy%"
     ]
@@ -211,21 +255,23 @@ def build_daily_session_table(df: pd.DataFrame) -> pd.DataFrame:
 
 def print_live_tracker(df: pd.DataFrame) -> dict[str, Any]:
     """
-    Measures all 5m candles elapsed since the last completed weekday US_RTH close (16:00 ET).
+    Measures all 5m candles elapsed since the last completed NYSE session's US_RTH close
+    (16:00 ET, or 13:00 ET on early-close days).
     Prints and returns the live developing IBIT overnight/weekend gap, range, hourly volume, and taker buy %.
     """
-    weekday_rth = df[(~df["is_weekend_cycle"]) & (df["session"] == "US_RTH")]
-    if weekday_rth.empty:
+    trading_rth = df[df["is_trading_cycle"] & (df["session"] == "US_RTH")]
+    if trading_rth.empty:
         return {}
 
-    # Find the last cycle date with a full 78-candle US_RTH session
-    rth_counts = weekday_rth.groupby("et_cycle_date").size()
-    full_dates = rth_counts[rth_counts >= 78].index
+    # Find the last cycle date with a full US_RTH session (78 candles, 42 on early closes)
+    rth_counts = trading_rth.groupby("et_cycle_date").size()
+    expected = trading_rth.groupby("et_cycle_date")["rth_close_mins"].first().sub(RTH_OPEN_MINS).div(5)
+    full_dates = rth_counts[rth_counts >= expected].index
     if len(full_dates) == 0:
         return {}
 
     last_full_date = full_dates[-1]
-    last_rth_df = weekday_rth[weekday_rth["et_cycle_date"] == last_full_date]
+    last_rth_df = trading_rth[trading_rth["et_cycle_date"] == last_full_date]
     anchor_close = float(last_rth_df["close"].iloc[-1])
     anchor_close_ms = int(last_rth_df["close_ms"].iloc[-1])
 
@@ -248,7 +294,9 @@ def print_live_tracker(df: pd.DataFrame) -> dict[str, Any]:
     tb_pct = (tb_vol / q_vol * 100.0) if q_vol > 0 else np.nan
 
     print("\n=== LIVE DEVELOPING GAP (SINCE LAST RTH CLOSE) ===")
-    print(f"Anchor RTH Close ({last_full_date} 16:00 ET) : ${anchor_close:,.2f}")
+    close_mins = int(last_rth_df["rth_close_mins"].iloc[0])
+    close_hhmm = f"{close_mins // 60:02d}:{close_mins % 60:02d}"
+    print(f"Anchor RTH Close ({last_full_date} {close_hhmm} ET) : ${anchor_close:,.2f}")
     print(f"Latest 5m Close  ({last_dt_et}) : ${curr_price:,.2f} ({hours_elapsed:.1f}h elapsed)")
     print(f"Developing IBIT Gap  : {live_gap_pct:+.2f}%  (Range: {live_range_pct:.2f}% | Low: ${low_p:,.2f} - High: ${high_p:,.2f})")
     print(f"Developing Flow      : ${vol_m_hr:,.1f}M/hr | Taker Buy: {tb_pct:.1f}%")
@@ -305,7 +353,7 @@ def persist_run(
     diagnostics: dict[str, Any],
 ) -> tuple[Path, Path]:
     """
-    1. Merges closed 5m klines into monthly files in data/klines_5m/ (deduplicated on open_ms).
+    1. Merges closed 5m klines into monthly gzipped CSVs in data/klines_5m/ (deduplicated on open_ms).
     2. Saves a point-in-time JSON snapshot to data/runs/YYYYMMDD/<unix_ms>_<tag>.json.
     """
     klines_dir = DATA_DIR / "klines_5m"
@@ -317,34 +365,20 @@ def persist_run(
 
     for ym, month_grp in store_df.groupby("ym"):
         chunk = month_grp.drop(columns=["ym"])
-        pq_path = klines_dir / f"{ym}.parquet"
         csv_path = klines_dir / f"{ym}.csv.gz"
 
-        try:
-            if pq_path.exists():
-                existing = pd.read_parquet(pq_path)
-                chunk = (
-                    pd.concat([existing, chunk], ignore_index=True)
-                    .drop_duplicates(subset=["open_ms"], keep="last")
-                    .sort_values("open_ms")
-                    .reset_index(drop=True)
-                )
-            chunk.to_parquet(pq_path, index=False)
-            last_kline_path = pq_path
-        except ImportError:
-            # Fallback to compressed CSV if pyarrow/fastparquet is not installed
-            if csv_path.exists():
-                existing = pd.read_csv(csv_path)
-                existing["dt_utc"] = pd.to_datetime(existing["open_ms"], unit="ms", utc=True)
-                existing["dt_et"] = existing["dt_utc"].dt.tz_convert(NY_TZ)
-                chunk = (
-                    pd.concat([existing, chunk], ignore_index=True)
-                    .drop_duplicates(subset=["open_ms"], keep="last")
-                    .sort_values("open_ms")
-                    .reset_index(drop=True)
-                )
-            chunk.to_csv(csv_path, index=False, compression="gzip")
-            last_kline_path = csv_path
+        if csv_path.exists():
+            existing = pd.read_csv(csv_path)
+            existing["dt_utc"] = pd.to_datetime(existing["open_ms"], unit="ms", utc=True)
+            existing["dt_et"] = existing["dt_utc"].dt.tz_convert(NY_TZ)
+            chunk = (
+                pd.concat([existing, chunk], ignore_index=True)
+                .drop_duplicates(subset=["open_ms"], keep="last")
+                .sort_values("open_ms")
+                .reset_index(drop=True)
+            )
+        chunk.to_csv(csv_path, index=False, compression="gzip")
+        last_kline_path = csv_path
 
     # Write point-in-time run snapshot
     now_utc = datetime.now(timezone.utc)
@@ -358,7 +392,8 @@ def persist_run(
     snap_path = run_dir / f"{unix_ms}_{tag}.json"
 
     serializable_table = daily_table.copy()
-    serializable_table["date"] = serializable_table["date"].astype(str)
+    for col in ("date", "prev_date"):
+        serializable_table[col] = serializable_table[col].map(lambda d: d.isoformat() if d else None)
 
     payload = _sanitize_for_json({
         "meta": {
