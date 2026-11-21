@@ -1047,27 +1047,32 @@ def cmd_deposit_watch(ctx: Context, args: argparse.Namespace) -> Output:
         }
         return _usdc_size(balances), summary, balances, deposits
 
-    baseline_size, _, _, baseline_deposits = snapshot()
+    reference = snapshot()
+    reference_size, _, _, reference_deposits = reference
     started = _time()
-    attempts = 0
-    landed: tuple[Decimal, Any, list[dict[str, Any]], set[str]] | None = None
+    attempts = 1
+    state = reference
+    # A deposit that landed before the first snapshot is still a credit, so
+    # treat an existing deposit transfer as landed rather than waiting forever.
+    landed = bool(reference_deposits)
 
-    while True:
+    while not landed:
         attempts += 1
-        current = snapshot()
-        size, summary, balances, deposits = current
-        if size > baseline_size or deposits - baseline_deposits:
-            landed = current
+        state = snapshot()
+        size, _, _, deposits = state
+        if deposits or size > reference_size:
+            landed = True
             break
         if _time() - started + args.interval > args.watch_timeout:
             break
         _sleep(args.interval)
 
-    if landed is None:
+    size, summary, balances, deposits = state
+    if not landed:
         return Output(
             data={
                 "account": credential.l2_address,
-                "usdc_before": str(baseline_size),
+                "usdc_before": str(reference_size),
                 "usdc_after": str(size),
                 "attempts": attempts,
                 "landed": False,
@@ -1079,21 +1084,19 @@ def cmd_deposit_watch(ctx: Context, args: argparse.Namespace) -> Output:
             exit_code=1,
         )
 
-    size, summary, balances, deposits = landed
-    new_deposits = deposits - baseline_deposits
     lines = [
         f"account        {summary.account}",
         f"status         {summary.status}",
-        f"usdc balance   {baseline_size} -> {size}",
-        f"new deposits   {len(new_deposits)}",
+        f"usdc balance   {reference_size} -> {size}",
+        f"deposit(s)     {len(deposits)}",
         f"elapsed        ~{_time() - started:.0f}s",
     ]
     return Output(
         data={
             "account": credential.l2_address,
-            "usdc_before": str(baseline_size),
+            "usdc_before": str(reference_size),
             "usdc_after": str(size),
-            "new_deposits": sorted(new_deposits),
+            "deposits": sorted(deposits),
             "attempts": attempts,
             "landed": True,
         },

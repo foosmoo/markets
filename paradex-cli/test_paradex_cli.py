@@ -646,10 +646,12 @@ def test_deposit_watch_detects_the_credit(monkeypatch, ctx):
 
         def fetch_balances(self):
             size = self.sizes[min(self.index, len(self.sizes) - 1)]
-            self.index += 1
             return {"results": [{"token": "USDC", "size": size}]}
 
         def fetch_transfers(self, params=None):
+            self.index += 1
+            if self.index <= 1:
+                return {"results": []}
             return {"results": [{"id": "t1", "kind": "DEPOSIT"}]}
 
     monkeypatch.setattr(cli, "_sleep", lambda _seconds: None)
@@ -883,3 +885,26 @@ def test_deposit_page_explains_a_dropped_transaction(monkeypatch, ctx):
 
     assert out.exit_code == 1
     assert "no gas was spent" in out.message
+
+
+def test_deposit_watch_reports_a_deposit_that_already_landed(monkeypatch, ctx):
+    store_credentials(ctx)
+
+    class LandedApi(FakeApi):
+        def fetch_account_summary(self):
+            return SimpleNamespace(account="0xabc", status="ACTIVE")
+
+        def fetch_balances(self):
+            return {"results": [{"token": "USDC", "size": "250"}]}
+
+        def fetch_transfers(self, params=None):
+            return {"results": [{"id": "t1", "kind": "DEPOSIT"}]}
+
+    monkeypatch.setattr(cli, "_sleep", lambda _seconds: None)
+    monkeypatch.setattr(cli, "make_authenticated_client", lambda env, cred, timeout: FakeClient(LandedApi()))
+
+    out = cli.cmd_deposit_watch(ctx, SimpleNamespace(watch_timeout=30, interval=1, limit=5))
+
+    assert out.exit_code == 0
+    assert out.data["landed"] is True
+    assert out.data["deposits"] == ["t1"]
