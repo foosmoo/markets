@@ -94,3 +94,12 @@ def test_serve_page_returns_none_on_timeout(capsys):
 
     assert payload is None
     assert "signing page:" in capsys.readouterr().out
+
+def test_rendered_script_has_no_unterminated_string_literals():
+    """A newline inside a JS string silently kills the whole page."""
+    html = render_page(PLAN)
+    script = html.split("<script>", 1)[1].split("</script>", 1)[0]
+    for number, line in enumerate(script.splitlines(), start=1):
+        for quote in ("'", '"'):
+            if line.count(quote) % 2:
+                raise AssertionError(f"line {number} has an odd number of {quote}: {line!r}")

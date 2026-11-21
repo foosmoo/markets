@@ -239,7 +239,8 @@ async function send() {
           gas: '0x' + step.gas.toString(16) }],
       });
       sent.push({ label: step.label, hash });
-      log(step.label + ' submitted ' + hash + (ETHERSCAN ? '\n  ' + ETHERSCAN + hash : ''));
+      log(step.label + ' submitted ' + hash);
+      if (ETHERSCAN) { log('  ' + ETHERSCAN + hash); }
 
       if (isLast) {
         setStatus('Step ' + (index + 1) + ' of ' + total + ': ' + step.label + ' submitted ('
