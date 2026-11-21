@@ -97,6 +97,8 @@ class Step:
     value_wei: int
     gas: int
     max_fee_per_gas: int
+    priority_fee_wei: int = 0
+    eip1559: bool = False
 
     @property
     def max_cost_wei(self) -> int:
@@ -245,6 +247,8 @@ def _gas(
         value_wei=value,
         gas=gas,
         max_fee_per_gas=fees.max_fee_per_gas,
+        priority_fee_wei=fees.priority_fee_wei,
+        eip1559=fees.is_eip1559,
     )
 
 
@@ -285,6 +289,8 @@ def _deposit_step(
             value_wei=call.value_wei,
             gas=gas,
             max_fee_per_gas=fees.max_fee_per_gas,
+            priority_fee_wei=fees.priority_fee_wei,
+            eip1559=fees.is_eip1559,
         )
 
     if fallback_gas is not None:
@@ -304,6 +310,8 @@ def _deposit_step(
             value_wei=call.value_wei,
             gas=fallback_gas,
             max_fee_per_gas=fees.max_fee_per_gas,
+            priority_fee_wei=fees.priority_fee_wei,
+            eip1559=fees.is_eip1559,
         )
 
     message = f"cannot estimate gas for {label}: no supported deposit encoding was accepted ({last_error})"
@@ -585,6 +593,8 @@ def plan_to_dict(plan: Plan) -> dict[str, Any]:
                 "value": hex(step.value_wei),
                 "gas": step.gas,
                 "max_fee_per_gas": step.max_fee_per_gas,
+                "max_priority_fee_per_gas": step.priority_fee_wei,
+                "eip1559": step.eip1559,
                 "max_cost_wei": step.max_cost_wei,
             }
             for step in plan.steps

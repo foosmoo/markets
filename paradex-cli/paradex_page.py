@@ -233,11 +233,13 @@ async function send() {
       setStatus('Step ' + (index + 1) + ' of ' + total + ': ' + step.label
         + ' - approve the prompt in your wallet.', 'warn2');
       log('sending ' + step.label + ' ...');
-      const hash = await window.ethereum.request({
-        method: 'eth_sendTransaction',
-        params: [{ from: account, to: step.to, data: step.data, value: step.value,
-          gas: '0x' + step.gas.toString(16) }],
-      });
+      const tx = { from: account, to: step.to, data: step.data, value: step.value,
+        gas: '0x' + step.gas.toString(16) };
+      if (step.eip1559) {
+        tx.maxFeePerGas = '0x' + step.max_fee_per_gas.toString(16);
+        tx.maxPriorityFeePerGas = '0x' + step.max_priority_fee_per_gas.toString(16);
+      }
+      const hash = await window.ethereum.request({ method: 'eth_sendTransaction', params: [tx] });
       sent.push({ label: step.label, hash });
       log(step.label + ' submitted ' + hash);
       if (ETHERSCAN) { log('  ' + ETHERSCAN + hash); }

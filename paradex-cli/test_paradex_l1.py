@@ -123,8 +123,9 @@ def test_fee_data_adds_headroom_over_the_base_fee():
     fees = EthRpc("http://rpc.invalid", http_client=FeeHttp({})).fee_data()
 
     assert fees.base_fee_wei == 10 * l1.GWEI
-    assert fees.priority_fee_wei == l1.GWEI
+    assert fees.priority_fee_wei == l1.GWEI  # the node's suggestion, above the floor
     assert fees.max_fee_per_gas == 21 * l1.GWEI
+    assert fees.is_eip1559 is True
     assert fees.max_cost_wei(100_000) == 100_000 * 21 * l1.GWEI
 
 
@@ -140,3 +141,19 @@ def test_fee_data_falls_back_to_legacy_pricing():
     fees = EthRpc("http://rpc.invalid", http_client=LegacyHttp({})).fee_data()
 
     assert fees == FeeData(0, 7 * l1.GWEI, 7 * l1.GWEI, 7 * l1.GWEI)
+
+def test_negligible_node_tip_is_lifted_to_the_floor():
+    class TinyTipHttp(FakeHttp):
+        def post(self, url, json):
+            if json["method"] == "eth_getBlockByNumber":
+                return FakeResponse({"jsonrpc": "2.0", "id": json["id"], "result": {"baseFeePerGas": hex(10 * l1.GWEI)}})
+            if json["method"] == "eth_gasPrice":
+                return FakeResponse({"jsonrpc": "2.0", "id": json["id"], "result": hex(11 * l1.GWEI)})
+            if json["method"] == "eth_maxPriorityFeePerGas":
+                return FakeResponse({"jsonrpc": "2.0", "id": json["id"], "result": hex(12_716)})
+            raise AssertionError(json["method"])
+
+    fees = EthRpc("http://rpc.invalid", http_client=TinyTipHttp({})).fee_data()
+
+    assert fees.priority_fee_wei == l1.MIN_PRIORITY_FEE_WEI
+    assert fees.max_fee_per_gas == 20 * l1.GWEI + l1.MIN_PRIORITY_FEE_WEI

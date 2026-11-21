@@ -104,6 +104,7 @@ Every command prints a table (or key/value block) by default; add `--json` for t
 - A warning is printed when less than `--min-eth-reserve` (default `0.01`) ETH would remain.
 - Every plan reports the estimated overhead in USD and as a share of the deposit, using Paradex's ETH mark price. It warns when the share exceeds `--max-fee-pct` (default `2`) or when the deposit is below `--min-deposit` (default `5` USD), because the message fee dominates tiny deposits.
 - `--strict` turns any warning into a blocker, and every plan prints a note that the deposit is controlled by the stored L2 key.
+- The plan pins `maxFeePerGas` and `maxPriorityFeePerGas` on each step, so the wallet cannot inflate the fee past the quoted overhead; the tip keeps a 0.1 gwei floor because node suggestions can be negligible and leave a transaction unminned.
 - `--json` exposes each step as `to`/`data`/`value`, ready for a wallet or a signing page.
 
 Run `deposit check` first. A bridge that exists can still refuse every deposit — the USDC bridge can hold tens of millions and reject deposits when it sits at its configured cap — so the preflight reads each bridge's identity, per-token cap and balance, counts recent deposit events, and simulates a deposit from `--l1-address`. It reports `open`, `blocked` or `not tested` and exits non-zero when the asset you asked about (`--asset`, default USDC) is not usable. It distinguishes a bridge fault from your own shortfall: too little ETH or token means `not tested`, not `blocked`.

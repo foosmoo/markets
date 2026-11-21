@@ -103,3 +103,15 @@ def test_rendered_script_has_no_unterminated_string_literals():
         for quote in ("'", '"'):
             if line.count(quote) % 2:
                 raise AssertionError(f"line {number} has an odd number of {quote}: {line!r}")
+
+
+def test_page_pins_the_fee_fields_from_the_plan():
+    plan = {**PLAN, "steps": [
+        {**PLAN["steps"][1], "eip1559": True, "max_fee_per_gas": 211748642,
+         "max_priority_fee_per_gas": 105874321},
+    ]}
+
+    html = render_page(plan)
+
+    assert "tx.maxFeePerGas" in html
+    assert "maxPriorityFeePerGas" in html

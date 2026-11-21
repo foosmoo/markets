@@ -18,6 +18,10 @@ import httpx
 DEFAULT_RPC_URL = "https://ethereum-rpc.publicnode.com"
 GWEI: int = 10**9
 
+# Nodes sometimes suggest a negligible tip. Pinning the plan's fee fields to
+# that produces transactions that can sit unminned, so keep a small floor.
+MIN_PRIORITY_FEE_WEI: int = 100_000_000  # 0.1 gwei
+
 # Function selectors for the calls the planner makes.
 SELECTOR_APPROVE = "095ea7b3"  # approve(address,uint256)
 SELECTOR_ALLOWANCE = "dd62ed3e"  # allowance(address,address)
@@ -99,6 +103,11 @@ class FeeData:
     priority_fee_wei: int
     max_fee_per_gas: int
     gas_price_wei: int
+
+    @property
+    def is_eip1559(self) -> bool:
+        """True when the chain reported a base fee, so type-2 fields apply."""
+        return self.base_fee_wei > 0
 
     def max_cost_wei(self, gas: int) -> int:
         return gas * self.max_fee_per_gas
@@ -205,7 +214,8 @@ class EthRpc:
         try:
             priority = int(self.call("eth_maxPriorityFeePerGas"), 16)
         except RpcError:
-            priority = max(gas_price - base_fee, GWEI)
+            priority = gas_price - base_fee
+        priority = max(priority, MIN_PRIORITY_FEE_WEI)
 
         # Allow for a base fee rise over the next few blocks rather than
         # pinning to the current value.
