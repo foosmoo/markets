@@ -1,5 +1,7 @@
 import json
 from datetime import datetime, timezone
+
+import httpx
 from types import SimpleNamespace
 
 import pytest
@@ -986,3 +988,63 @@ def test_deposit_status_skips_l1_without_an_address(monkeypatch, ctx):
 
     assert "l1 " not in out.message
     assert out.data["l1"] == []
+
+
+def test_deposit_watch_survives_transient_api_errors(monkeypatch, ctx):
+    store_credentials(ctx)
+
+    class FlakyApi(FakeApi):
+        def __init__(self):
+            super().__init__()
+            self.summary_calls = 0
+            self.balance_calls = 0
+
+        def fetch_account_summary(self):
+            self.summary_calls += 1
+            if self.summary_calls in (2, 3):
+                raise httpx.ReadTimeout("read operation timed out")
+            return SimpleNamespace(account="0xabc", status="ACTIVE")
+
+        def fetch_balances(self):
+            self.balance_calls += 1
+            size = "0" if self.balance_calls <= 2 else "250"
+            return {"results": [{"token": "USDC", "size": size}]}
+
+        def fetch_transfers(self, params=None):
+            return {"results": []}
+
+    monkeypatch.setattr(cli, "_sleep", lambda _seconds: None)
+    monkeypatch.setattr(cli, "make_authenticated_client", lambda env, cred, timeout: FakeClient(FlakyApi()))
+
+    out = cli.cmd_deposit_watch(ctx, SimpleNamespace(watch_timeout=60, interval=15, limit=5))
+
+    assert out.exit_code == 0
+    assert out.data["landed"] is True
+    assert out.data["usdc_after"] == "250"
+
+
+def test_deposit_watch_gives_up_after_persistent_errors(monkeypatch, ctx):
+    store_credentials(ctx)
+
+    class BrokenApi(FakeApi):
+        def __init__(self):
+            super().__init__()
+            self.calls = 0
+
+        def fetch_account_summary(self):
+            self.calls += 1
+            if self.calls > 1:
+                raise httpx.ReadTimeout("read operation timed out")
+            return SimpleNamespace(account="0xabc", status="ACTIVE")
+
+        def fetch_balances(self):
+            return {"results": []}
+
+        def fetch_transfers(self, params=None):
+            return {"results": []}
+
+    monkeypatch.setattr(cli, "_sleep", lambda _seconds: None)
+    monkeypatch.setattr(cli, "make_authenticated_client", lambda env, cred, timeout: FakeClient(BrokenApi()))
+
+    with pytest.raises(httpx.ReadTimeout):
+        cli.cmd_deposit_watch(ctx, SimpleNamespace(watch_timeout=600, interval=15, limit=5))

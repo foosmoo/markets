@@ -68,6 +68,8 @@ KLINE_COLUMNS: tuple[str, ...] = ("TIME", "OPEN", "HIGH", "LOW", "CLOSE", "VOLUM
 L1_EXPLORERS: dict[int, str] = {1: "https://etherscan.io/tx/"}
 ETH_PRICE_MARKET: str = "ETH-USD-PERP"
 DEFAULT_WATCH_TIMEOUT: float = 900.0
+# A long watch should ride out a flaky connection rather than die on one call.
+MAX_TRANSIENT_ERRORS: int = 5
 DEFAULT_WATCH_INTERVAL: float = 15.0
 
 # Indirection so tests can avoid real sleeping.
@@ -1075,6 +1077,7 @@ def cmd_deposit_watch(ctx: Context, args: argparse.Namespace) -> Output:
     latest_statuses = dict(_deposit_statuses(api, args.limit))
     landed = False
 
+    errors = 0
     while True:
         size, _, _, completed = state
         if credited(completed, size, reference_size):
@@ -1084,10 +1087,16 @@ def cmd_deposit_watch(ctx: Context, args: argparse.Namespace) -> Output:
             break
         _sleep(args.interval)
         attempts += 1
-        state = snapshot()
-        size, _, _, _ = state
-        # keep whatever the API reports for display on timeout
-        latest_statuses = dict(_deposit_statuses(api, args.limit))
+        try:
+            state = snapshot()
+            errors = 0
+            # keep whatever the API reports, for the timeout message
+            latest_statuses = dict(_deposit_statuses(api, args.limit))
+        except httpx.HTTPError:
+            errors += 1
+            if errors >= MAX_TRANSIENT_ERRORS:
+                raise
+            continue
 
     size, summary, balances, _ = state
     if not landed:
