@@ -192,11 +192,33 @@ async function connect() {
   refreshSend();
 }
 
-async function receipt(hash) {
-  for (;;) {
-    const found = await window.ethereum.request({ method: 'eth_getTransactionReceipt', params: [hash] });
-    if (found) { return found; }
-    await new Promise((resolve) => setTimeout(resolve, 3000));
+function waitReceipt(hash, attempts) {
+  return new Promise((resolve) => {
+    let tries = 0;
+    function poll() {
+      window.ethereum.request({ method: 'eth_getTransactionReceipt', params: [hash] })
+        .then((found) => {
+          if (found) { resolve(found); return; }
+          tries += 1;
+          if (tries >= attempts) { resolve(null); return; }
+          setTimeout(poll, 3000);
+        })
+        .catch(() => resolve(null));
+    }
+    poll();
+  });
+}
+
+async function postResult(payload) {
+  try {
+    await fetch('/result', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    log('handed the transaction hashes to the CLI');
+  } catch (error) {
+    log('could not reach the CLI: ' + error.message);
   }
 }
 
@@ -207,6 +229,7 @@ async function send() {
   try {
     for (let index = 0; index < total; index += 1) {
       const step = PLAN.steps[index];
+      const isLast = index === total - 1;
       setStatus('Step ' + (index + 1) + ' of ' + total + ': ' + step.label
         + ' - approve the prompt in your wallet.', 'warn2');
       log('sending ' + step.label + ' ...');
@@ -215,25 +238,36 @@ async function send() {
         params: [{ from: account, to: step.to, data: step.data, value: step.value,
           gas: '0x' + step.gas.toString(16) }],
       });
-      log(step.label + ' submitted ' + hash + (ETHERSCAN ? '\\n  ' + ETHERSCAN + hash : ''));
-      setStatus('Step ' + (index + 1) + ' of ' + total + ': ' + step.label + ' submitted ('
-        + short(hash) + '); waiting for it to be mined.', 'warn2');
-      const found = await receipt(hash);
-      log(step.label + ' mined, status ' + found.status);
-      if (found.status !== '0x1') {
-        setStatus(step.label + ' reverted on chain; stopping. Nothing further was sent.', 'bad');
+      sent.push({ label: step.label, hash });
+      log(step.label + ' submitted ' + hash + (ETHERSCAN ? '\n  ' + ETHERSCAN + hash : ''));
+
+      if (isLast) {
+        setStatus('Step ' + (index + 1) + ' of ' + total + ': ' + step.label + ' submitted ('
+          + short(hash) + '). Handing off to the CLI, which checks the chain directly.', 'warn2');
+        await postResult({ account: account, txs: sent });
+        setStatus('Submitted. The CLI is confirming on chain; see your terminal.', 'ok');
+        const found = await waitReceipt(hash, 60);
+        if (found) { log(step.label + ' mined, status ' + found.status); }
         return;
       }
-      sent.push({ label: step.label, hash });
+
+      setStatus('Step ' + (index + 1) + ' of ' + total + ': ' + step.label + ' submitted ('
+        + short(hash) + '); waiting for it to be mined.', 'warn2');
+      const found = await waitReceipt(hash, 100);
+      if (!found) {
+        setStatus(step.label + ' was not seen on chain within a few minutes; it may have been '
+          + 'dropped before broadcast. Nothing further was sent.', 'bad');
+        log(step.label + ' not seen after several minutes');
+        await postResult({ account: account, txs: sent, note: step.label + ' not mined' });
+        return;
+      }
+      log(step.label + ' mined, status ' + found.status);
+      if (found.status !== '0x1') {
+        setStatus(step.label + ' reverted on chain; nothing further was sent.', 'bad');
+        await postResult({ account: account, txs: sent, note: step.label + ' reverted' });
+        return;
+      }
     }
-    setStatus('All ' + total + ' transactions confirmed. Waiting for the L2 credit.', 'ok');
-    log('all transactions confirmed');
-    await fetch('/result', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ account: account, txs: sent }),
-    });
-    log('done - you can close this tab');
   } catch (error) {
     setStatus('Failed: ' + (error.message || error), 'bad');
     log('failed: ' + (error.message || error));

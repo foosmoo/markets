@@ -270,8 +270,9 @@ def test_pending_approve_falls_back_to_a_conservative_gas_limit():
 def test_failed_simulation_without_a_pending_approve_is_fatal():
     rpc = RevertingDepositRpc(usdc_balance=1_000_000_000, allowance=1_000_000_000)
 
-    with pytest.raises(DepositError, match="cannot estimate gas for deposit USDC"):
+    with pytest.raises(DepositError, match="cannot estimate gas for deposit USDC") as excinfo:
         plan(rpc)
+    assert "deposit cap" in str(excinfo.value)
 
 
 def test_eth_plan_requires_an_eth_bridge_in_config():

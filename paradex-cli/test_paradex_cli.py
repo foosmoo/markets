@@ -690,3 +690,93 @@ def test_watch_timeout_flag_does_not_clobber_the_http_timeout():
 
     assert args.watch_timeout == 5.0
     assert args.timeout == cli.DEFAULT_TIMEOUT
+
+
+# ---------------------------------------------------------------------------
+# Independent verification of signed transactions
+# ---------------------------------------------------------------------------
+
+
+class FakeReceiptRpc:
+    def __init__(self, receipts):
+        self.receipts = receipts
+
+    def call(self, method, params):
+        assert method == "eth_getTransactionReceipt"
+        return self.receipts.get(params[0])
+
+    def close(self):
+        return None
+
+
+def test_verify_hashes_distinguishes_mined_from_missing():
+    rpc = FakeReceiptRpc({"0x1": {"status": "0x1", "blockNumber": "0x10"}, "0x2": None})
+
+    checks = cli.verify_hashes("http://rpc.invalid", ["0x1", "0x2"], rpc=rpc, timeout=0)
+
+    assert checks == [
+        {"hash": "0x1", "status": "mined", "block": 16},
+        {"hash": "0x2", "status": "not found", "block": None},
+    ]
+
+
+def test_verify_hashes_flags_a_revert():
+    rpc = FakeReceiptRpc({"0xbad": {"status": "0x0", "blockNumber": "0x20"}})
+
+    checks = cli.verify_hashes("http://rpc.invalid", ["0xbad"], rpc=rpc, timeout=0)
+
+    assert checks[0]["status"] == "reverted"
+    assert checks[0]["block"] == 32
+
+
+def page_args(**overrides):
+    values = dict(
+        out=None,
+        port=0,
+        no_open=True,
+        page_timeout=1,
+        verify_timeout=0,
+    )
+    values.update(overrides)
+    return plan_args(**values)
+
+
+def test_deposit_page_reports_confirmed_hashes(monkeypatch, ctx):
+    store_credentials(ctx)
+    install_deposit_fakes(monkeypatch, FakeEthRpc())
+    monkeypatch.setattr(
+        cli,
+        "serve_page",
+        lambda html, **kwargs: {"account": "0x1", "txs": [{"label": "deposit USDC", "hash": "0xok"}]},
+    )
+    monkeypatch.setattr(
+        cli, "verify_hashes", lambda url, hashes, **kwargs: [{"hash": "0xok", "status": "mined", "block": 7}]
+    )
+
+    out = cli.cmd_deposit_page(ctx, page_args())
+
+    assert out.exit_code == 0
+    assert "mined" in out.message
+    assert "0xok" in out.message
+    assert out.data["checks"][0]["block"] == 7
+
+
+def test_deposit_page_fails_when_a_hash_is_not_on_chain(monkeypatch, ctx):
+    store_credentials(ctx)
+    install_deposit_fakes(monkeypatch, FakeEthRpc())
+    monkeypatch.setattr(
+        cli,
+        "serve_page",
+        lambda html, **kwargs: {"account": "0x1", "txs": [{"label": "deposit USDC", "hash": "0xdead"}]},
+    )
+    monkeypatch.setattr(
+        cli,
+        "verify_hashes",
+        lambda url, hashes, **kwargs: [{"hash": "0xdead", "status": "not found", "block": None}],
+    )
+
+    out = cli.cmd_deposit_page(ctx, page_args())
+
+    assert out.exit_code == 1
+    assert "not found" in out.message
+    assert "did not complete" in out.message

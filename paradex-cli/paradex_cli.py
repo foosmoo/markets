@@ -870,10 +870,60 @@ def cmd_deposit_plan(ctx: Context, args: argparse.Namespace) -> Output:
     return Output(data=data, message=message, exit_code=1 if plan.blocked else 0)
 
 
-def _tx_rows(payload: dict[str, Any]) -> tuple[tuple[Any, ...], ...]:
-    return tuple(
-        (tx.get("label", "-"), tx.get("hash", "-")) for tx in payload.get("txs") or []
-    )
+def verify_hashes(
+    rpc_url: str,
+    hashes: Sequence[str],
+    *,
+    timeout: float = 120.0,
+    interval: float = 6.0,
+    rpc: Any = None,
+) -> list[dict[str, Any]]:
+    """Check each L1 hash against an independent node, waiting for receipts.
+
+    The signing page relies on the wallet's provider; this is the independent
+    check, so a transaction that was dropped before broadcast shows up as
+    ``not found`` instead of silently looking successful.
+    """
+    results: list[dict[str, Any]] = []
+    owned = rpc is None
+    client = rpc or EthRpc(rpc_url, 20.0)
+    try:
+        pending = {h: None for h in hashes}
+        deadline = _time() + timeout
+        while True:
+            for h in pending:
+                if pending[h] is not None:
+                    continue
+                receipt = _receipt(client, h)
+                if receipt is not None:
+                    pending[h] = receipt
+            if all(value is not None for value in pending.values()) or _time() >= deadline:
+                break
+            _sleep(interval)
+        for h in hashes:
+            receipt = pending[h]
+            if receipt is None:
+                results.append({"hash": h, "status": "not found", "block": None})
+            else:
+                ok = receipt.get("status") == "0x1"
+                results.append(
+                    {
+                        "hash": h,
+                        "status": "mined" if ok else "reverted",
+                        "block": int(receipt["blockNumber"], 16),
+                    }
+                )
+    finally:
+        if owned:
+            client.close()
+    return results
+
+
+def _receipt(client: Any, tx_hash: str) -> dict[str, Any] | None:
+    try:
+        return client.call("eth_getTransactionReceipt", [tx_hash])
+    except Exception:  # noqa: BLE001 - a transient RPC error just means "try again"
+        return None
 
 
 def cmd_deposit_page(ctx: Context, args: argparse.Namespace) -> Output:
@@ -904,24 +954,47 @@ def cmd_deposit_page(ctx: Context, args: argparse.Namespace) -> Output:
     if "error" in payload:
         return Output(data={"page": payload}, message=f"page error: {payload['error']}", exit_code=1)
 
-    rows = _tx_rows(payload)
+    txs = payload.get("txs") or []
+    hashes = [tx.get("hash") for tx in txs if tx.get("hash")]
+    checks = verify_hashes(rpc_url, hashes, timeout=args.verify_timeout) if hashes else []
+    by_hash = {check["hash"]: check for check in checks}
+
+    rows = []
+    failed = False
+    for tx in txs:
+        check = by_hash.get(tx.get("hash"), {})
+        status = check.get("status", "unknown")
+        if status != "mined":
+            failed = True
+        rows.append((tx.get("label", "-"), tx.get("hash", "-"), status, check.get("block", "-")))
+
     message_lines = [
         f"l2 recipient   {plan.l2_address}",
         f"asset          {plan.asset.upper()}  {plan.amount}",
     ]
     if payload.get("account"):
         message_lines.append(f"signer         {payload['account']}")
+    if payload.get("note"):
+        message_lines.append(f"page note      {payload['note']}")
     if rows:
-        message_lines.extend(["", format_table(("STEP", "L1 TX HASH"), rows)])
+        message_lines.extend(
+            ["", format_table(("STEP", "L1 TX HASH", "CHAIN STATUS", "BLOCK"), rows)]
+        )
+        if failed:
+            message_lines.append("")
+            message_lines.append(
+                "one or more transactions are not confirmed on chain; the deposit did not complete"
+            )
     else:
         message_lines.append("no transactions were submitted")
+        failed = True
     message_lines.append("")
     message_lines.append("Verify the credit with: paradex_cli.py deposit status")
 
     return Output(
-        data={"plan": data, "result": payload},
+        data={"plan": data, "result": payload, "checks": checks},
         message="\n".join(message_lines),
-        exit_code=0 if rows else 1,
+        exit_code=1 if failed else 0,
     )
 
 
@@ -1293,6 +1366,13 @@ def build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_PAGE_TIMEOUT,
         metavar="SECONDS",
         help="stop serving after this long (default: %(default)s)",
+    )
+    deposit_page.add_argument(
+        "--verify-timeout",
+        type=float,
+        default=120.0,
+        metavar="SECONDS",
+        help="wait this long for on-chain confirmation after signing (default: %(default)s)",
     )
     deposit_page.set_defaults(func=cmd_deposit_page)
 

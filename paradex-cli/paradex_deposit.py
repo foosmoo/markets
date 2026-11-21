@@ -192,12 +192,16 @@ def _gas(
     *,
     fallback: int | None = None,
     warnings: list[str] | None = None,
+    hint: str | None = None,
 ) -> Step:
     try:
         gas = rpc.estimate_gas(sender=sender, to=to, data=data, value=value)
     except Exception as exc:  # noqa: BLE001 - RPC errors already carry context
         if fallback is None:
-            raise DepositError(f"cannot estimate gas for {label}: {exc}") from exc
+            message = f"cannot estimate gas for {label}: {exc}"
+            if hint:
+                message = f"{message}. {hint}"
+            raise DepositError(message) from exc
         gas = fallback
         if warnings is not None:
             warnings.append(
@@ -357,6 +361,11 @@ def build_plan(
                 # not possible until the approve lands.
                 fallback=ERC20_DEPOSIT_GAS_FALLBACK if needs_approve else None,
                 warnings=warnings,
+                hint=(
+                    "the bridge rejected a simulated deposit even though the allowance and "
+                    "balance are sufficient, so it is likely disabled or at its deposit cap; "
+                    "check the Paradex UI before retrying"
+                ),
             )
         )
     else:
@@ -370,6 +379,10 @@ def build_plan(
                 amount_units + msg_fee_wei,
                 fees,
                 "deposit ETH",
+                hint=(
+                    "the ETH bridge rejected a simulated deposit; it may be disabled "
+                    "or at its deposit cap"
+                ),
             )
         )
 
