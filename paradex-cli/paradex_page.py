@@ -28,33 +28,43 @@ _PAGE_TEMPLATE = """<!doctype html>
 <style>
   :root { color-scheme: light dark; }
   body { font: 15px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
-         margin: 2rem auto; max-width: 60rem; padding: 0 1rem; }
-  h1 { font-size: 1.2rem; }
+         margin: 2rem auto; max-width: 62rem; padding: 0 1rem; }
+  h1 { font-size: 1.15rem; }
+  #status { padding: .8rem 1rem; margin: 1rem 0; border: 1px solid #8886;
+            border-radius: 6px; background: #8881; font-weight: 600; }
+  #status.ok { border-color: #2a2; background: #2a200011; }
+  #status.warn2 { border-color: #c90; background: #c9000011; }
+  #status.bad { border-color: #c33; background: #c3300011; }
   table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
   th, td { text-align: left; padding: .35rem .5rem; border-bottom: 1px solid #8884; }
   td.num, th.num { text-align: right; }
   dl { display: grid; grid-template-columns: max-content 1fr; gap: .2rem 1rem; }
   dt { opacity: .7; }
   dd { margin: 0; overflow-wrap: anywhere; }
-  .warn { border: 1px solid #c90; background: #c9000011; padding: .5rem .75rem; margin: .5rem 0; }
-  .blocked { border: 1px solid #c33; background: #c3300011; padding: .5rem .75rem; }
-  button { font: inherit; padding: .5rem .9rem; margin-right: .5rem; }
+  .warn { border: 1px solid #c90; background: #c9000011; padding: .5rem .75rem; margin: .4rem 0; }
+  .muted { opacity: .75; }
+  button { font: inherit; padding: .55rem .95rem; margin: .5rem .5rem .5rem 0; }
+  button:disabled { opacity: .5; }
   pre { background: #8881; padding: .75rem; white-space: pre-wrap; }
-  .hint { opacity: .7; }
 </style>
 </head>
 <body>
-<h1>Paradex deposit</h1>
+<h1>Paradex deposit &mdash; <span id="headline"></span></h1>
+<div id="status">Loading...</div>
 <dl id="summary"></dl>
 <div id="warnings"></div>
 <table id="steps"><thead><tr>
   <th>Step</th><th>Contract</th><th class="num">Value (ETH)</th><th class="num">Gas</th>
 </tr></thead><tbody></tbody></table>
+<p class="muted">Click Connect, approve the request in your wallet, tick the box, then click Send.
+Your wallet will ask for two signatures in order: the approval, then the deposit.
+If nothing seems to happen, look for a wallet popup behind this window.</p>
 <p><label><input type="checkbox" id="ack"> I have checked the destination address and the amount</label></p>
 <button id="connect">Connect wallet</button>
 <button id="send" disabled>Send transactions</button>
 <pre id="log"></pre>
-<p class="hint">Keep this tab open until every transaction is confirmed. The wallet signs; this page holds no keys.</p>
+<p class="muted">Keep this tab open until every transaction is confirmed.
+This page holds no keys; the wallet signs.</p>
 <script>
 const PLAN = __PLAN_JSON__;
 const CHAIN_ID = __CHAIN_ID__;
@@ -63,18 +73,20 @@ let account = null;
 
 const el = (id) => document.getElementById(id);
 function log(message) { el('log').textContent += message + "\\n"; }
+function short(value) { return value ? value.slice(0, 6) + "..." + value.slice(-4) : "(none)"; }
+function setStatus(text, kind) { el('status').textContent = text; el('status').className = kind || ""; }
 
 function weiToEth(hex) {
   try { return (BigInt(hex) / 10n ** 12n).toString() / 1e6; } catch (e) { return hex; }
 }
 
 function render() {
+  el('headline').textContent = PLAN.asset.toUpperCase() + " " + PLAN.amount;
   const rows = [
     ["network", "chain " + PLAN.observations.chain_id],
     ["l1 wallet", PLAN.l1_address],
     ["l2 recipient", PLAN.l2_address],
-    ["asset", PLAN.asset.toUpperCase()],
-    ["amount", PLAN.amount],
+    ["amount", PLAN.amount + " " + PLAN.asset.toUpperCase()],
     ["max cost", PLAN.max_cost_eth + " ETH"],
   ];
   if (PLAN.overhead_usd !== null && PLAN.overhead_usd !== undefined) {
@@ -104,7 +116,7 @@ function render() {
 
   if (PLAN.blocked) {
     const box = document.createElement('div');
-    box.className = 'blocked';
+    box.className = 'warn';
     box.textContent = 'BLOCKED: ' + PLAN.blocked;
     el('warnings').append(box);
   }
@@ -117,23 +129,64 @@ function render() {
 }
 
 function refreshSend() {
-  el('send').disabled = !(account && el('ack').checked && PLAN.steps.length);
+  const needed = PLAN.steps.length;
+  el('send').disabled = !(account && el('ack').checked && needed);
+  el('send').textContent = 'Send ' + needed + ' transaction' + (needed === 1 ? '' : 's');
+}
+
+function applyAccount(chainId) {
+  if (!account) {
+    setStatus('Wallet detected. Click "Connect wallet" and approve the request in your wallet.', 'warn2');
+    return;
+  }
+  if (String(chainId).toLowerCase() !== CHAIN_ID) {
+    setStatus('Connected ' + short(account) + ' but the wallet is on chain ' + chainId
+      + '; expected ' + CHAIN_ID + '. Switch networks in your wallet.', 'bad');
+    account = null;
+    return;
+  }
+  if (account.toLowerCase() !== PLAN.l1_address) {
+    setStatus('Connected ' + short(account) + ', which does not match the planned wallet '
+      + short(PLAN.l1_address) + '. Switch accounts in your wallet.', 'bad');
+    return;
+  }
+  setStatus('Ready: ' + short(account) + ' on chain ' + CHAIN_ID
+    + '. Tick the box, then click Send.', 'ok');
+}
+
+async function refresh() {
+  if (!window.ethereum) {
+    setStatus('No wallet detected. Open this page in a browser where your wallet extension is installed.', 'bad');
+    el('connect').disabled = true;
+    refreshSend();
+    return;
+  }
+  el('connect').disabled = false;
+  try {
+    const accounts = await window.ethereum.request({ method: 'eth_accounts' });
+    const chainId = await window.ethereum.request({ method: 'eth_chainId' });
+    account = accounts[0] || null;
+    applyAccount(chainId);
+  } catch (error) {
+    setStatus('Could not read the wallet: ' + error.message, 'bad');
+  }
+  refreshSend();
 }
 
 async function connect() {
-  if (!window.ethereum) { log('No injected wallet found. Install MetaMask and reload.'); return; }
+  if (!window.ethereum) {
+    setStatus('No wallet detected. Open this page in a browser where your wallet extension is installed.', 'bad');
+    return;
+  }
+  setStatus('Waiting for your wallet to approve the connection...', 'warn2');
   try {
     const accounts = await window.ethereum.request({ method: 'eth_requestAccounts' });
-    account = accounts[0];
     const chainId = await window.ethereum.request({ method: 'eth_chainId' });
+    account = accounts[0] || null;
     log('connected ' + account);
-    if (chainId.toLowerCase() !== CHAIN_ID) {
-      log('wrong network: wallet is on ' + chainId + ', expected ' + CHAIN_ID);
-      account = null;
-    } else if (account.toLowerCase() !== PLAN.l1_address) {
-      log('warning: connected account does not match the planned l1 wallet ' + PLAN.l1_address);
-    }
+    applyAccount(chainId);
   } catch (error) {
+    setStatus('Connect failed: ' + error.message, 'bad');
     log('connect failed: ' + error.message);
   }
   refreshSend();
@@ -149,20 +202,31 @@ async function receipt(hash) {
 
 async function send() {
   el('send').disabled = true;
+  const total = PLAN.steps.length;
   const sent = [];
   try {
-    for (const step of PLAN.steps) {
+    for (let index = 0; index < total; index += 1) {
+      const step = PLAN.steps[index];
+      setStatus('Step ' + (index + 1) + ' of ' + total + ': ' + step.label
+        + ' - approve the prompt in your wallet.', 'warn2');
       log('sending ' + step.label + ' ...');
       const hash = await window.ethereum.request({
         method: 'eth_sendTransaction',
-        params: [{ from: account, to: step.to, data: step.data, value: step.value, gas: '0x' + step.gas.toString(16) }],
+        params: [{ from: account, to: step.to, data: step.data, value: step.value,
+          gas: '0x' + step.gas.toString(16) }],
       });
       log(step.label + ' submitted ' + hash + (ETHERSCAN ? '\\n  ' + ETHERSCAN + hash : ''));
+      setStatus('Step ' + (index + 1) + ' of ' + total + ': ' + step.label + ' submitted ('
+        + short(hash) + '); waiting for it to be mined.', 'warn2');
       const found = await receipt(hash);
       log(step.label + ' mined, status ' + found.status);
-      if (found.status !== '0x1') { log(step.label + ' reverted; stopping.'); return; }
+      if (found.status !== '0x1') {
+        setStatus(step.label + ' reverted on chain; stopping. Nothing further was sent.', 'bad');
+        return;
+      }
       sent.push({ label: step.label, hash });
     }
+    setStatus('All ' + total + ' transactions confirmed. Waiting for the L2 credit.', 'ok');
     log('all transactions confirmed');
     await fetch('/result', {
       method: 'POST',
@@ -171,15 +235,21 @@ async function send() {
     });
     log('done - you can close this tab');
   } catch (error) {
+    setStatus('Failed: ' + (error.message || error), 'bad');
     log('failed: ' + (error.message || error));
     el('send').disabled = false;
   }
 }
 
 render();
+if (window.ethereum && window.ethereum.on) {
+  window.ethereum.on('accountsChanged', refresh);
+  window.ethereum.on('chainChanged', refresh);
+}
 el('connect').addEventListener('click', connect);
 el('ack').addEventListener('change', refreshSend);
 el('send').addEventListener('click', send);
+refresh();
 </script>
 </body>
 </html>
@@ -268,7 +338,7 @@ def serve_page(
 
     bound_port = server.server_address[1]
     url = f"http://{host}:{bound_port}/"
-    print(f"signing page: {url}")
+    print(f"signing page: {url}", flush=True)
 
     timer = threading.Timer(timeout, stop)
     timer.daemon = True

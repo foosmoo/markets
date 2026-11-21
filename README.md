@@ -94,7 +94,7 @@ Every command prints a table (or key/value block) by default; add `--json` for t
 
 ### Funding the account
 
-`deposit plan` never holds an Ethereum key. It reads the bridge contracts from `/system/config`, checks the L1 wallet, and prints the exact transactions to sign in MetaMask or the Paradex UI. The destination is the bridge contract with your L2 address as the `l2Recipient` argument — sending funds straight to the L2 address on Ethereum loses them.
+`deposit plan` never holds an Ethereum key. It reads the bridge contracts from `/system/config`, checks the L1 wallet, and prints the exact transactions to sign in your wallet (MetaMask, GreyPaw, Rabby and other EIP-1193 wallets) or the Paradex UI. The destination is the bridge contract with your L2 address as the `l2Recipient` argument — sending funds straight to the L2 address on Ethereum loses them.
 
 - `--asset auto` (the default) uses USDC when the wallet has enough. If it does not, the plan is blocked with the shortfall and instructions to swap; the tool does not perform swaps. `--asset eth` uses the ETH bridge instead.
 - The USDC path emits `approve` (skipped when the allowance already covers the amount) followed by `deposit`. Both need a little ETH: gas, plus `--msg-fee` (default `0.0002`) for the L1→L2 message.
