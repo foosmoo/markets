@@ -698,12 +698,17 @@ def test_watch_timeout_flag_does_not_clobber_the_http_timeout():
 
 
 class FakeReceiptRpc:
-    def __init__(self, receipts):
+
+    def __init__(self, receipts, known=()):
         self.receipts = receipts
+        self.known = set(known)
 
     def call(self, method, params):
-        assert method == "eth_getTransactionReceipt"
-        return self.receipts.get(params[0])
+        if method == "eth_getTransactionReceipt":
+            return self.receipts.get(params[0])
+        if method == "eth_getTransactionByHash":
+            return {"hash": params[0]} if params[0] in self.known else None
+        raise AssertionError(method)
 
     def close(self):
         return None
@@ -852,3 +857,29 @@ def test_deposit_check_names_the_notes_it_found(monkeypatch, ctx):
 
     assert "simulations skipped" in out.message
     assert "USDC:" in out.message and "something to note" in out.message
+
+
+def test_verify_hashes_calls_a_pool_transaction_pending():
+    rpc = FakeReceiptRpc({}, known=["0xpool"])
+
+    checks = cli.verify_hashes("http://rpc.invalid", ["0xpool"], rpc=rpc, timeout=0)
+
+    assert checks[0]["status"] == "pending"
+
+
+def test_deposit_page_explains_a_dropped_transaction(monkeypatch, ctx):
+    store_credentials(ctx)
+    install_deposit_fakes(monkeypatch, FakeEthRpc())
+    monkeypatch.setattr(
+        cli, "serve_page",
+        lambda html, **kwargs: {"account": "0x1", "txs": [{"label": "deposit USDC", "hash": "0xdead"}]},
+    )
+    monkeypatch.setattr(
+        cli, "verify_hashes",
+        lambda url, hashes, **kwargs: [{"hash": "0xdead", "status": "not found", "block": None}],
+    )
+
+    out = cli.cmd_deposit_page(ctx, page_args())
+
+    assert out.exit_code == 1
+    assert "no gas was spent" in out.message

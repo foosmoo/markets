@@ -912,7 +912,10 @@ def verify_hashes(
         for h in hashes:
             receipt = pending[h]
             if receipt is None:
-                results.append({"hash": h, "status": "not found", "block": None})
+                # Distinguish "still in the mempool" from "never accepted", so a
+                # rejected broadcast is not mistaken for a slow confirmation.
+                status = "pending" if _transaction_exists(client, h) else "not found"
+                results.append({"hash": h, "status": status, "block": None})
             else:
                 ok = receipt.get("status") == "0x1"
                 results.append(
@@ -926,6 +929,13 @@ def verify_hashes(
         if owned:
             client.close()
     return results
+
+
+def _transaction_exists(client: Any, tx_hash: str) -> bool:
+    try:
+        return bool(client.call("eth_getTransactionByHash", [tx_hash]))
+    except Exception:  # noqa: BLE001 - an RPC hiccup is not evidence either way
+        return False
 
 
 def _receipt(client: Any, tx_hash: str) -> dict[str, Any] | None:
@@ -990,10 +1000,17 @@ def cmd_deposit_page(ctx: Context, args: argparse.Namespace) -> Output:
             ["", format_table(("STEP", "L1 TX HASH", "CHAIN STATUS", "BLOCK"), rows)]
         )
         if failed:
+            statuses = {row[2] for row in rows}
             message_lines.append("")
-            message_lines.append(
-                "one or more transactions are not confirmed on chain; the deposit did not complete"
-            )
+            if "not found" in statuses:
+                message_lines.append(
+                    "a transaction was never accepted into the mempool (dropped before broadcast); "
+                    "the deposit did not complete and no gas was spent on it"
+                )
+            if "pending" in statuses:
+                message_lines.append(
+                    "a transaction is still pending in the mempool; re-run `deposit watch`"
+                )
     else:
         message_lines.append("no transactions were submitted")
         failed = True
