@@ -12,11 +12,13 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from paradex_deposit import DEFAULT_MSG_FEE_ETH, BridgeToken, parse_eth
-from paradex_l1 import encode_allowance, encode_balance_of, encode_deposit
+from paradex_deposit import DEFAULT_MSG_FEE_ETH, BridgeToken, deposit_calls, parse_eth
+from paradex_l1 import encode_allowance, encode_balance_of
 
 # keccak selectors, computed once so this module needs no hashing dependency.
 SELECTOR_MAX_TOTAL_BALANCE = "0x195340751674d780ae5d73ce3af60d7db520303c961a43c646d8567b5a9a1d00"
+# getMaxTotalBalance(address token): the per-token cap on the 2.0 multi-token bridge
+SELECTOR_MAX_TOTAL_BALANCE_TOKEN = "0x4baf43da"
 SELECTOR_IDENTIFY = "0xeeb7286636ba1b43ba4e0a58723e3027bb78b28952160fff951e7d2e7cfaeed7"
 TOPIC_LOG_DEPOSIT = "0x5b5dbc6c64043a15d3fe6943a6e443a826b78755edc257b2ec890c022225dbcf"
 
@@ -82,12 +84,20 @@ def _decode_string(returned: str | None) -> str | None:
     return body.decode("utf-8", "replace").strip("\x00").strip()
 
 
-def _cap(rpc: Any, address: str) -> int | None:
-    try:
-        value = rpc.call_contract(address, SELECTOR_MAX_TOTAL_BALANCE)
-    except Exception:  # noqa: BLE001 - an unreadable cap is itself a finding
-        return None
-    return int(value, 16) if value and value != "0x" else None
+def _cap(rpc: Any, address: str, token_address: str | None = None) -> int | None:
+    """Read the deposit cap: per-token on the 2.0 bridge, global on the ETH one."""
+    selectors = []
+    if token_address is not None:
+        selectors.append(SELECTOR_MAX_TOTAL_BALANCE_TOKEN + int(token_address, 16).to_bytes(32, "big").hex())
+    selectors.append(SELECTOR_MAX_TOTAL_BALANCE)
+    for selector in selectors:
+        try:
+            value = rpc.call_contract(address, selector)
+        except Exception:  # noqa: BLE001 - try the next getter
+            continue
+        if value and value != "0x":
+            return int(value, 16)
+    return None
 
 
 def _identity(rpc: Any, address: str) -> str | None:
@@ -135,7 +145,6 @@ def _simulate(
     if token.native:
         if eth_balance_wei < amount_units + fee + GAS_BUFFER_WEI:
             return "insufficient-funds"
-        value = amount_units + fee
     else:
         if eth_balance_wei < fee + GAS_BUFFER_WEI:
             return "insufficient-funds"
@@ -143,18 +152,14 @@ def _simulate(
             return "insufficient-balance"
         if (allowance_units or 0) < amount_units:
             return "needs-allowance"
-        value = fee
 
-    try:
-        rpc.estimate_gas(
-            sender=sender,
-            to=token.bridge,
-            data=encode_deposit(amount_units, PROBE_L2_RECIPIENT),
-            value=value,
-        )
-        return "ok"
-    except Exception:  # noqa: BLE001 - the failure is the signal
-        return "rejected"
+    for call in deposit_calls(token, amount_units, PROBE_L2_RECIPIENT, fee):
+        try:
+            rpc.estimate_gas(sender=sender, to=token.bridge, data=call.data, value=call.value_wei)
+            return "ok"
+        except Exception:  # noqa: BLE001 - try the next encoding, then give up
+            continue
+    return "rejected"
 
 
 def bridge_health(
@@ -184,7 +189,7 @@ def bridge_health(
             token_balance_units = rpc.call_uint(token.token, encode_balance_of(sender))
             allowance_units = rpc.call_uint(token.token, encode_allowance(sender, address))
 
-    cap_raw = _cap(rpc, address)
+    cap_raw = _cap(rpc, address, None if token.native else token.token)
     over_cap = None if cap_raw is None else held_raw >= cap_raw
     simulation = _simulate(
         rpc,

@@ -22,6 +22,7 @@ from paradex_l1 import (
     encode_approve,
     encode_balance_of,
     encode_deposit,
+    encode_token_deposit,
     normalise_address,
 )
 
@@ -55,6 +56,34 @@ class BridgeToken:
     @property
     def native(self) -> bool:
         return self.token.lower() == NATIVE_ETH_TOKEN
+
+
+@dataclass(frozen=True)
+class DepositCall:
+    """One way to call the bridge, to be tried in preference order."""
+
+    data: str
+    value_wei: int
+
+
+def deposit_calls(
+    token: BridgeToken,
+    amount_units: int,
+    l2_recipient: str,
+    msg_fee_wei: int,
+) -> tuple[DepositCall, ...]:
+    """Deposit encodings to try, most likely first.
+
+    The 2.0 multi-token bridge exposes ``deposit(address,uint256,uint256)``;
+    the older single-token bridge only has ``deposit(uint256,uint256)``. An
+    ERC-20 deposit pays the message fee as ``msg.value``; the native bridge
+    takes the amount out of ``msg.value`` and treats the remainder as the fee.
+    """
+    value = amount_units + msg_fee_wei if token.native else msg_fee_wei
+    return (
+        DepositCall(encode_token_deposit(token.token, amount_units, l2_recipient), value),
+        DepositCall(encode_deposit(amount_units, l2_recipient), value),
+    )
 
 
 @dataclass(frozen=True)
@@ -219,6 +248,70 @@ def _gas(
     )
 
 
+def _deposit_step(
+    rpc: Any,
+    sender: str,
+    token: BridgeToken,
+    amount_units: int,
+    l2_recipient: str,
+    msg_fee_wei: int,
+    fees: FeeData,
+    *,
+    label: str,
+    fallback_gas: int | None = None,
+    warnings: list[str] | None = None,
+    hint: str | None = None,
+) -> Step:
+    """Build the deposit step, preferring whichever encoding the bridge accepts."""
+    candidates = deposit_calls(token, amount_units, l2_recipient, msg_fee_wei)
+
+    last_error: Exception | None = None
+    for call in candidates:
+        try:
+            gas = rpc.estimate_gas(
+                sender=sender,
+                to=token.bridge,
+                data=call.data,
+                value=call.value_wei,
+            )
+        except Exception as exc:  # noqa: BLE001 - try the next encoding
+            last_error = exc
+            continue
+        return Step(
+            label=label,
+            function="deposit",
+            to=token.bridge,
+            data=call.data,
+            value_wei=call.value_wei,
+            gas=gas,
+            max_fee_per_gas=fees.max_fee_per_gas,
+        )
+
+    if fallback_gas is not None:
+        # Typically a pending approve, which makes transferFrom revert. Keep the
+        # preferred encoding and a conservative limit; re-running confirms it.
+        call = candidates[0]
+        if warnings is not None:
+            warnings.append(
+                f"gas for {label} could not be simulated; using {fallback_gas:,} as a "
+                "conservative limit (re-run after the approve is mined to confirm)"
+            )
+        return Step(
+            label=label,
+            function="deposit",
+            to=token.bridge,
+            data=call.data,
+            value_wei=call.value_wei,
+            gas=fallback_gas,
+            max_fee_per_gas=fees.max_fee_per_gas,
+        )
+
+    message = f"cannot estimate gas for {label}: no supported deposit encoding was accepted ({last_error})"
+    if hint:
+        message = f"{message}. {hint}"
+    raise DepositError(message)
+
+
 def build_plan(
     rpc: Any,
     config: Any,
@@ -349,17 +442,17 @@ def build_plan(
                 )
             )
         steps.append(
-            _gas(
+            _deposit_step(
                 rpc,
                 l1,
-                usdc.bridge,
-                encode_deposit(amount_units, l2),
+                usdc,
+                amount_units,
+                l2,
                 msg_fee_wei,
                 fees,
-                "deposit USDC",
-                # A pending approve makes transferFrom revert, so simulation is
-                # not possible until the approve lands.
-                fallback=ERC20_DEPOSIT_GAS_FALLBACK if needs_approve else None,
+                label="deposit USDC",
+                # Simulation is impossible while the approve is pending.
+                fallback_gas=ERC20_DEPOSIT_GAS_FALLBACK if needs_approve else None,
                 warnings=warnings,
                 hint=(
                     "the bridge rejected a simulated deposit even though the allowance and "
@@ -371,14 +464,15 @@ def build_plan(
     else:
         amount_units, decimals = requested_eth, 18
         steps.append(
-            _gas(
+            _deposit_step(
                 rpc,
                 l1,
-                eth.bridge,  # type: ignore[union-attr]
-                encode_deposit(amount_units, l2),
-                amount_units + msg_fee_wei,
+                eth,  # type: ignore[arg-type]
+                amount_units,
+                l2,
+                msg_fee_wei,
                 fees,
-                "deposit ETH",
+                label="deposit ETH",
                 hint=(
                     "the ETH bridge rejected a simulated deposit; it may be disabled "
                     "or at its deposit cap"

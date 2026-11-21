@@ -5,6 +5,7 @@ from paradex_bridge import (
     DEFAULT_PROBE_AMOUNT_ETH,
     SELECTOR_IDENTIFY,
     SELECTOR_MAX_TOTAL_BALANCE,
+    SELECTOR_MAX_TOTAL_BALANCE_TOKEN,
     TOPIC_LOG_DEPOSIT,
     bridge_health,
     health_to_dict,
@@ -81,6 +82,10 @@ class FakeRpc:
         raise AssertionError(data)
 
     def call_contract(self, address, selector):
+        if selector.startswith(SELECTOR_MAX_TOTAL_BALANCE_TOKEN):
+            if self.cap is None:
+                raise RuntimeError("execution reverted")
+            return hex(self.cap)
         if selector == SELECTOR_MAX_TOTAL_BALANCE:
             if self.cap is None:
                 raise RuntimeError("execution reverted")
@@ -150,6 +155,7 @@ def test_unreadable_cap_is_noted_but_not_fatal_on_its_own():
     rpc = FakeRpc(cap=None)
 
     health = bridge_health(rpc, ETH, amount=DEFAULT_PROBE_AMOUNT_ETH, sender=SENDER)
+    assert health.cap_raw is None
 
     assert health.cap_raw is None
     assert health.cap_display is None
@@ -227,3 +233,12 @@ def test_probe_amount_units_respect_decimals():
     health = bridge_health(rpc, ETH, amount="0.001", sender=SENDER)
     # 0.001 ETH + 0.0002 fee + 0.0005 gas buffer, so the probe simulates
     assert rpc.simulated[0][2] == parse_eth("0.001") + parse_eth("0.0002")
+
+
+def test_per_token_cap_is_read_from_the_multitoken_bridge():
+    rpc = FakeRpc(cap=50_000_000_000, bridge_token_balance=20_000_000_000)
+
+    health = bridge_health(rpc, USDC, amount="10", sender=None)
+
+    assert health.cap_raw == 50_000_000_000
+    assert health.over_cap is False

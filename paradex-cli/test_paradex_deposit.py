@@ -142,7 +142,7 @@ def test_usdc_plan_skips_approve_when_allowance_covers_the_amount():
     assert step.function == "deposit"
     assert step.to == USDC.l1_bridge_address
     assert step.value_wei == MSG_FEE
-    assert step.data.startswith("0xe2bbb158")
+    assert step.data.startswith("0x0efe6a8b")
     assert result.asset == "usdc"
 
 
@@ -251,7 +251,7 @@ class RevertingDepositRpc(FakeRpc):
     """Simulates the revert a pending approve causes on the deposit simulation."""
 
     def estimate_gas(self, *, sender, to, data, value=0):
-        if data.startswith("0xe2bbb158"):
+        if data.startswith(("0x0efe6a8b", "0xe2bbb158")):
             raise RuntimeError("execution reverted")
         return super().estimate_gas(sender=sender, to=to, data=data, value=value)
 
@@ -290,3 +290,32 @@ def test_eth_plan_requires_an_eth_bridge_in_config():
             msg_fee_wei=MSG_FEE,
             min_eth_reserve_wei=parse_eth("0.01"),
         )
+
+
+def test_falls_back_to_the_legacy_encoding_when_the_multitoken_one_rejects():
+    class LegacyOnlyRpc(FakeRpc):
+        def estimate_gas(self, *, sender, to, data, value=0):
+            if data.startswith("0x0efe6a8b"):
+                raise RuntimeError("execution reverted")
+            return super().estimate_gas(sender=sender, to=to, data=data, value=value)
+
+    rpc = LegacyOnlyRpc(usdc_balance=1_000_000_000, allowance=1_000_000_000)
+
+    result = plan(rpc)
+
+    assert result.steps[0].data.startswith("0xe2bbb158")
+    assert result.steps[0].gas == 100_000
+
+
+def test_deposit_calls_include_both_encodings_and_the_right_value():
+    from paradex_deposit import BridgeToken, deposit_calls
+
+    usdc_token = BridgeToken("USDC", 6, USDC.l1_bridge_address, USDC.l1_token_address)
+    eth_token = BridgeToken("ETH", 18, ETH.l1_bridge_address, ETH.l1_token_address)
+
+    erc20 = deposit_calls(usdc_token, 10_000_000, L2, MSG_FEE)
+    assert [call.data[:10] for call in erc20] == ["0x0efe6a8b", "0xe2bbb158"]
+    assert all(call.value_wei == MSG_FEE for call in erc20)
+
+    native = deposit_calls(eth_token, 10**15, L2, MSG_FEE)
+    assert all(call.value_wei == 10**15 + MSG_FEE for call in native)

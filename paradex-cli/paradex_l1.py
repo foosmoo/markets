@@ -23,7 +23,8 @@ SELECTOR_APPROVE = "095ea7b3"  # approve(address,uint256)
 SELECTOR_ALLOWANCE = "dd62ed3e"  # allowance(address,address)
 SELECTOR_BALANCE_OF = "70a08231"  # balanceOf(address)
 SELECTOR_DECIMALS = "313ce567"  # decimals()
-SELECTOR_DEPOSIT = "e2bbb158"  # deposit(uint256,uint256)
+SELECTOR_DEPOSIT = "e2bbb158"  # deposit(uint256,uint256): legacy / single-token bridge
+SELECTOR_DEPOSIT_TOKEN = "0efe6a8b"  # deposit(address,uint256,uint256): multi-token bridge
 
 _ADDRESS_RE = re.compile(r"^0x[0-9a-fA-F]{40}$")
 
@@ -77,6 +78,17 @@ def encode_approve(spender: str, amount: int) -> str:
 def encode_deposit(amount: int, l2_recipient: str | int) -> str:
     recipient = int(l2_recipient, 16) if isinstance(l2_recipient, str) else l2_recipient
     return _encode_call(SELECTOR_DEPOSIT, pad_uint(amount), pad_uint(recipient))
+
+
+def encode_token_deposit(token: str, amount: int, l2_recipient: str | int) -> str:
+    """Encode ``deposit(address token, uint256 amount, uint256 l2Recipient)``.
+
+    This is the deposit entry point on the 2.0 multi-token bridge. The older
+    single-token bridge only has ``deposit(uint256,uint256)``, so callers should
+    try both.
+    """
+    recipient = int(l2_recipient, 16) if isinstance(l2_recipient, str) else l2_recipient
+    return _encode_call(SELECTOR_DEPOSIT_TOKEN, pad_address(token), pad_uint(amount), pad_uint(recipient))
 
 
 @dataclass(frozen=True)
