@@ -86,10 +86,28 @@ class Plan:
     warnings: tuple[str, ...]
     blocked: str | None
     observations: dict[str, Any] = field(default_factory=dict)
+    gas_total_wei: int = 0
+    msg_fee_wei: int = 0
+    eth_price_usd: float | None = None
+    amount_usd: float | None = None
+    overhead_wei: int = 0
 
     @property
     def max_cost_wei(self) -> int:
         return sum(step.max_cost_wei for step in self.steps)
+
+    @property
+    def overhead_usd(self) -> float | None:
+        if self.eth_price_usd is None:
+            return None
+        return self.overhead_wei / 10**18 * self.eth_price_usd
+
+    @property
+    def overhead_pct(self) -> float | None:
+        overhead = self.overhead_usd
+        if overhead is None or not self.amount_usd:
+            return None
+        return overhead / self.amount_usd * 100
 
 
 def _field(entry: Any, name: str) -> Any:
@@ -207,6 +225,9 @@ def build_plan(
     asset: str = "auto",
     msg_fee_wei: int = parse_eth(DEFAULT_MSG_FEE_ETH),
     min_eth_reserve_wei: int = parse_eth(DEFAULT_MIN_ETH_RESERVE_ETH),
+    eth_price_usd: float | None = None,
+    max_fee_pct: float | None = 2.0,
+    min_deposit_usd: float | None = 5.0,
 ) -> Plan:
     """Build an unsigned deposit plan, or explain why one cannot be built.
 
@@ -353,6 +374,7 @@ def build_plan(
         )
 
     total_cost = sum(step.max_cost_wei for step in steps)
+    gas_total = sum(step.gas * step.max_fee_per_gas for step in steps)
     headroom = eth_balance - total_cost
     if headroom < 0:
         blocked = (
@@ -369,6 +391,34 @@ def build_plan(
     if msg_fee_wei == 0:
         warnings.append("message fee is zero; the L2 relay may reject the deposit")
 
+    if not steps:
+        gas_total = 0
+
+    overhead_wei = gas_total + msg_fee_wei
+    amount_usd: float | None = None
+    if path == "usdc":
+        amount_usd = amount_units / 10**usdc.decimals
+    elif eth_price_usd is not None:
+        amount_usd = amount_units / 10**18 * eth_price_usd
+
+    if eth_price_usd is None:
+        warnings.append("could not read the ETH price; overhead checks were skipped")
+    else:
+        overhead_usd = overhead_wei / 10**18 * eth_price_usd
+        if min_deposit_usd is not None and amount_usd is not None and amount_usd < min_deposit_usd:
+            pct = overhead_usd / amount_usd * 100 if amount_usd else 0.0
+            warnings.append(
+                f"deposit is about ${amount_usd:,.2f}; the ${overhead_usd:,.2f} gas and message "
+                f"fee is {pct:.1f}% of it (floor ${min_deposit_usd:,.2f})"
+            )
+        elif max_fee_pct is not None and amount_usd:
+            pct = overhead_usd / amount_usd * 100
+            if pct > max_fee_pct:
+                warnings.append(
+                    f"gas and message fee are {pct:.1f}% of the deposit (${overhead_usd:,.2f}), "
+                    f"above the {max_fee_pct:g}% threshold"
+                )
+
     return Plan(
         l1_address=l1,
         l2_address=l2,
@@ -379,6 +429,11 @@ def build_plan(
         steps=tuple(steps),
         warnings=tuple(warnings),
         blocked=blocked,
+        gas_total_wei=gas_total,
+        msg_fee_wei=msg_fee_wei,
+        eth_price_usd=eth_price_usd,
+        amount_usd=amount_usd,
+        overhead_wei=overhead_wei,
         observations={
             "eth_balance_wei": eth_balance,
             "usdc_balance_units": usdc_balance,
@@ -404,6 +459,14 @@ def plan_to_dict(plan: Plan) -> dict[str, Any]:
         "warnings": list(plan.warnings),
         "max_cost_wei": plan.max_cost_wei,
         "max_cost_eth": format_eth(plan.max_cost_wei),
+        "gas_total_wei": plan.gas_total_wei,
+        "msg_fee_wei": plan.msg_fee_wei,
+        "overhead_wei": plan.overhead_wei,
+        "overhead_eth": format_eth(plan.overhead_wei),
+        "overhead_usd": plan.overhead_usd,
+        "overhead_pct": plan.overhead_pct,
+        "eth_price_usd": plan.eth_price_usd,
+        "amount_usd": plan.amount_usd,
         "observations": plan.observations,
         "steps": [
             {

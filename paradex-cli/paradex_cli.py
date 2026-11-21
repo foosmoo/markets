@@ -12,7 +12,8 @@ import getpass
 import json
 import os
 import sys
-from dataclasses import dataclass
+import time
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
@@ -50,9 +51,18 @@ from paradex_deposit import (
     plan_to_dict,
 )
 from paradex_l1 import DEFAULT_RPC_URL, EthRpc
+from paradex_page import DEFAULT_PAGE_TIMEOUT, PageError, render_page, serve_page
 
 RESOLUTIONS: tuple[int, ...] = (1, 3, 5, 15, 30, 60)
 KLINE_COLUMNS: tuple[str, ...] = ("TIME", "OPEN", "HIGH", "LOW", "CLOSE", "VOLUME")
+L1_EXPLORERS: dict[int, str] = {1: "https://etherscan.io/tx/"}
+ETH_PRICE_MARKET: str = "ETH-USD-PERP"
+DEFAULT_WATCH_TIMEOUT: float = 900.0
+DEFAULT_WATCH_INTERVAL: float = 15.0
+
+# Indirection so tests can avoid real sleeping.
+_sleep = time.sleep
+_time = time.monotonic
 
 
 @dataclass(frozen=True)
@@ -755,6 +765,7 @@ def render_plan(plan: Plan, rpc_url: str) -> str:
         f"network        chain {observations.get('chain_id', '?')} via {rpc_url}",
         f"l1 wallet      {plan.l1_address}",
         f"l2 recipient   {plan.l2_address}",
+        f"note           this funds {plan.l2_address}, controlled by the stored L2 key",
         f"asset          {plan.asset.upper()}",
         f"amount         {plan.amount}",
         f"eth balance    {_eth_display(int(observations.get('eth_balance_wei', 0)), 6)} ETH",
@@ -763,6 +774,12 @@ def render_plan(plan: Plan, rpc_url: str) -> str:
     if plan.asset == "usdc":
         lines.append(
             f"usdc allowance {format_units(int(observations.get('usdc_allowance_units', 0)), 6)} USDC"
+        )
+    if plan.overhead_usd is not None:
+        pct = f" ({plan.overhead_pct:.1f}% of the deposit)" if plan.overhead_pct is not None else ""
+        lines.append(
+            f"est. overhead  ${plan.overhead_usd:,.2f}{pct}  "
+            f"(gas {_eth_display(plan.gas_total_wei)} + fee {_eth_display(plan.msg_fee_wei)} ETH)"
         )
 
     if plan.blocked:
@@ -798,9 +815,23 @@ def render_plan(plan: Plan, rpc_url: str) -> str:
     return "\n".join(lines)
 
 
-def cmd_deposit_plan(ctx: Context, args: argparse.Namespace) -> Output:
+def _eth_price_usd(client: Any) -> float | None:
+    """Fetch the ETH mark price from Paradex; None when unavailable."""
+    try:
+        results = _api(client).fetch_markets_summary({"market": ETH_PRICE_MARKET}).get("results") or []
+        if results:
+            return float(results[0]["mark_price"])
+    except Exception:  # noqa: BLE001 - a missing price only skips the overhead checks
+        return None
+    return None
+
+
+def _build_deposit_plan(ctx: Context, args: argparse.Namespace) -> tuple[Plan, str, list[str]]:
+    """Shared planning path for `deposit plan` and `deposit page`."""
     l2_address, warnings = _resolve_l2_address(ctx, args.l2_address)
-    config = _api(make_public_client(ctx.env, ctx.timeout)).fetch_system_config()
+    client = make_public_client(ctx.env, ctx.timeout)
+    config = _api(client).fetch_system_config()
+    eth_price = _eth_price_usd(client)
 
     rpc_url = args.rpc_url or os.environ.get("ETH_RPC_URL") or DEFAULT_RPC_URL
     with EthRpc(rpc_url, ctx.timeout) as rpc:
@@ -813,7 +844,22 @@ def cmd_deposit_plan(ctx: Context, args: argparse.Namespace) -> Output:
             asset=args.asset,
             msg_fee_wei=parse_eth(args.msg_fee),
             min_eth_reserve_wei=parse_eth(args.min_eth_reserve),
+            eth_price_usd=eth_price,
+            max_fee_pct=args.max_fee_pct,
+            min_deposit_usd=args.min_deposit,
         )
+
+    if getattr(args, "strict", False) and plan.warnings and not plan.blocked:
+        plan = replace(
+            plan,
+            blocked="strict: " + "; ".join(plan.warnings),
+            steps=(),
+        )
+    return plan, rpc_url, warnings
+
+
+def cmd_deposit_plan(ctx: Context, args: argparse.Namespace) -> Output:
+    plan, rpc_url, warnings = _build_deposit_plan(ctx, args)
 
     message = render_plan(plan, rpc_url)
     if warnings:
@@ -822,6 +868,138 @@ def cmd_deposit_plan(ctx: Context, args: argparse.Namespace) -> Output:
     data = plan_to_dict(plan)
     data["warnings"] = warnings + data["warnings"]
     return Output(data=data, message=message, exit_code=1 if plan.blocked else 0)
+
+
+def _tx_rows(payload: dict[str, Any]) -> tuple[tuple[Any, ...], ...]:
+    return tuple(
+        (tx.get("label", "-"), tx.get("hash", "-")) for tx in payload.get("txs") or []
+    )
+
+
+def cmd_deposit_page(ctx: Context, args: argparse.Namespace) -> Output:
+    plan, rpc_url, warnings = _build_deposit_plan(ctx, args)
+    data = plan_to_dict(plan)
+    data["warnings"] = warnings + data["warnings"]
+    if plan.blocked:
+        raise ValueError(f"plan is blocked: {plan.blocked}")
+
+    chain_id = int(plan.observations.get("chain_id", 0))
+    html = render_page(data, etherscan_base=L1_EXPLORERS.get(chain_id))
+    if args.out:
+        Path(args.out).expanduser().write_text(html, encoding="utf-8")
+        print(f"wrote {Path(args.out).expanduser()}")
+
+    payload = serve_page(
+        html,
+        port=args.port,
+        open_browser=not args.no_open,
+        timeout=args.page_timeout,
+    )
+    if payload is None:
+        return Output(
+            data=data,
+            message="no result: the signing page was closed or timed out",
+            exit_code=1,
+        )
+    if "error" in payload:
+        return Output(data={"page": payload}, message=f"page error: {payload['error']}", exit_code=1)
+
+    rows = _tx_rows(payload)
+    message_lines = [
+        f"l2 recipient   {plan.l2_address}",
+        f"asset          {plan.asset.upper()}  {plan.amount}",
+    ]
+    if payload.get("account"):
+        message_lines.append(f"signer         {payload['account']}")
+    if rows:
+        message_lines.extend(["", format_table(("STEP", "L1 TX HASH"), rows)])
+    else:
+        message_lines.append("no transactions were submitted")
+    message_lines.append("")
+    message_lines.append("Verify the credit with: paradex_cli.py deposit status")
+
+    return Output(
+        data={"plan": data, "result": payload},
+        message="\n".join(message_lines),
+        exit_code=0 if rows else 1,
+    )
+
+
+def _usdc_size(balances: list[dict[str, Any]]) -> Decimal:
+    for item in balances:
+        if str(item.get("token", "")).upper() == "USDC":
+            return Decimal(str(item.get("size") or "0"))
+    return Decimal(0)
+
+
+def cmd_deposit_watch(ctx: Context, args: argparse.Namespace) -> Output:
+    credential = _load_credential(ctx)
+    client = make_authenticated_client(ctx.env, credential, ctx.timeout)
+    api = _api(client)
+
+    def snapshot() -> tuple[Decimal, Any, list[dict[str, Any]], set[str]]:
+        summary = api.fetch_account_summary()
+        balances = api.fetch_balances().get("results") or []
+        transfers = api.fetch_transfers({"page_size": args.limit}).get("results") or []
+        deposits = {
+            str(transfer.get("id"))
+            for transfer in transfers
+            if str(transfer.get("kind", "")).upper() == "DEPOSIT"
+        }
+        return _usdc_size(balances), summary, balances, deposits
+
+    baseline_size, _, _, baseline_deposits = snapshot()
+    started = _time()
+    attempts = 0
+    landed: tuple[Decimal, Any, list[dict[str, Any]], set[str]] | None = None
+
+    while True:
+        attempts += 1
+        current = snapshot()
+        size, summary, balances, deposits = current
+        if size > baseline_size or deposits - baseline_deposits:
+            landed = current
+            break
+        if _time() - started + args.interval > args.watch_timeout:
+            break
+        _sleep(args.interval)
+
+    if landed is None:
+        return Output(
+            data={
+                "account": credential.l2_address,
+                "usdc_before": str(baseline_size),
+                "usdc_after": str(size),
+                "attempts": attempts,
+                "landed": False,
+            },
+            message=(
+                f"no credit seen after {args.watch_timeout:g}s ({attempts} checks); "
+                "the L1 transaction may still be pending"
+            ),
+            exit_code=1,
+        )
+
+    size, summary, balances, deposits = landed
+    new_deposits = deposits - baseline_deposits
+    lines = [
+        f"account        {summary.account}",
+        f"status         {summary.status}",
+        f"usdc balance   {baseline_size} -> {size}",
+        f"new deposits   {len(new_deposits)}",
+        f"elapsed        ~{_time() - started:.0f}s",
+    ]
+    return Output(
+        data={
+            "account": credential.l2_address,
+            "usdc_before": str(baseline_size),
+            "usdc_after": str(size),
+            "new_deposits": sorted(new_deposits),
+            "attempts": attempts,
+            "landed": True,
+        },
+        message="\n".join(lines),
+    )
 
 
 def _short_hash(value: Any) -> str:
@@ -900,6 +1078,53 @@ def cmd_deposit_status(ctx: Context, args: argparse.Namespace) -> Output:
 def _default_env() -> str:
     env = os.environ.get("PARADEX_ENV", DEFAULT_ENV)
     return env if env in VALID_ENVIRONMENTS else DEFAULT_ENV
+
+
+def _add_plan_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--l1-address", required=True, help="Ethereum wallet holding the funds")
+    parser.add_argument("--amount", required=True, help="amount to deposit, e.g. 500 or 0.25")
+    parser.add_argument(
+        "--asset",
+        choices=("auto", "usdc", "eth"),
+        default="auto",
+        help="auto uses USDC when the wallet has enough (default: %(default)s)",
+    )
+    parser.add_argument("--l2-address", help="Paradex account (default: the stored credential)")
+    parser.add_argument(
+        "--rpc-url",
+        help="Ethereum JSON-RPC (default: $ETH_RPC_URL or a public endpoint)",
+    )
+    parser.add_argument(
+        "--msg-fee",
+        default=DEFAULT_MSG_FEE_ETH,
+        metavar="ETH",
+        help="ETH sent as the L1->L2 message fee (default: %(default)s)",
+    )
+    parser.add_argument(
+        "--min-eth-reserve",
+        default=DEFAULT_MIN_ETH_RESERVE_ETH,
+        metavar="ETH",
+        help="warn when less ETH than this remains after the plan (default: %(default)s)",
+    )
+    parser.add_argument(
+        "--max-fee-pct",
+        type=float,
+        default=2.0,
+        metavar="PCT",
+        help="warn when gas and the message fee exceed this share of the deposit (default: %(default)s)",
+    )
+    parser.add_argument(
+        "--min-deposit",
+        type=float,
+        default=5.0,
+        metavar="USD",
+        help="warn when the deposit is smaller than this (default: %(default)s)",
+    )
+    parser.add_argument(
+        "--strict",
+        action="store_true",
+        help="treat every warning as a blocker",
+    )
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -1042,32 +1267,34 @@ def build_parser() -> argparse.ArgumentParser:
             "to sign. Never signs and never asks for an Ethereum private key."
         ),
     )
-    deposit_plan.add_argument("--l1-address", required=True, help="Ethereum wallet holding the funds")
-    deposit_plan.add_argument("--amount", required=True, help="amount to deposit, e.g. 500 or 0.25")
-    deposit_plan.add_argument(
-        "--asset",
-        choices=("auto", "usdc", "eth"),
-        default="auto",
-        help="auto uses USDC when the wallet has enough (default: %(default)s)",
-    )
-    deposit_plan.add_argument("--l2-address", help="Paradex account (default: the stored credential)")
-    deposit_plan.add_argument(
-        "--rpc-url",
-        help="Ethereum JSON-RPC (default: $ETH_RPC_URL or a public endpoint)",
-    )
-    deposit_plan.add_argument(
-        "--msg-fee",
-        default=DEFAULT_MSG_FEE_ETH,
-        metavar="ETH",
-        help="ETH sent as the L1->L2 message fee (default: %(default)s)",
-    )
-    deposit_plan.add_argument(
-        "--min-eth-reserve",
-        default=DEFAULT_MIN_ETH_RESERVE_ETH,
-        metavar="ETH",
-        help="warn when less ETH than this remains after the plan (default: %(default)s)",
-    )
+    _add_plan_arguments(deposit_plan)
     deposit_plan.set_defaults(func=cmd_deposit_plan)
+
+    deposit_page = deposit_sub.add_parser(
+        "page",
+        help="run the plan and serve a local page that signs it with your wallet",
+        description=(
+            "Run the same checks as `deposit plan`, then serve a local page that sends the "
+            "approve and deposit through the injected wallet. The page holds no keys."
+        ),
+    )
+    _add_plan_arguments(deposit_page)
+    deposit_page.add_argument("--out", metavar="PATH", help="also write the HTML to this path")
+    deposit_page.add_argument(
+        "--port",
+        type=int,
+        default=0,
+        help="local port (default: pick a free one)",
+    )
+    deposit_page.add_argument("--no-open", action="store_true", help="do not open a browser")
+    deposit_page.add_argument(
+        "--page-timeout",
+        type=float,
+        default=DEFAULT_PAGE_TIMEOUT,
+        metavar="SECONDS",
+        help="stop serving after this long (default: %(default)s)",
+    )
+    deposit_page.set_defaults(func=cmd_deposit_page)
 
     deposit_status = deposit_sub.add_parser(
         "status",
@@ -1080,6 +1307,34 @@ def build_parser() -> argparse.ArgumentParser:
         help="transfers to show (default: %(default)s)",
     )
     deposit_status.set_defaults(func=cmd_deposit_status)
+
+    deposit_watch = deposit_sub.add_parser(
+        "watch",
+        help="poll until the deposit lands on L2 or the timeout expires",
+        description="Poll the L2 balance and transfers until the credit appears.",
+    )
+    deposit_watch.add_argument(
+        "--timeout",
+        dest="watch_timeout",
+        type=float,
+        default=DEFAULT_WATCH_TIMEOUT,
+        metavar="SECONDS",
+        help="give up after this long (default: %(default)s)",
+    )
+    deposit_watch.add_argument(
+        "--interval",
+        type=float,
+        default=DEFAULT_WATCH_INTERVAL,
+        metavar="SECONDS",
+        help="seconds between checks (default: %(default)s)",
+    )
+    deposit_watch.add_argument(
+        "--limit",
+        type=int,
+        default=10,
+        help="transfers to inspect per check (default: %(default)s)",
+    )
+    deposit_watch.set_defaults(func=cmd_deposit_watch)
 
     return parser
 

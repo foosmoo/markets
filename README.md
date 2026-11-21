@@ -86,7 +86,9 @@ Credentials live in `$XDG_CONFIG_HOME/paradex/credentials.json` (`~/.config/para
 | `fills [--market M] [--limit N] [--start ...] [--end ...]` | Recent fills, newest pages first |
 | `system [--config]` | System status, server time, and optionally chain config |
 | `deposit plan --l1-address 0x... --amount 500 [--asset auto,usdc,eth]` | Build the unsigned approve/deposit transactions and check balances and gas |
+| `deposit page ...` | Same checks, then serve a local page that signs the transactions with your wallet |
 | `deposit status [--limit N]` | Show the L2 account state and recent deposits/withdrawals |
+| `deposit watch [--timeout S] [--interval S]` | Poll until the deposit lands on L2 or the timeout expires |
 
 Every command prints a table (or key/value block) by default; add `--json` for the raw API payload. `auth status --check` makes one authenticated request and exits non-zero if the key is rejected.
 
@@ -98,6 +100,10 @@ Every command prints a table (or key/value block) by default; add `--json` for t
 - The USDC path emits `approve` (skipped when the allowance already covers the amount) followed by `deposit`. Both need a little ETH: gas, plus `--msg-fee` (default `0.0002`) for the L1→L2 message.
 - Gas is simulated. While an approve is still pending the deposit simulation reverts, so the plan falls back to a conservative 300,000 limit and says so; re-run after the approve to confirm.
 - A warning is printed when less than `--min-eth-reserve` (default `0.01`) ETH would remain.
+- Every plan reports the estimated overhead in USD and as a share of the deposit, using Paradex's ETH mark price. It warns when the share exceeds `--max-fee-pct` (default `2`) or when the deposit is below `--min-deposit` (default `5` USD), because the message fee dominates tiny deposits.
+- `--strict` turns any warning into a blocker, and every plan prints a note that the deposit is controlled by the stored L2 key.
 - `--json` exposes each step as `to`/`data`/`value`, ready for a wallet or a signing page.
 
-Use `deposit status` to confirm the credit. The first credit deploys the account (status leaves `UNSPECIFIED`); withdrawals are initiated on L2 and take hours to prove, and a subkey cannot withdraw.
+`deposit page` runs the same checks and then serves a local (`127.0.0.1`) page that sends `approve`, waits for the receipt, sends `deposit`, and posts the transaction hashes back to the CLI. The page bakes in the plan, checks the connected account and network, and holds no keys; `--out PATH` also writes it to disk for inspection.
+
+Use `deposit watch` (or `deposit status`) to confirm the credit. The first credit deploys the account (status leaves `UNSPECIFIED`); withdrawals are initiated on L2 and take hours to prove, and a subkey cannot withdraw.

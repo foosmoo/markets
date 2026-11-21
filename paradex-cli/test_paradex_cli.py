@@ -485,29 +485,37 @@ def plan_args(**overrides):
         rpc_url=None,
         msg_fee="0.0002",
         min_eth_reserve="0.01",
+        max_fee_pct=2.0,
+        min_deposit=5.0,
+        strict=False,
     )
     values.update(overrides)
     return SimpleNamespace(**values)
 
 
-def install_deposit_fakes(monkeypatch, rpc, config=None):
-    monkeypatch.setattr(
-        cli, "make_public_client", lambda env, timeout: FakeClient(FakeApi(config=config or deposit_config()))
-    )
+def install_deposit_fakes(monkeypatch, rpc, config=None, price="1600"):
+    summary = {"results": [{"symbol": "ETH-USD-PERP", "mark_price": price}]} if price else None
+    api = FakeApi(config=config or deposit_config())
+    if summary is not None:
+        api.responses["markets_summary"] = summary
+    monkeypatch.setattr(cli, "make_public_client", lambda env, timeout: FakeClient(api))
     monkeypatch.setattr(cli, "EthRpc", lambda url, timeout: FakeEthRpcContext(rpc))
+    return api
 
 
 def test_deposit_plan_uses_the_stored_account_and_renders_steps(monkeypatch, ctx):
     store_credentials(ctx)
     install_deposit_fakes(monkeypatch, FakeEthRpc())
 
-    out = cli.cmd_deposit_plan(ctx, plan_args())
+    out = cli.cmd_deposit_plan(ctx, plan_args(max_fee_pct=10))
 
     assert out.exit_code == 0
     assert "l2 recipient   0xabc" in out.message
     assert "deposit USDC" in out.message
+    assert "est. overhead" in out.message
     assert out.data["steps"][0]["to"] == USDC_BRIDGE
     assert out.data["warnings"] == []
+    assert out.data["overhead_usd"] > 0
 
 
 def test_deposit_plan_reports_a_blocked_plan_with_exit_1(monkeypatch, ctx):
@@ -575,3 +583,110 @@ def test_deposit_status_flags_an_undeployed_account_and_lists_transfers(monkeypa
     assert "DEPOSIT" in out.message
     assert "COMPLETED" in out.message
     assert api.calls[-1] == ("transfers", {"page_size": 5})
+
+
+def test_deposit_plan_warns_when_the_fee_dominates(monkeypatch, ctx):
+    store_credentials(ctx)
+    install_deposit_fakes(monkeypatch, FakeEthRpc())
+
+    out = cli.cmd_deposit_plan(ctx, plan_args(amount="100", max_fee_pct=2.0))
+
+    assert any("threshold" in warning for warning in out.data["warnings"])
+
+
+def test_deposit_plan_warns_below_the_minimum_deposit(monkeypatch, ctx):
+    store_credentials(ctx)
+    install_deposit_fakes(monkeypatch, FakeEthRpc())
+
+    out = cli.cmd_deposit_plan(ctx, plan_args(amount="1"))
+
+    assert any("floor" in warning for warning in out.data["warnings"])
+
+
+def test_strict_turns_a_warning_into_a_block(monkeypatch, ctx):
+    store_credentials(ctx)
+    install_deposit_fakes(monkeypatch, FakeEthRpc())
+
+    out = cli.cmd_deposit_plan(ctx, plan_args(amount="1", strict=True))
+
+    assert out.exit_code == 1
+    assert out.data["blocked"].startswith("strict:")
+    assert out.data["steps"] == []
+
+
+def test_deposit_plan_without_a_price_skips_the_overhead_checks(monkeypatch, ctx):
+    store_credentials(ctx)
+    install_deposit_fakes(monkeypatch, FakeEthRpc(), price=None)
+
+    out = cli.cmd_deposit_plan(ctx, plan_args())
+
+    assert out.data["overhead_usd"] is None
+    assert any("ETH price" in warning for warning in out.data["warnings"])
+
+
+def test_deposit_page_rejects_a_blocked_plan(monkeypatch, ctx):
+    store_credentials(ctx)
+    install_deposit_fakes(monkeypatch, FakeEthRpc(usdc_balance=0))
+
+    with pytest.raises(ValueError, match="blocked"):
+        cli.cmd_deposit_page(ctx, plan_args())
+
+
+def test_deposit_watch_detects_the_credit(monkeypatch, ctx):
+    store_credentials(ctx)
+
+    class SequencedApi(FakeApi):
+        def __init__(self):
+            super().__init__()
+            self.sizes = ["0", "250"]
+            self.index = 0
+
+        def fetch_account_summary(self):
+            return SimpleNamespace(account="0xabc", status="ACTIVE")
+
+        def fetch_balances(self):
+            size = self.sizes[min(self.index, len(self.sizes) - 1)]
+            self.index += 1
+            return {"results": [{"token": "USDC", "size": size}]}
+
+        def fetch_transfers(self, params=None):
+            return {"results": [{"id": "t1", "kind": "DEPOSIT"}]}
+
+    monkeypatch.setattr(cli, "_sleep", lambda _seconds: None)
+    monkeypatch.setattr(cli, "make_authenticated_client", lambda env, cred, timeout: FakeClient(SequencedApi()))
+
+    out = cli.cmd_deposit_watch(ctx, SimpleNamespace(watch_timeout=30, interval=1, limit=5))
+
+    assert out.exit_code == 0
+    assert out.data["landed"] is True
+    assert out.data["usdc_before"] == "0"
+    assert out.data["usdc_after"] == "250"
+
+
+def test_deposit_watch_times_out(monkeypatch, ctx):
+    store_credentials(ctx)
+
+    class FlatApi(FakeApi):
+        def fetch_account_summary(self):
+            return SimpleNamespace(account="0xabc", status="UNSPECIFIED")
+
+        def fetch_balances(self):
+            return {"results": []}
+
+        def fetch_transfers(self, params=None):
+            return {"results": []}
+
+    monkeypatch.setattr(cli, "_sleep", lambda _seconds: None)
+    monkeypatch.setattr(cli, "make_authenticated_client", lambda env, cred, timeout: FakeClient(FlatApi()))
+
+    out = cli.cmd_deposit_watch(ctx, SimpleNamespace(watch_timeout=0, interval=15, limit=5))
+
+    assert out.exit_code == 1
+    assert out.data["landed"] is False
+
+
+def test_watch_timeout_flag_does_not_clobber_the_http_timeout():
+    args = cli.build_parser().parse_args(["deposit", "watch", "--timeout", "5"])
+
+    assert args.watch_timeout == 5.0
+    assert args.timeout == cli.DEFAULT_TIMEOUT

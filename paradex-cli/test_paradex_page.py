@@ -1,0 +1,96 @@
+import json
+import threading
+import time
+import urllib.request
+
+import pytest
+
+import paradex_page as page
+from paradex_page import PageError, render_page, serve_page
+
+PLAN = {
+    "l1_address": "0x1111111111111111111111111111111111111111",
+    "l2_address": "0x" + "ab" * 31 + "c",
+    "asset": "usdc",
+    "amount": "10",
+    "decimals": 6,
+    "blocked": None,
+    "warnings": ["heads up"],
+    "max_cost_eth": "0.0004",
+    "overhead_usd": 0.38,
+    "overhead_pct": 3.8,
+    "observations": {"chain_id": 1},
+    "steps": [
+        {
+            "label": "approve USDC",
+            "function": "approve",
+            "to": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+            "data": "0x095ea7b3" + "00" * 32,
+            "value": "0x0",
+            "gas": 56361,
+        },
+        {
+            "label": "deposit USDC",
+            "function": "deposit",
+            "to": "0xE3cbE3A636AB6A754e9e41B12b09d09Ce9E53Db3",
+            "data": "0xe2bbb158" + "11" * 32,
+            "value": "0x2aa1efb94e000",
+            "gas": 300000,
+        },
+    ],
+}
+
+
+def test_render_page_embeds_the_plan_and_chain():
+    html = render_page(PLAN, etherscan_base="https://etherscan.io/tx/")
+
+    assert html.startswith("<!doctype html>")
+    assert "0xe2bbb158" + "11" * 32 in html
+    assert PLAN["l2_address"] in html
+    assert '"0x1"' in html  # chain id as a JS string
+    assert "https://etherscan.io/tx/" in html
+    assert "heads up" in html
+    # The page must not carry anything that could be mistaken for a key.
+    assert "private" not in html.lower()
+
+
+def test_render_page_escapes_script_closers():
+    html = render_page({**PLAN, "amount": "</script><script>alert(1)</script>"})
+    assert "</script><script>alert" not in html
+    assert "\\u003c/script" in html
+
+
+def test_render_page_refuses_blocked_or_chainless_plans():
+    with pytest.raises(PageError, match="blocked"):
+        render_page({**PLAN, "blocked": "not enough USDC"})
+
+    without_chain = {**PLAN, "observations": {}}
+    with pytest.raises(PageError, match="chain id"):
+        render_page(without_chain)
+
+
+def test_serve_page_accepts_a_result_from_the_page(capsys):
+    def opener(url):
+        def post():
+            time.sleep(0.3)
+            body = json.dumps({"account": "0x1", "txs": [{"label": "deposit USDC", "hash": "0xabc"}]})
+            request = urllib.request.Request(
+                url + "result",
+                data=body.encode(),
+                headers={"content-type": "application/json"},
+            )
+            urllib.request.urlopen(request, timeout=5).read()
+
+        threading.Thread(target=post, daemon=True).start()
+
+    payload = serve_page("<html>ok</html>", port=0, open_browser=True, timeout=10, opener=opener)
+
+    assert payload["txs"][0]["hash"] == "0xabc"
+    assert "signing page: http://127.0.0.1:" in capsys.readouterr().out
+
+
+def test_serve_page_returns_none_on_timeout(capsys):
+    payload = serve_page("<html>ok</html>", port=0, open_browser=False, timeout=0.4)
+
+    assert payload is None
+    assert "signing page:" in capsys.readouterr().out
