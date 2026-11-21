@@ -780,3 +780,75 @@ def test_deposit_page_fails_when_a_hash_is_not_on_chain(monkeypatch, ctx):
     assert out.exit_code == 1
     assert "not found" in out.message
     assert "did not complete" in out.message
+
+
+# ---------------------------------------------------------------------------
+# Bridge preflight
+# ---------------------------------------------------------------------------
+
+
+def _health(symbol, *, honest=True):
+    from paradex_bridge import BridgeHealth
+
+    return BridgeHealth(
+        symbol=symbol,
+        address="0x" + symbol.lower() * 20,
+        has_code=True,
+        identity=f"StarkWare_Starknet{'Token' if symbol == 'USDC' else 'Eth'}Bridge_2.0_5",
+        amount="10" if symbol == "USDC" else "0.001",
+        held_raw=1,
+        held_display="1",
+        cap_raw=None,
+        cap_display=None,
+        over_cap=None,
+        simulation="ok" if honest else "rejected",
+        deposit_events=0,
+        scanned_blocks=100,
+        notes=("something to note",),
+    )
+
+
+class FakeChainRpc:
+    def chain_id(self):
+        return 1
+
+    def block_number(self):
+        return 100
+
+
+def test_deposit_check_reports_bridges_and_exit_code(monkeypatch, ctx):
+    monkeypatch.setattr(cli, "make_public_client", lambda env, timeout: FakeClient(FakeApi(config=deposit_config())))
+    monkeypatch.setattr(cli, "EthRpc", lambda url, timeout: FakeEthRpcContext(FakeChainRpc()))
+    monkeypatch.setattr(
+        cli,
+        "bridge_health",
+        lambda rpc, token, **kwargs: _health(token.symbol, honest=token.symbol == "ETH"),
+    )
+
+    blocked = cli.cmd_deposit_check(ctx, SimpleNamespace(
+        l1_address=L1_WALLET, usdc_amount="10", eth_amount="0.001", blocks=100, asset="auto", rpc_url=None
+    ))
+
+    assert blocked.exit_code == 1
+    assert "USDC blocked" in blocked.message
+    assert "ETH open" in blocked.message
+    assert blocked.data["usable"] is False
+    assert [c["symbol"] for c in blocked.data["checks"]] == ["USDC", "ETH"]
+
+    allowed = cli.cmd_deposit_check(ctx, SimpleNamespace(
+        l1_address=L1_WALLET, usdc_amount="10", eth_amount="0.001", blocks=100, asset="eth", rpc_url=None
+    ))
+    assert allowed.exit_code == 0
+
+
+def test_deposit_check_names_the_notes_it_found(monkeypatch, ctx):
+    monkeypatch.setattr(cli, "make_public_client", lambda env, timeout: FakeClient(FakeApi(config=deposit_config())))
+    monkeypatch.setattr(cli, "EthRpc", lambda url, timeout: FakeEthRpcContext(FakeChainRpc()))
+    monkeypatch.setattr(cli, "bridge_health", lambda rpc, token, **kwargs: _health(token.symbol))
+
+    out = cli.cmd_deposit_check(ctx, SimpleNamespace(
+        l1_address=None, usdc_amount="10", eth_amount="0.001", blocks=100, asset="auto", rpc_url=None
+    ))
+
+    assert "simulations skipped" in out.message
+    assert "USDC:" in out.message and "something to note" in out.message

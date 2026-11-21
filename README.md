@@ -86,6 +86,7 @@ Credentials live in `$XDG_CONFIG_HOME/paradex/credentials.json` (`~/.config/para
 | `fills [--market M] [--limit N] [--start ...] [--end ...]` | Recent fills, newest pages first |
 | `system [--config]` | System status, server time, and optionally chain config |
 | `deposit plan --l1-address 0x... --amount 500 [--asset auto,usdc,eth]` | Build the unsigned approve/deposit transactions and check balances and gas |
+| `deposit check [--l1-address 0x...]` | Probe both bridges for deposit readiness before you sign anything |
 | `deposit page ...` | Same checks, then serve a local page that signs the transactions with your wallet |
 | `deposit status [--limit N]` | Show the L2 account state and recent deposits/withdrawals |
 | `deposit watch [--timeout S] [--interval S]` | Poll until the deposit lands on L2 or the timeout expires |
@@ -103,6 +104,8 @@ Every command prints a table (or key/value block) by default; add `--json` for t
 - Every plan reports the estimated overhead in USD and as a share of the deposit, using Paradex's ETH mark price. It warns when the share exceeds `--max-fee-pct` (default `2`) or when the deposit is below `--min-deposit` (default `5` USD), because the message fee dominates tiny deposits.
 - `--strict` turns any warning into a blocker, and every plan prints a note that the deposit is controlled by the stored L2 key.
 - `--json` exposes each step as `to`/`data`/`value`, ready for a wallet or a signing page.
+
+Run `deposit check` first. A bridge that exists can still refuse every deposit — the USDC bridge can hold tens of millions and reject deposits when it sits at its configured cap — so the preflight reads each bridge's identity, cap and balance, counts recent deposit events, and simulates a deposit from `--l1-address`. It reports `open`, `blocked` or `not tested` and exits non-zero when the asset you asked about (`--asset`, default USDC) is not usable. It distinguishes a bridge fault from your own shortfall: too little ETH or token means `not tested`, not `blocked`.
 
 `deposit page` runs the same checks and then serves a local (`127.0.0.1`) page that sends `approve`, waits for the receipt, sends `deposit`, and posts the transaction hashes back to the CLI. The page bakes in the plan, checks the connected account and network, and holds no keys; `--out PATH` also writes it to disk for inspection.
 

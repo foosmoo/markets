@@ -41,10 +41,19 @@ from paradex_credentials import (
     mask_private_key,
     save_credential,
 )
+from paradex_bridge import (
+    DEFAULT_PROBE_AMOUNT_ETH,
+    DEFAULT_PROBE_AMOUNT_USDC,
+    DEFAULT_SCAN_BLOCKS,
+    BridgeHealth,
+    bridge_health,
+    health_to_dict,
+)
 from paradex_deposit import (
     DEFAULT_MIN_ETH_RESERVE_ETH,
     DEFAULT_MSG_FEE_ETH,
     Plan,
+    bridge_tokens,
     build_plan,
     format_units,
     parse_eth,
@@ -1075,6 +1084,82 @@ def cmd_deposit_watch(ctx: Context, args: argparse.Namespace) -> Output:
     )
 
 
+def cmd_deposit_check(ctx: Context, args: argparse.Namespace) -> Output:
+    """Probe both bridges so a dead rail is visible before signing anything."""
+    tokens = bridge_tokens(_api(make_public_client(ctx.env, ctx.timeout)).fetch_system_config())
+    rpc_url = args.rpc_url or os.environ.get("ETH_RPC_URL") or DEFAULT_RPC_URL
+
+    checks: list[BridgeHealth] = []
+    chain_id: int | None = None
+    with EthRpc(rpc_url, ctx.timeout) as rpc:
+        chain_id = rpc.chain_id()
+        head = rpc.block_number()
+        for symbol, amount in (("USDC", args.usdc_amount), ("ETH", args.eth_amount)):
+            token = tokens.get(symbol)
+            if token is None:
+                continue
+            checks.append(
+                bridge_health(
+                    rpc,
+                    token,
+                    amount=amount,
+                    sender=args.l1_address,
+                    blocks=args.blocks,
+                    head=head,
+                )
+            )
+
+    rows = tuple(
+        (
+            check.symbol,
+            check.address,
+            check.identity or "-",
+            check.held_display,
+            check.cap_display or "unreadable",
+            check.simulation,
+            "-" if check.deposit_events is None else str(check.deposit_events),
+            check.verdict,
+        )
+        for check in checks
+    )
+    lines = [
+        f"network        chain {chain_id} via {rpc_url}",
+        f"l1 wallet      {args.l1_address or 'not given (simulations skipped)'}",
+        f"probing        {args.usdc_amount} USDC and {args.eth_amount} ETH, {args.blocks:,} blocks back",
+        "",
+        format_table(
+            ("BRIDGE", "CONTRACT", "IDENTITY", "HELD", "CAP", "SIMULATED", "DEPOSITS", "VERDICT"),
+            rows,
+        ),
+    ]
+    for check in checks:
+        if check.notes:
+            lines.append("")
+            lines.append(f"{check.symbol}:")
+            lines.extend(f"  - {note}" for note in check.notes)
+
+    def usable(symbol: str) -> bool:
+        return any(check.symbol == symbol and check.usable for check in checks)
+
+    # "auto" mirrors the planner, which prefers USDC and does not silently
+    # fall back to the ETH bridge.
+    wanted = args.asset.lower()
+    if wanted == "eth":
+        ok = usable("ETH")
+    else:
+        ok = usable("USDC")
+
+    lines.extend(["", "verdict: " + ", ".join(f"{c.symbol} {c.verdict}" for c in checks)])
+    if not ok:
+        lines.append("no usable bridge for the selected asset; do not approve an allowance yet")
+
+    return Output(
+        data={"chain_id": chain_id, "checks": [health_to_dict(c) for c in checks], "usable": ok},
+        message="\n".join(lines),
+        exit_code=0 if ok else 1,
+    )
+
+
 def _short_hash(value: Any) -> str:
     text = str(value or "")
     if not text:
@@ -1211,6 +1296,7 @@ def build_parser() -> argparse.ArgumentParser:
             "  paradex_cli.py markets --kind PERP --base BTC,ETH\n"
             "  paradex_cli.py summary --market BTC-USD-PERP\n"
             "  paradex_cli.py --json account\n"
+            "  paradex_cli.py deposit check --l1-address 0x...\n"
             "  paradex_cli.py deposit plan --l1-address 0x... --amount 500\n"
             "  paradex_cli.py --env testnet auth status --check"
         ),
@@ -1375,6 +1461,49 @@ def build_parser() -> argparse.ArgumentParser:
         help="wait this long for on-chain confirmation after signing (default: %(default)s)",
     )
     deposit_page.set_defaults(func=cmd_deposit_page)
+
+    deposit_check = deposit_sub.add_parser(
+        "check",
+        help="probe both bridges for deposit readiness (no signing)",
+        description=(
+            "Read each bridge's identity, cap and balance, count recent deposits, and simulate "
+            "a deposit from --l1-address. Use this before approving an allowance."
+        ),
+    )
+    deposit_check.add_argument(
+        "--l1-address",
+        help="wallet to simulate from; without it simulations are skipped",
+    )
+    deposit_check.add_argument(
+        "--usdc-amount",
+        default=DEFAULT_PROBE_AMOUNT_USDC,
+        metavar="USDC",
+        help="USDC amount to simulate (default: %(default)s)",
+    )
+    deposit_check.add_argument(
+        "--eth-amount",
+        default=DEFAULT_PROBE_AMOUNT_ETH,
+        metavar="ETH",
+        help="ETH amount to simulate (default: %(default)s)",
+    )
+    deposit_check.add_argument(
+        "--blocks",
+        type=int,
+        default=DEFAULT_SCAN_BLOCKS,
+        metavar="N",
+        help="look back this many blocks for deposits (default: %(default)s)",
+    )
+    deposit_check.add_argument(
+        "--asset",
+        choices=("auto", "usdc", "eth"),
+        default="auto",
+        help="which bridge the exit code reflects; auto means USDC, as the planner prefers (default: %(default)s)",
+    )
+    deposit_check.add_argument(
+        "--rpc-url",
+        help="Ethereum JSON-RPC (default: $ETH_RPC_URL or a public endpoint)",
+    )
+    deposit_check.set_defaults(func=cmd_deposit_check)
 
     deposit_status = deposit_sub.add_parser(
         "status",
