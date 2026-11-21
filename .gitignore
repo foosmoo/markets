@@ -5,3 +5,8 @@ __pycache__/
 data/
 .cursor/
 .claude/
+
+# Local environment files (may hold addresses or keys). Matches at any depth.
+.env
+.env.*
+!.env.example
