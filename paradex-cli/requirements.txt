@@ -1,0 +1,3 @@
+paradex-py==0.10.0
+httpx==0.27.2
+pytest==9.2.0

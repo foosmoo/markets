@@ -1,6 +1,6 @@
 # markets
 
-Two standalone Python 3.14 scripts. Each project has its own virtualenv; create it with `make install` inside that directory.
+Three standalone Python 3.14 projects. Each project has its own virtualenv; create it with `make install` inside that directory.
 
 ## rebalance-arb
 
@@ -44,3 +44,60 @@ make run
 ```
 
 Only NYSE sessions appear in the daily table: holidays are skipped, 13:00 early closes shorten US_RTH, and each overnight gap runs from the previous NYSE session's close. If that session's klines are incomplete the gap is left blank.
+
+## paradex-cli
+
+Read-only command-line client for the [Paradex](https://app.paradex.trade) REST API, built on the official `paradex-py` SDK. It covers public market data plus the account data behind an L2 key; it cannot place, amend, or cancel orders and cannot move funds.
+
+```bash
+cd paradex-cli
+make install
+make test
+```
+
+Store the L2 credentials once. The private key is prompted for and hidden, and the file is written atomically with mode `0600`:
+
+```bash
+.venv/bin/python paradex_cli.py auth set --address 0x...
+```
+
+Credentials live in `$XDG_CONFIG_HOME/paradex/credentials.json` (`~/.config/paradex/credentials.json` by default), one entry per environment. `PARADEX_CREDENTIALS` points at a different file, `PARADEX_ENV` picks the default environment, and `--env prod|testnet|nightly`, `--credentials PATH`, `--json`, and `--timeout SECONDS` override per invocation.
+
+**Credential storage is interim (TODO).** The L2 private key is stored in plaintext, protected only by file mode `0600`. That is acceptable only while the account holds a small balance: an L2 key can trade and, if it is the main key, withdraw/transfer funds. Planned remediation:
+
+- Preferred: support Paradex **read-only tokens** (GET-only JWTs from the UI's Read-only tab) so no signing key is stored at all.
+- Otherwise keep the key out of `~/.config`: OS keyring (`python-keyring`), 1Password CLI (`op read`), or an encrypted store (`age`/`sops`).
+- For signing keys, use a **subkey** rather than the main key, with an IP allowlist where possible.
+
+| Command | Description |
+| --- | --- |
+| `auth set --address 0x... [--check]` | Store (or replace) the L2 key for the selected environment |
+| `auth status [--check]` | Show the stored address, masked key, and file mode |
+| `auth clear [--all]` | Remove one environment, or the whole file |
+| `markets [--market M] [--kind PERP,SPOT] [--base BTC,ETH]` | List markets and their contract parameters |
+| `summary [--market ALL] [--kind ...] [--base ...]` | Mark price, BBO, 24h change/volume, open interest, funding |
+| `bbo MARKET` | Best bid and offer |
+| `orderbook MARKET [--depth N]` | Order-book snapshot |
+| `klines MARKET [--resolution 1,3,5,15,30,60] [--start ...] [--end ...] [--days N]` | OHLCV candles; times accept ISO 8601 or unix milliseconds |
+| `account` | Margin, collateral, and account value summary |
+| `balances` | Token balances |
+| `positions [--market M] [--all]` | Open positions (closed only with `--all`) |
+| `orders [--market M]` | Open orders |
+| `fills [--market M] [--limit N] [--start ...] [--end ...]` | Recent fills, newest pages first |
+| `system [--config]` | System status, server time, and optionally chain config |
+| `deposit plan --l1-address 0x... --amount 500 [--asset auto,usdc,eth]` | Build the unsigned approve/deposit transactions and check balances and gas |
+| `deposit status [--limit N]` | Show the L2 account state and recent deposits/withdrawals |
+
+Every command prints a table (or key/value block) by default; add `--json` for the raw API payload. `auth status --check` makes one authenticated request and exits non-zero if the key is rejected.
+
+### Funding the account
+
+`deposit plan` never holds an Ethereum key. It reads the bridge contracts from `/system/config`, checks the L1 wallet, and prints the exact transactions to sign in MetaMask or the Paradex UI. The destination is the bridge contract with your L2 address as the `l2Recipient` argument — sending funds straight to the L2 address on Ethereum loses them.
+
+- `--asset auto` (the default) uses USDC when the wallet has enough. If it does not, the plan is blocked with the shortfall and instructions to swap; the tool does not perform swaps. `--asset eth` uses the ETH bridge instead.
+- The USDC path emits `approve` (skipped when the allowance already covers the amount) followed by `deposit`. Both need a little ETH: gas, plus `--msg-fee` (default `0.0002`) for the L1→L2 message.
+- Gas is simulated. While an approve is still pending the deposit simulation reverts, so the plan falls back to a conservative 300,000 limit and says so; re-run after the approve to confirm.
+- A warning is printed when less than `--min-eth-reserve` (default `0.01`) ETH would remain.
+- `--json` exposes each step as `to`/`data`/`value`, ready for a wallet or a signing page.
+
+Use `deposit status` to confirm the credit. The first credit deploys the account (status leaves `UNSPECIFIED`); withdrawals are initiated on L2 and take hours to prove, and a subkey cannot withdraw.

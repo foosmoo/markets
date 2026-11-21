@@ -1,0 +1,201 @@
+"""Minimal Ethereum JSON-RPC and ABI helpers for the deposit planner.
+
+Nothing here signs: the module only reads chain state and encodes calldata, so
+the CLI never needs an Ethereum private key. It stays on ``httpx`` rather than
+pulling in web3.py, which keeps the dependency list identical to the rest of
+the project.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass
+from typing import Any
+
+import httpx
+
+DEFAULT_RPC_URL = "https://ethereum-rpc.publicnode.com"
+GWEI: int = 10**9
+
+# Function selectors for the calls the planner makes.
+SELECTOR_APPROVE = "095ea7b3"  # approve(address,uint256)
+SELECTOR_ALLOWANCE = "dd62ed3e"  # allowance(address,address)
+SELECTOR_BALANCE_OF = "70a08231"  # balanceOf(address)
+SELECTOR_DECIMALS = "313ce567"  # decimals()
+SELECTOR_DEPOSIT = "e2bbb158"  # deposit(uint256,uint256)
+
+_ADDRESS_RE = re.compile(r"^0x[0-9a-fA-F]{40}$")
+
+
+class RpcError(ValueError):
+    """Raised when the RPC endpoint rejects a request or is unreachable."""
+
+
+def normalise_address(address: str) -> str:
+    """Validate an Ethereum address and return it lowercased."""
+    text = address.strip()
+    if not _ADDRESS_RE.match(text):
+        raise RpcError(f"{address!r} is not a 0x-prefixed 20-byte Ethereum address")
+    return text.lower()
+
+
+def pad_uint(value: int) -> str:
+    """Encode a non-negative integer as one 32-byte ABI word."""
+    if value < 0:
+        raise RpcError(f"cannot ABI-encode negative value {value}")
+    if value >= 1 << 256:
+        raise RpcError(f"value {value} does not fit in a uint256")
+    return f"{value:064x}"
+
+
+def pad_address(address: str) -> str:
+    """Encode an address as one 32-byte ABI word."""
+    return pad_uint(int(normalise_address(address), 16))
+
+
+def _encode_call(selector: str, *words: str) -> str:
+    return "0x" + selector + "".join(words)
+
+
+def encode_balance_of(owner: str) -> str:
+    return _encode_call(SELECTOR_BALANCE_OF, pad_address(owner))
+
+
+def encode_allowance(owner: str, spender: str) -> str:
+    return _encode_call(SELECTOR_ALLOWANCE, pad_address(owner), pad_address(spender))
+
+
+def encode_decimals() -> str:
+    return "0x" + SELECTOR_DECIMALS
+
+
+def encode_approve(spender: str, amount: int) -> str:
+    return _encode_call(SELECTOR_APPROVE, pad_address(spender), pad_uint(amount))
+
+
+def encode_deposit(amount: int, l2_recipient: str | int) -> str:
+    recipient = int(l2_recipient, 16) if isinstance(l2_recipient, str) else l2_recipient
+    return _encode_call(SELECTOR_DEPOSIT, pad_uint(amount), pad_uint(recipient))
+
+
+@dataclass(frozen=True)
+class FeeData:
+    """Gas pricing snapshot used to upper-bound what a transaction can cost."""
+
+    base_fee_wei: int
+    priority_fee_wei: int
+    max_fee_per_gas: int
+    gas_price_wei: int
+
+    def max_cost_wei(self, gas: int) -> int:
+        return gas * self.max_fee_per_gas
+
+
+class EthRpc:
+    """Thin Ethereum JSON-RPC client limited to the calls the planner needs."""
+
+    def __init__(
+        self,
+        url: str = DEFAULT_RPC_URL,
+        timeout: float = 20.0,
+        http_client: httpx.Client | None = None,
+    ) -> None:
+        self.url = url
+        self._owns_client = http_client is None
+        self._client = http_client or httpx.Client(timeout=timeout, follow_redirects=True)
+        self._request_id = 0
+
+    def close(self) -> None:
+        if self._owns_client:
+            self._client.close()
+
+    def __enter__(self) -> EthRpc:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.close()
+
+    def call(self, method: str, params: list[Any] | None = None) -> Any:
+        """Issue one JSON-RPC request and return its ``result`` field."""
+        self._request_id += 1
+        payload = {"jsonrpc": "2.0", "id": self._request_id, "method": method, "params": params or []}
+        try:
+            response = self._client.post(self.url, json=payload)
+            response.raise_for_status()
+        except httpx.HTTPError as exc:
+            raise RpcError(f"{method} failed against {self.url}: {exc}") from exc
+
+        try:
+            body = response.json()
+        except (json.JSONDecodeError, ValueError) as exc:
+            raise RpcError(f"{method} returned a non-JSON response from {self.url}") from exc
+
+        if not isinstance(body, dict):
+            raise RpcError(f"{method} returned an unexpected payload: {body!r}")
+        if body.get("error") is not None:
+            raise RpcError(f"{method} rejected by {self.url}: {body['error']}")
+        return body.get("result")
+
+    def chain_id(self) -> int:
+        result = self.call("eth_chainId")
+        try:
+            return int(result, 16)
+        except (TypeError, ValueError) as exc:
+            raise RpcError(f"eth_chainId returned {result!r}") from exc
+
+    def block_number(self) -> int:
+        return int(self.call("eth_blockNumber"), 16)
+
+    def get_balance(self, address: str) -> int:
+        return int(self.call("eth_getBalance", [normalise_address(address), "latest"]), 16)
+
+    def get_code(self, address: str) -> str:
+        result = self.call("eth_getCode", [normalise_address(address), "latest"])
+        return str(result or "0x")
+
+    def call_contract(self, to: str, data: str) -> str:
+        result = self.call("eth_call", [{"to": normalise_address(to), "data": data}, "latest"])
+        return str(result or "0x")
+
+    def call_uint(self, to: str, data: str) -> int:
+        result = self.call_contract(to, data)
+        if result in ("0x", ""):
+            return 0
+        try:
+            return int(result, 16)
+        except ValueError as exc:
+            raise RpcError(f"eth_call to {to} returned {result!r}") from exc
+
+    def estimate_gas(self, *, sender: str, to: str, data: str, value: int = 0) -> int:
+        tx: dict[str, Any] = {"from": normalise_address(sender), "to": normalise_address(to), "data": data}
+        if value:
+            tx["value"] = hex(value)
+        result = self.call("eth_estimateGas", [tx])
+        try:
+            return int(result, 16)
+        except (TypeError, ValueError) as exc:
+            raise RpcError(f"eth_estimateGas returned {result!r}") from exc
+
+    def transaction_count(self, address: str) -> int:
+        return int(self.call("eth_getTransactionCount", [normalise_address(address), "latest"]), 16)
+
+    def fee_data(self) -> FeeData:
+        """Return an EIP-1559 fee snapshot, falling back to legacy gas pricing."""
+        block = self.call("eth_getBlockByNumber", ["latest", False]) or {}
+        raw_base = block.get("baseFeePerGas") if isinstance(block, dict) else None
+        base_fee = int(raw_base, 16) if raw_base else 0
+        gas_price = int(self.call("eth_gasPrice"), 16)
+
+        if not base_fee:
+            return FeeData(0, gas_price, gas_price, gas_price)
+
+        try:
+            priority = int(self.call("eth_maxPriorityFeePerGas"), 16)
+        except RpcError:
+            priority = max(gas_price - base_fee, GWEI)
+
+        # Allow for a base fee rise over the next few blocks rather than
+        # pinning to the current value.
+        max_fee = base_fee * 2 + priority
+        return FeeData(base_fee, priority, max_fee, gas_price)
