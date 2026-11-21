@@ -115,3 +115,13 @@ def test_page_pins_the_fee_fields_from_the_plan():
 
     assert "tx.maxFeePerGas" in html
     assert "maxPriorityFeePerGas" in html
+
+
+def test_page_offers_reconnect_and_locks_send_after_sending():
+    html = render_page(PLAN)
+
+    assert "Reconnect wallet" in html
+    assert 'id="walletline"' in html
+    assert "done = true" in html
+    # Send must stay disabled once a transaction has been submitted.
+    assert "el('send').disabled = done || !(" in html

@@ -55,11 +55,12 @@ from paradex_deposit import (
     Plan,
     bridge_tokens,
     build_plan,
+    format_eth,
     format_units,
     parse_eth,
     plan_to_dict,
 )
-from paradex_l1 import DEFAULT_RPC_URL, EthRpc
+from paradex_l1 import DEFAULT_RPC_URL, EthRpc, encode_allowance, encode_balance_of
 from paradex_page import DEFAULT_PAGE_TIMEOUT, PageError, render_page, serve_page
 
 RESOLUTIONS: tuple[int, ...] = (1, 3, 5, 15, 30, 60)
@@ -1209,6 +1210,28 @@ def _short_hash(value: Any) -> str:
     return f"{text[:10]}…{text[-6:]}" if len(text) > 20 else text
 
 
+def _l1_status(ctx: Context, args: argparse.Namespace) -> list[tuple[str, str]] | None:
+    """Read the L1 wallet and bridge allowance, when the caller asked for it."""
+    if not getattr(args, "l1_address", None):
+        return None
+    tokens = bridge_tokens(_api(make_public_client(ctx.env, ctx.timeout)).fetch_system_config())
+    usdc = tokens.get("USDC")
+    if usdc is None:
+        return None
+    rpc_url = getattr(args, "rpc_url", None) or os.environ.get("ETH_RPC_URL") or DEFAULT_RPC_URL
+    with EthRpc(rpc_url, ctx.timeout) as rpc:
+        wallet = getattr(args, "l1_address")
+        eth_balance = rpc.get_balance(wallet)
+        usdc_balance = rpc.call_uint(usdc.token, encode_balance_of(wallet))
+        allowance = rpc.call_uint(usdc.token, encode_allowance(wallet, usdc.bridge))
+    return [
+        ("l1 wallet", wallet),
+        ("l1 eth", f"{format_eth(eth_balance)} ETH"),
+        ("l1 usdc", f"{format_units(usdc_balance, usdc.decimals)} USDC"),
+        ("l1 allowance", f"{format_units(allowance, usdc.decimals)} USDC to the bridge"),
+    ]
+
+
 def cmd_deposit_status(ctx: Context, args: argparse.Namespace) -> Output:
     credential = _load_credential(ctx)
     client = make_authenticated_client(ctx.env, credential, ctx.timeout)
@@ -1223,6 +1246,9 @@ def cmd_deposit_status(ctx: Context, args: argparse.Namespace) -> Output:
         f"status         {summary.status}",
         f"account_value  {fmt_num(summary.account_value)} {summary.settlement_asset}",
     ]
+    l1 = _l1_status(ctx, args)
+    if l1 is not None:
+        lines.extend(f"{name:<14} {value}" for name, value in l1)
     if str(summary.status).upper() in ("", "UNSPECIFIED"):
         lines.append(
             "note           UNSPECIFIED means the account is not deployed yet; "
@@ -1265,6 +1291,7 @@ def cmd_deposit_status(ctx: Context, args: argparse.Namespace) -> Output:
             "account": summary,
             "balances": {"results": balances},
             "transfers": {"results": transfers},
+            "l1": [{"name": name, "value": value} for name, value in (l1 or [])],
         },
         message="\n".join(lines),
     )
@@ -1556,6 +1583,14 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=10,
         help="transfers to show (default: %(default)s)",
+    )
+    deposit_status.add_argument(
+        "--l1-address",
+        help="also show this L1 wallet's ETH, USDC and bridge allowance",
+    )
+    deposit_status.add_argument(
+        "--rpc-url",
+        help="Ethereum JSON-RPC for --l1-address (default: $ETH_RPC_URL or a public endpoint)",
     )
     deposit_status.set_defaults(func=cmd_deposit_status)
 

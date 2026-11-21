@@ -56,9 +56,10 @@ _PAGE_TEMPLATE = """<!doctype html>
 <table id="steps"><thead><tr>
   <th>Step</th><th>Contract</th><th class="num">Value (ETH)</th><th class="num">Gas</th>
 </tr></thead><tbody></tbody></table>
-<p class="muted">Click Connect, approve the request in your wallet, tick the box, then click Send.
-Your wallet will ask for two signatures in order: the approval, then the deposit.
-If nothing seems to happen, look for a wallet popup behind this window.</p>
+<p id="walletline" class="muted">No wallet connected.</p>
+<p class="muted">Click Connect wallet once, then tick the box and click Send. Your wallet will ask
+you to approve each step below, in order. If nothing seems to happen, look for a wallet popup
+behind this window. Use Reconnect wallet if you switched accounts.</p>
 <p><label><input type="checkbox" id="ack"> I have checked the destination address and the amount</label></p>
 <button id="connect">Connect wallet</button>
 <button id="send" disabled>Send transactions</button>
@@ -70,6 +71,7 @@ const PLAN = __PLAN_JSON__;
 const CHAIN_ID = __CHAIN_ID__;
 const ETHERSCAN = __ETHERSCAN__;
 let account = null;
+let done = false;
 
 const el = (id) => document.getElementById(id);
 function log(message) { el('log').textContent += message + "\\n"; }
@@ -130,8 +132,17 @@ function render() {
 
 function refreshSend() {
   const needed = PLAN.steps.length;
-  el('send').disabled = !(account && el('ack').checked && needed);
-  el('send').textContent = 'Send ' + needed + ' transaction' + (needed === 1 ? '' : 's');
+  const connected = Boolean(account);
+  el('connect').textContent = connected ? 'Reconnect wallet' : 'Connect wallet';
+  el('walletline').textContent = connected
+    ? 'Wallet connected: ' + account
+    : 'No wallet connected.';
+  // Once anything has been submitted the plan is spent; a reconnect must not
+  // be able to re-enable Send and deposit twice.
+  el('send').disabled = done || !(connected && el('ack').checked && needed);
+  el('send').textContent = done
+    ? 'Sent'
+    : 'Send ' + needed + ' transaction' + (needed === 1 ? '' : 's');
 }
 
 function applyAccount(chainId) {
@@ -241,6 +252,8 @@ async function send() {
       }
       const hash = await window.ethereum.request({ method: 'eth_sendTransaction', params: [tx] });
       sent.push({ label: step.label, hash });
+      done = true;
+      refreshSend();
       log(step.label + ' submitted ' + hash);
       if (ETHERSCAN) { log('  ' + ETHERSCAN + hash); }
 
@@ -274,7 +287,7 @@ async function send() {
   } catch (error) {
     setStatus('Failed: ' + (error.message || error), 'bad');
     log('failed: ' + (error.message || error));
-    el('send').disabled = false;
+    refreshSend();
   }
 }
 

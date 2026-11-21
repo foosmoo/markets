@@ -146,7 +146,8 @@ def test_negligible_node_tip_is_lifted_to_the_floor():
     class TinyTipHttp(FakeHttp):
         def post(self, url, json):
             if json["method"] == "eth_getBlockByNumber":
-                return FakeResponse({"jsonrpc": "2.0", "id": json["id"], "result": {"baseFeePerGas": hex(10 * l1.GWEI)}})
+                base = {"baseFeePerGas": hex(10 * l1.GWEI)}
+                return FakeResponse({"jsonrpc": "2.0", "id": json["id"], "result": base})
             if json["method"] == "eth_gasPrice":
                 return FakeResponse({"jsonrpc": "2.0", "id": json["id"], "result": hex(11 * l1.GWEI)})
             if json["method"] == "eth_maxPriorityFeePerGas":

@@ -932,3 +932,57 @@ def test_deposit_watch_reports_a_deposit_that_already_landed(monkeypatch, ctx):
     assert out.exit_code == 0
     assert out.data["landed"] is True
     assert out.data["usdc_after"] == "250"
+
+
+def test_deposit_status_can_show_the_l1_wallet(monkeypatch, ctx):
+    store_credentials(ctx)
+    summary = AccountSummary(
+        account="0xabc",
+        initial_margin_requirement="0",
+        maintenance_margin_requirement="0",
+        account_value="0",
+        total_collateral="0",
+        free_collateral="0",
+        margin_cushion="0",
+        settlement_asset="USDC",
+        updated_at=0,
+        status="UNSPECIFIED",
+        seq_no=1,
+    )
+    l2 = FakeApi(account=summary, balances={"results": []}, transfers={"results": []})
+    monkeypatch.setattr(cli, "make_authenticated_client", lambda env, cred, timeout: FakeClient(l2))
+    monkeypatch.setattr(
+        cli, "make_public_client", lambda env, timeout: FakeClient(FakeApi(config=deposit_config()))
+    )
+    monkeypatch.setattr(cli, "EthRpc", lambda url, timeout: FakeEthRpcContext(FakeEthRpc()))
+
+    out = cli.cmd_deposit_status(ctx, SimpleNamespace(limit=5, l1_address=L1_WALLET, rpc_url=None))
+
+    assert "l1 eth    " in out.message or "l1 eth " in out.message
+    assert "l1 usdc" in out.message
+    assert "l1 allowance" in out.message
+    assert [item["name"] for item in out.data["l1"]][:2] == ["l1 wallet", "l1 eth"]
+
+
+def test_deposit_status_skips_l1_without_an_address(monkeypatch, ctx):
+    store_credentials(ctx)
+    summary = AccountSummary(
+        account="0xabc",
+        initial_margin_requirement="0",
+        maintenance_margin_requirement="0",
+        account_value="0",
+        total_collateral="0",
+        free_collateral="0",
+        margin_cushion="0",
+        settlement_asset="USDC",
+        updated_at=0,
+        status="UNSPECIFIED",
+        seq_no=1,
+    )
+    api = FakeApi(account=summary, balances={"results": []}, transfers={"results": []})
+    monkeypatch.setattr(cli, "make_authenticated_client", lambda env, cred, timeout: FakeClient(api))
+
+    out = cli.cmd_deposit_status(ctx, SimpleNamespace(limit=5))
+
+    assert "l1 " not in out.message
+    assert out.data["l1"] == []
