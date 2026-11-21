@@ -78,6 +78,8 @@ DEFAULT_WATCH_TIMEOUT: float = 900.0
 # A long watch should ride out a flaky connection rather than die on one call.
 MAX_TRANSIENT_ERRORS: int = 5
 DEFAULT_WATCH_INTERVAL: float = 15.0
+# L1 lookups are a courtesy, not the job: never let a dead RPC stall them.
+L1_DETAIL_TIMEOUT: float = 10.0
 
 # Indirection so tests can avoid real sleeping.
 _sleep = time.sleep
@@ -1284,18 +1286,18 @@ def cmd_deposit_status(ctx: Context, args: argparse.Namespace) -> Output:
         f"status         {summary.status}",
         f"account_value  {fmt_num(summary.account_value)} {summary.settlement_asset}",
     ]
-    want_wallet = bool(getattr(args, "l1_address", None))
-    want_detail = not getattr(args, "no_l1_detail", False)
+    # L1 work is opt-in via --l1-address, so a bare status check makes no
+    # Ethereum calls at all: no RPC credits, no hash disclosure, no stall.
     details: dict[str, dict[str, Any]] = {}
     extra_l1: list[tuple[str, str]] = []
-    if want_wallet or (want_detail and any(t.get("external_txn_hash") for t in transfers)):
+    want_l1 = bool(getattr(args, "l1_address", None))
+    if want_l1:
         rpc_url = getattr(args, "rpc_url", None) or os.environ.get("ETH_RPC_URL") or DEFAULT_RPC_URL
         try:
-            with EthRpc(rpc_url, ctx.timeout) as rpc:
-                extra_l1.extend(_l1_wallet_lines(rpc, args, ctx) if want_wallet else [])
-                if want_detail:
-                    details, notes = _l1_transfer_details(rpc, transfers)
-                    extra_l1.extend(notes)
+            with EthRpc(rpc_url, min(ctx.timeout, L1_DETAIL_TIMEOUT)) as rpc:
+                extra_l1.extend(_l1_wallet_lines(rpc, args, ctx))
+                details, notes = _l1_transfer_details(rpc, transfers)
+                extra_l1.extend(notes)
         except (RpcError, httpx.HTTPError) as exc:
             extra_l1.append(("l1 note", f"L1 detail unavailable: {exc}"))
 
@@ -1313,8 +1315,11 @@ def cmd_deposit_status(ctx: Context, args: argparse.Namespace) -> Output:
     lines.append(f"balances       {held or 'none'}")
 
     if transfers:
-        rows = [
-            (
+        base = ("TIME", "KIND", "DIR", "TOKEN", "AMOUNT", "STATUS", "BRIDGE", "L1 TX")
+        rows = []
+        for transfer in transfers:
+            l1_hash = transfer.get("external_txn_hash") or "-"
+            row = [
                 fmt_ts(transfer.get("created_at")),
                 transfer.get("kind", "-"),
                 transfer.get("direction", "-"),
@@ -1322,25 +1327,14 @@ def cmd_deposit_status(ctx: Context, args: argparse.Namespace) -> Output:
                 fmt_num(transfer.get("amount")),
                 transfer.get("status", "-"),
                 transfer.get("bridge") or "-",
-                transfer.get("external_txn_hash") or "-",
-                _confirmations(details.get(transfer.get("external_txn_hash") or "")),
-                _message_nonce(details.get(transfer.get("external_txn_hash") or "")),
-            )
-            for transfer in transfers
-        ]
-        lines.extend(
-            [
-                "",
-                format_table(
-                    (
-                        "TIME", "KIND", "DIR", "TOKEN", "AMOUNT", "STATUS", "BRIDGE",
-                        "L1 TX", "L1 CONF", "MSG NONCE",
-                    ),
-                    rows,
-                    right=(8, 9),
-                ),
+                l1_hash,
             ]
-        )
+            if want_l1:
+                detail = details.get(transfer.get("external_txn_hash") or "")
+                row.extend([_confirmations(detail), _message_nonce(detail)])
+            rows.append(tuple(row))
+        headers = base + (("L1 CONF", "MSG NONCE") if want_l1 else ())
+        lines.extend(["", format_table(headers, rows, right=(8, 9) if want_l1 else ())])
     else:
         lines.append("transfers      none")
 
@@ -1650,11 +1644,6 @@ def build_parser() -> argparse.ArgumentParser:
     deposit_status.add_argument(
         "--rpc-url",
         help="Ethereum JSON-RPC for --l1-address (default: $ETH_RPC_URL or a public endpoint)",
-    )
-    deposit_status.add_argument(
-        "--no-l1-detail",
-        action="store_true",
-        help="skip the per-transfer L1 confirmations and message nonce lookup",
     )
     deposit_status.set_defaults(func=cmd_deposit_status)
 
