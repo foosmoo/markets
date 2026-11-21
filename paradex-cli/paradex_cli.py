@@ -1212,13 +1212,6 @@ def cmd_deposit_check(ctx: Context, args: argparse.Namespace) -> Output:
     )
 
 
-def _short_hash(value: Any) -> str:
-    text = str(value or "")
-    if not text:
-        return "-"
-    return f"{text[:10]}…{text[-6:]}" if len(text) > 20 else text
-
-
 def _l1_status(ctx: Context, args: argparse.Namespace) -> list[tuple[str, str]] | None:
     """Read the L1 wallet and bridge allowance, when the caller asked for it."""
     if not getattr(args, "l1_address", None):
@@ -1279,7 +1272,7 @@ def cmd_deposit_status(ctx: Context, args: argparse.Namespace) -> Output:
                 fmt_num(transfer.get("amount")),
                 transfer.get("status", "-"),
                 transfer.get("bridge") or "-",
-                _short_hash(transfer.get("external_txn_hash")),
+                transfer.get("external_txn_hash") or "-",
             )
             for transfer in transfers
         ]
