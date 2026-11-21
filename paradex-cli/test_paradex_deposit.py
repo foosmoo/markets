@@ -319,3 +319,62 @@ def test_deposit_calls_include_both_encodings_and_the_right_value():
 
     native = deposit_calls(eth_token, 10**15, L2, MSG_FEE)
     assert all(call.value_wei == 10**15 + MSG_FEE for call in native)
+
+
+# --- Paradex routing: the account must travel as a message to Paraclear -------
+
+PARACLEAR = "0x3ca9388f8d4e04adecbd7b06b9b24a33030a593522248a7bddd87afc0b61a0c"
+PARACLEAR_CONFIG = SimpleNamespace(
+    l1_chain_id="1", bridged_tokens=[USDC, ETH], paraclear_address=PARACLEAR
+)
+# Captured from the Paradex UI's own 1 USDC deposit, which credited on L2.
+REAL_L2 = "0x4079f5f22802f154b27a3e93c9d6f50b40f8ec9b1b0e9d2c6d65cf5f2745e02"
+UI_CALLDATA_1_USDC = "0xbe58b18e000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb4800000000000000000000000000000000000000000000000000000000000f424003ca9388f8d4e04adecbd7b06b9b24a33030a593522248a7bddd87afc0b61a0c0000000000000000000000000000000000000000000000000000000000000080000000000000000000000000000000000000000000000000000000000000000104079f5f22802f154b27a3e93c9d6f50b40f8ec9b1b0e9d2c6d65cf5f2745e02"
+
+
+def test_usdc_plan_reproduces_the_paradex_ui_calldata():
+    rpc = FakeRpc(usdc_balance=1_000_000_000, allowance=1_000_000_000)
+
+    result = build_plan(
+        rpc,
+        PARACLEAR_CONFIG,
+        l1_address=L1,
+        l2_address=REAL_L2,
+        amount="1",
+        asset="auto",
+        msg_fee_wei=MSG_FEE,
+        min_eth_reserve_wei=parse_eth("0.01"),
+    )
+
+    assert result.steps[0].data == UI_CALLDATA_1_USDC
+
+
+def test_deposit_calls_prefer_with_message_when_paraclear_is_known():
+    from paradex_deposit import BridgeToken, deposit_calls
+
+    token = BridgeToken("USDC", 6, USDC.l1_bridge_address, USDC.l1_token_address)
+
+    without = deposit_calls(token, 1_000_000, L2, MSG_FEE)
+    assert without[0].data.startswith("0x0efe6a8b")
+
+    with_paraclear = deposit_calls(token, 1_000_000, REAL_L2, MSG_FEE, paraclear=PARACLEAR)
+    assert with_paraclear[0].data == UI_CALLDATA_1_USDC
+    assert with_paraclear[1].data.startswith("0x0efe6a8b")
+
+
+def test_default_msg_fee_tracks_gas_price_with_a_floor():
+    from paradex_deposit import MIN_MSG_FEE_WEI, default_msg_fee_wei
+
+    assert default_msg_fee_wei(1_160_011_480) == 20_000 * 1_160_011_480
+    assert default_msg_fee_wei(1) == MIN_MSG_FEE_WEI
+
+
+def test_native_eth_is_not_routed_through_paraclear():
+    from paradex_deposit import BridgeToken, deposit_calls
+
+    token = BridgeToken("ETH", 18, ETH.l1_bridge_address, ETH.l1_token_address)
+
+    calls = deposit_calls(token, 10**15, L2, MSG_FEE, paraclear=PARACLEAR)
+
+    assert not any(call.data.startswith("0xbe58b18e") for call in calls)
+    assert all(call.value_wei == 10**15 + MSG_FEE for call in calls)

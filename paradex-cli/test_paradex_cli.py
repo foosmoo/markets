@@ -419,6 +419,7 @@ L1_WALLET = "0x1111111111111111111111111111111111111111"
 def deposit_config():
     return SimpleNamespace(
         l1_chain_id="1",
+        paraclear_address="0x3ca9388f8d4e04adecbd7b06b9b24a33030a593522248a7bddd87afc0b61a0c",
         bridged_tokens=[
             SimpleNamespace(
                 symbol="USDC",

@@ -136,6 +136,7 @@ def _simulate(
     allowance_units: int | None,
     token_balance_units: int | None,
     eth_balance_wei: int,
+    paraclear: str | None = None,
 ) -> str:
     """Try a deposit, but only report on the bridge; affordability is not its fault."""
     if sender is None:
@@ -153,7 +154,7 @@ def _simulate(
         if (allowance_units or 0) < amount_units:
             return "needs-allowance"
 
-    for call in deposit_calls(token, amount_units, PROBE_L2_RECIPIENT, fee):
+    for call in deposit_calls(token, amount_units, PROBE_L2_RECIPIENT, fee, paraclear=paraclear):
         try:
             rpc.estimate_gas(sender=sender, to=token.bridge, data=call.data, value=call.value_wei)
             return "ok"
@@ -170,6 +171,7 @@ def bridge_health(
     sender: str | None = None,
     blocks: int = DEFAULT_SCAN_BLOCKS,
     head: int | None = None,
+    paraclear: str | None = None,
 ) -> BridgeHealth:
     """Probe one bridge: identity, cap, balance, recent deposits, simulation."""
     address = token.bridge
@@ -199,6 +201,7 @@ def bridge_health(
         allowance_units=allowance_units,
         token_balance_units=token_balance_units,
         eth_balance_wei=eth_balance_wei,
+        paraclear=paraclear,
     )
 
     top = head if head is not None else rpc.block_number()

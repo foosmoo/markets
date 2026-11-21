@@ -863,8 +863,9 @@ def _build_deposit_plan(ctx: Context, args: argparse.Namespace) -> tuple[Plan, s
             l2_address=l2_address,
             amount=args.amount,
             asset=args.asset,
-            msg_fee_wei=parse_eth(args.msg_fee),
+            msg_fee_wei=parse_eth(args.msg_fee) if args.msg_fee else None,
             min_eth_reserve_wei=parse_eth(args.min_eth_reserve),
+            paraclear_address=getattr(config, "paraclear_address", None),
             eth_price_usd=eth_price,
             max_fee_pct=args.max_fee_pct,
             min_deposit_usd=args.min_deposit,
@@ -1147,7 +1148,8 @@ def cmd_deposit_watch(ctx: Context, args: argparse.Namespace) -> Output:
 
 def cmd_deposit_check(ctx: Context, args: argparse.Namespace) -> Output:
     """Probe both bridges so a dead rail is visible before signing anything."""
-    tokens = bridge_tokens(_api(make_public_client(ctx.env, ctx.timeout)).fetch_system_config())
+    config = _api(make_public_client(ctx.env, ctx.timeout)).fetch_system_config()
+    tokens = bridge_tokens(config)
     rpc_url = args.rpc_url or os.environ.get("ETH_RPC_URL") or DEFAULT_RPC_URL
 
     checks: list[BridgeHealth] = []
@@ -1167,6 +1169,7 @@ def cmd_deposit_check(ctx: Context, args: argparse.Namespace) -> Output:
                     sender=args.l1_address,
                     blocks=args.blocks,
                     head=head,
+                    paraclear=getattr(config, "paraclear_address", None),
                 )
             )
 
@@ -1376,9 +1379,8 @@ def _add_plan_arguments(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument(
         "--msg-fee",
-        default=DEFAULT_MSG_FEE_ETH,
         metavar="ETH",
-        help="ETH sent as the L1->L2 message fee (default: %(default)s)",
+        help="ETH sent as the L1->L2 message fee (default: the bridge's fee at current gas)",
     )
     parser.add_argument(
         "--min-eth-reserve",

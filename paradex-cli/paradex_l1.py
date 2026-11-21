@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Sequence
 
 import httpx
 
@@ -29,6 +29,7 @@ SELECTOR_BALANCE_OF = "70a08231"  # balanceOf(address)
 SELECTOR_DECIMALS = "313ce567"  # decimals()
 SELECTOR_DEPOSIT = "e2bbb158"  # deposit(uint256,uint256): legacy / single-token bridge
 SELECTOR_DEPOSIT_TOKEN = "0efe6a8b"  # deposit(address,uint256,uint256): multi-token bridge
+SELECTOR_DEPOSIT_WITH_MESSAGE = "be58b18e"  # depositWithMessage(address,uint256,uint256,uint256[])
 
 _ADDRESS_RE = re.compile(r"^0x[0-9a-fA-F]{40}$")
 
@@ -86,6 +87,26 @@ def encode_approve(spender: str, amount: int) -> str:
 def encode_deposit(amount: int, l2_recipient: str | int) -> str:
     recipient = int(l2_recipient, 16) if isinstance(l2_recipient, str) else l2_recipient
     return _encode_call(SELECTOR_DEPOSIT, pad_uint(amount), pad_uint(recipient))
+
+
+def encode_deposit_with_message(
+    token: str,
+    amount: int,
+    l2_recipient: str | int,
+    message: Sequence[int] = (),
+) -> str:
+    """Encode ``depositWithMessage(address token, uint256 amount, uint256 l2Recipient, uint256[] message)``.
+
+    Paradex deposits route through this call with ``l2Recipient`` set to the
+    Paraclear contract and the user's account carried in ``message``. Sending
+    the account as the recipient instead leaves the deposit queued forever.
+    """
+    recipient = int(l2_recipient, 16) if isinstance(l2_recipient, str) else l2_recipient
+    words = [pad_address(token), pad_uint(amount), pad_uint(recipient)]
+    words.append(pad_uint(128))  # offset to the dynamic array, past the 3 heads + this word
+    words.append(pad_uint(len(message)))
+    words.extend(pad_uint(item) for item in message)
+    return "0x" + SELECTOR_DEPOSIT_WITH_MESSAGE + "".join(words)
 
 
 def encode_token_deposit(token: str, amount: int, l2_recipient: str | int) -> str:

@@ -22,11 +22,17 @@ from paradex_l1 import (
     encode_approve,
     encode_balance_of,
     encode_deposit,
+    encode_deposit_with_message,
     encode_token_deposit,
     normalise_address,
 )
 
 DEFAULT_MSG_FEE_ETH: str = "0.0002"
+# The bridge charges DEPOSIT_FEE_GAS * gas price for the L1->L2 message, floored
+# at MIN_FEE on mainnet. The Paradex UI sends exactly that; our fixed default was
+# ~9x larger.
+DEPOSIT_FEE_GAS: int = 20_000
+MIN_MSG_FEE_WEI: int = 10**12
 DEFAULT_MIN_ETH_RESERVE_ETH: str = "0.01"
 MAX_L1_MSG_FEE_WEI: int = 10**18  # StarknetMessaging.MAX_L1_MSG_FEE
 
@@ -66,24 +72,43 @@ class DepositCall:
     value_wei: int
 
 
+def default_msg_fee_wei(gas_price_wei: int) -> int:
+    """The fee the bridge expects: DEPOSIT_FEE_GAS at the current gas price."""
+    return max(DEPOSIT_FEE_GAS * gas_price_wei, MIN_MSG_FEE_WEI)
+
+
 def deposit_calls(
     token: BridgeToken,
     amount_units: int,
     l2_recipient: str,
     msg_fee_wei: int,
+    *,
+    paraclear: str | None = None,
 ) -> tuple[DepositCall, ...]:
     """Deposit encodings to try, most likely first.
 
-    The 2.0 multi-token bridge exposes ``deposit(address,uint256,uint256)``;
-    the older single-token bridge only has ``deposit(uint256,uint256)``. An
-    ERC-20 deposit pays the message fee as ``msg.value``; the native bridge
+    Paradex is a clearing appchain, so a token deposit must be addressed to the
+    Paraclear contract with the account carried in ``message`` — that is what
+    the bridge's ``depositWithMessage`` path does and what the Paradex UI calls.
+    Addressing the account directly (``deposit``) leaves the deposit queued.
+
+    An ERC-20 deposit pays the message fee as ``msg.value``; the native bridge
     takes the amount out of ``msg.value`` and treats the remainder as the fee.
     """
     value = amount_units + msg_fee_wei if token.native else msg_fee_wei
-    return (
-        DepositCall(encode_token_deposit(token.token, amount_units, l2_recipient), value),
-        DepositCall(encode_deposit(amount_units, l2_recipient), value),
-    )
+    calls: list[DepositCall] = []
+    if paraclear and not token.native:
+        calls.append(
+            DepositCall(
+                encode_deposit_with_message(
+                    token.token, amount_units, paraclear, [int(l2_recipient, 16)]
+                ),
+                value,
+            )
+        )
+    calls.append(DepositCall(encode_token_deposit(token.token, amount_units, l2_recipient), value))
+    calls.append(DepositCall(encode_deposit(amount_units, l2_recipient), value))
+    return tuple(calls)
 
 
 @dataclass(frozen=True)
@@ -262,12 +287,15 @@ def _deposit_step(
     fees: FeeData,
     *,
     label: str,
+    paraclear: str | None = None,
     fallback_gas: int | None = None,
     warnings: list[str] | None = None,
     hint: str | None = None,
 ) -> Step:
     """Build the deposit step, preferring whichever encoding the bridge accepts."""
-    candidates = deposit_calls(token, amount_units, l2_recipient, msg_fee_wei)
+    candidates = deposit_calls(
+        token, amount_units, l2_recipient, msg_fee_wei, paraclear=paraclear
+    )
 
     last_error: Exception | None = None
     for call in candidates:
@@ -328,8 +356,9 @@ def build_plan(
     l2_address: str,
     amount: str,
     asset: str = "auto",
-    msg_fee_wei: int = parse_eth(DEFAULT_MSG_FEE_ETH),
+    msg_fee_wei: int | None = None,
     min_eth_reserve_wei: int = parse_eth(DEFAULT_MIN_ETH_RESERVE_ETH),
+    paraclear_address: str | None = None,
     eth_price_usd: float | None = None,
     max_fee_pct: float | None = 2.0,
     min_deposit_usd: float | None = 5.0,
@@ -344,7 +373,7 @@ def build_plan(
     asset = asset.lower()
     if asset not in ("auto", "usdc", "eth"):
         raise DepositError(f"unknown asset {asset!r}; expected auto, usdc or eth")
-    if msg_fee_wei < 0 or msg_fee_wei > MAX_L1_MSG_FEE_WEI:
+    if msg_fee_wei is not None and (msg_fee_wei < 0 or msg_fee_wei > MAX_L1_MSG_FEE_WEI):
         raise DepositError("message fee must be between 0 and 1 ETH")
 
     l1 = normalise_address(l1_address)
@@ -372,6 +401,8 @@ def build_plan(
     eth_balance = rpc.get_balance(l1)
     usdc_balance = rpc.call_uint(usdc.token, encode_balance_of(l1))
     fees = rpc.fee_data()
+    if msg_fee_wei is None:
+        msg_fee_wei = default_msg_fee_wei(fees.gas_price_wei)
 
     warnings: list[str] = []
     blocked: str | None = None
@@ -459,6 +490,7 @@ def build_plan(
                 msg_fee_wei,
                 fees,
                 label="deposit USDC",
+                paraclear=getattr(config, "paraclear_address", None),
                 # Simulation is impossible while the approve is pending.
                 fallback_gas=ERC20_DEPOSIT_GAS_FALLBACK if needs_approve else None,
                 warnings=warnings,
