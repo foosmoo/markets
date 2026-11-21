@@ -887,6 +887,30 @@ def test_deposit_page_explains_a_dropped_transaction(monkeypatch, ctx):
     assert "no gas was spent" in out.message
 
 
+def test_deposit_watch_ignores_a_pending_deposit(monkeypatch, ctx):
+    """AVAILABLE means the bridge has it on L1, not that L2 credited it."""
+    store_credentials(ctx)
+
+    class PendingApi(FakeApi):
+        def fetch_account_summary(self):
+            return SimpleNamespace(account="0xabc", status="UNSPECIFIED")
+
+        def fetch_balances(self):
+            return {"results": []}
+
+        def fetch_transfers(self, params=None):
+            return {"results": [{"id": "t1", "kind": "DEPOSIT", "status": "AVAILABLE"}]}
+
+    monkeypatch.setattr(cli, "_sleep", lambda _seconds: None)
+    monkeypatch.setattr(cli, "make_authenticated_client", lambda env, cred, timeout: FakeClient(PendingApi()))
+
+    out = cli.cmd_deposit_watch(ctx, SimpleNamespace(watch_timeout=0, interval=15, limit=5))
+
+    assert out.exit_code == 1
+    assert out.data["landed"] is False
+    assert "AVAILABLE" in out.message
+
+
 def test_deposit_watch_reports_a_deposit_that_already_landed(monkeypatch, ctx):
     store_credentials(ctx)
 
@@ -898,7 +922,7 @@ def test_deposit_watch_reports_a_deposit_that_already_landed(monkeypatch, ctx):
             return {"results": [{"token": "USDC", "size": "250"}]}
 
         def fetch_transfers(self, params=None):
-            return {"results": [{"id": "t1", "kind": "DEPOSIT"}]}
+            return {"results": [{"id": "t1", "kind": "DEPOSIT", "status": "COMPLETED"}]}
 
     monkeypatch.setattr(cli, "_sleep", lambda _seconds: None)
     monkeypatch.setattr(cli, "make_authenticated_client", lambda env, cred, timeout: FakeClient(LandedApi()))
@@ -907,4 +931,4 @@ def test_deposit_watch_reports_a_deposit_that_already_landed(monkeypatch, ctx):
 
     assert out.exit_code == 0
     assert out.data["landed"] is True
-    assert out.data["deposits"] == ["t1"]
+    assert out.data["usdc_after"] == "250"

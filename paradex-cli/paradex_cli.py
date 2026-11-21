@@ -1031,6 +1031,25 @@ def _usdc_size(balances: list[dict[str, Any]]) -> Decimal:
     return Decimal(0)
 
 
+def _completed_deposits(transfers: list[dict[str, Any]]) -> set[str]:
+    """Deposit transfers that actually credited, ignoring PENDING and AVAILABLE."""
+    return {
+        str(transfer.get("id"))
+        for transfer in transfers
+        if str(transfer.get("kind", "")).upper() == "DEPOSIT"
+        and str(transfer.get("status", "")).upper() == "COMPLETED"
+    }
+
+
+def _deposit_statuses(api: Any, limit: int) -> list[tuple[str, str]]:
+    transfers = api.fetch_transfers({"page_size": limit}).get("results") or []
+    return [
+        (str(t.get("kind", "")), str(t.get("status", "")))
+        for t in transfers
+        if str(t.get("kind", "")).upper() == "DEPOSIT"
+    ]
+
+
 def cmd_deposit_watch(ctx: Context, args: argparse.Namespace) -> Output:
     credential = _load_credential(ctx)
     client = make_authenticated_client(ctx.env, credential, ctx.timeout)
@@ -1040,46 +1059,50 @@ def cmd_deposit_watch(ctx: Context, args: argparse.Namespace) -> Output:
         summary = api.fetch_account_summary()
         balances = api.fetch_balances().get("results") or []
         transfers = api.fetch_transfers({"page_size": args.limit}).get("results") or []
-        deposits = {
-            str(transfer.get("id"))
-            for transfer in transfers
-            if str(transfer.get("kind", "")).upper() == "DEPOSIT"
-        }
-        return _usdc_size(balances), summary, balances, deposits
+        return _usdc_size(balances), summary, balances, _completed_deposits(transfers)
+
+    def credited(deposits: set[str], size: Decimal, reference: Decimal) -> bool:
+        # The balance moving is the real credit. A COMPLETED deposit is also
+        # conclusive; AVAILABLE and PENDING are not, however tempting they look.
+        return size > reference or any(deposits)
 
     reference = snapshot()
-    reference_size, _, _, reference_deposits = reference
+    reference_size, _, _, _ = reference
     started = _time()
     attempts = 1
     state = reference
-    # A deposit that landed before the first snapshot is still a credit, so
-    # treat an existing deposit transfer as landed rather than waiting forever.
-    landed = bool(reference_deposits)
+    latest_statuses = dict(_deposit_statuses(api, args.limit))
+    landed = False
 
-    while not landed:
-        attempts += 1
-        state = snapshot()
-        size, _, _, deposits = state
-        if deposits or size > reference_size:
+    while True:
+        size, _, _, completed = state
+        if credited(completed, size, reference_size):
             landed = True
             break
         if _time() - started + args.interval > args.watch_timeout:
             break
         _sleep(args.interval)
+        attempts += 1
+        state = snapshot()
+        size, _, _, _ = state
+        # keep whatever the API reports for display on timeout
+        latest_statuses = dict(_deposit_statuses(api, args.limit))
 
-    size, summary, balances, deposits = state
+    size, summary, balances, _ = state
     if not landed:
+        seen = ", ".join(f"{k}:{v}" for k, v in sorted(latest_statuses.items())) or "no deposit record seen"
         return Output(
             data={
                 "account": credential.l2_address,
                 "usdc_before": str(reference_size),
                 "usdc_after": str(size),
                 "attempts": attempts,
+                "observed": latest_statuses,
                 "landed": False,
             },
             message=(
-                f"no credit seen after {args.watch_timeout:g}s ({attempts} checks); "
-                "the L1 transaction may still be pending"
+                f"no L2 credit after {args.watch_timeout:g}s ({attempts} checks). "
+                f"Deposit status seen: {seen}"
             ),
             exit_code=1,
         )
@@ -1088,7 +1111,6 @@ def cmd_deposit_watch(ctx: Context, args: argparse.Namespace) -> Output:
         f"account        {summary.account}",
         f"status         {summary.status}",
         f"usdc balance   {reference_size} -> {size}",
-        f"deposit(s)     {len(deposits)}",
         f"elapsed        ~{_time() - started:.0f}s",
     ]
     return Output(
@@ -1096,8 +1118,8 @@ def cmd_deposit_watch(ctx: Context, args: argparse.Namespace) -> Output:
             "account": credential.l2_address,
             "usdc_before": str(reference_size),
             "usdc_after": str(size),
-            "deposits": sorted(deposits),
             "attempts": attempts,
+            "status": summary.status,
             "landed": True,
         },
         message="\n".join(lines),
