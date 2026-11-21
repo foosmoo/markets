@@ -88,7 +88,7 @@ Credentials live in `$XDG_CONFIG_HOME/paradex/credentials.json` (`~/.config/para
 | `deposit plan --l1-address 0x... --amount 500 [--asset auto,usdc,eth]` | Build the unsigned approve/deposit transactions and check balances and gas |
 | `deposit check [--l1-address 0x...]` | Probe both bridges for deposit readiness before you sign anything |
 | `deposit page ...` | Same checks, then serve a local page that signs the transactions with your wallet |
-| `deposit status [--limit N]` | Show the L2 account state and recent deposits/withdrawals |
+| `deposit status [--l1-address 0x...] [--no-l1-detail]` | L2 account state and transfers, plus the L1 wallet, and each transfer's L1 confirmations and L1→L2 message nonce |
 | `deposit watch [--timeout S] [--interval S]` | Poll until the deposit lands on L2 or the timeout expires |
 
 Every command prints a table (or key/value block) by default; add `--json` for the raw API payload. `auth status --check` makes one authenticated request and exits non-zero if the key is rejected.
@@ -110,5 +110,7 @@ Every command prints a table (or key/value block) by default; add `--json` for t
 Run `deposit check` first. A bridge that exists can still refuse every deposit — the USDC bridge can hold tens of millions and reject deposits when it sits at its configured cap — so the preflight reads each bridge's identity, per-token cap and balance, counts recent deposit events, and simulates a deposit from `--l1-address`. It reports `open`, `blocked` or `not tested` and exits non-zero when the asset you asked about (`--asset`, default USDC) is not usable. It distinguishes a bridge fault from your own shortfall: too little ETH or token means `not tested`, not `blocked`.
 
 `deposit page` runs the same checks and then serves a local (`127.0.0.1`) page that sends `approve`, waits for the receipt, sends `deposit`, and posts the transaction hashes back to the CLI. The page bakes in the plan, checks the connected account and network, and holds no keys; `--out PATH` also writes it to disk for inspection.
+
+Because the two sides settle differently, `deposit status` shows both: the L1 hash, its confirmation count, and the L1→L2 message nonce the bridge emitted, next to the L2 status (and the L2 transaction hash once one exists). `--no-l1-detail` skips the L1 lookups for a fast L2-only check.
 
 Use `deposit watch` (or `deposit status`) to confirm the credit. The first credit deploys the account (status leaves `UNSPECIFIED`); withdrawals are initiated on L2 and take hours to prove, and a subkey cannot withdraw.

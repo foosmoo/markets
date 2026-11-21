@@ -60,7 +60,14 @@ from paradex_deposit import (
     parse_eth,
     plan_to_dict,
 )
-from paradex_l1 import DEFAULT_RPC_URL, EthRpc, encode_allowance, encode_balance_of
+from paradex_l1 import (
+    DEFAULT_RPC_URL,
+    EthRpc,
+    RpcError,
+    encode_allowance,
+    encode_balance_of,
+    transaction_detail,
+)
 from paradex_page import DEFAULT_PAGE_TIMEOUT, PageError, render_page, serve_page
 
 RESOLUTIONS: tuple[int, ...] = (1, 3, 5, 15, 30, 60)
@@ -1212,26 +1219,55 @@ def cmd_deposit_check(ctx: Context, args: argparse.Namespace) -> Output:
     )
 
 
-def _l1_status(ctx: Context, args: argparse.Namespace) -> list[tuple[str, str]] | None:
+def _l1_wallet_lines(rpc: Any, args: argparse.Namespace, ctx: Context) -> list[tuple[str, str]]:
     """Read the L1 wallet and bridge allowance, when the caller asked for it."""
-    if not getattr(args, "l1_address", None):
-        return None
+    wallet = getattr(args, "l1_address", None)
+    if not wallet:
+        return []
     tokens = bridge_tokens(_api(make_public_client(ctx.env, ctx.timeout)).fetch_system_config())
     usdc = tokens.get("USDC")
     if usdc is None:
-        return None
-    rpc_url = getattr(args, "rpc_url", None) or os.environ.get("ETH_RPC_URL") or DEFAULT_RPC_URL
-    with EthRpc(rpc_url, ctx.timeout) as rpc:
-        wallet = getattr(args, "l1_address")
-        eth_balance = rpc.get_balance(wallet)
-        usdc_balance = rpc.call_uint(usdc.token, encode_balance_of(wallet))
-        allowance = rpc.call_uint(usdc.token, encode_allowance(wallet, usdc.bridge))
+        return []
+    eth_balance = rpc.get_balance(wallet)
+    usdc_balance = rpc.call_uint(usdc.token, encode_balance_of(wallet))
+    allowance = rpc.call_uint(usdc.token, encode_allowance(wallet, usdc.bridge))
     return [
         ("l1 wallet", wallet),
         ("l1 eth", f"{format_eth(eth_balance)} ETH"),
         ("l1 usdc", f"{format_units(usdc_balance, usdc.decimals)} USDC"),
         ("l1 allowance", f"{format_units(allowance, usdc.decimals)} USDC to the bridge"),
     ]
+
+
+def _l1_transfer_details(
+    rpc: Any,
+    transfers: list[dict[str, Any]],
+) -> tuple[dict[str, dict[str, Any]], list[tuple[str, str]]]:
+    """Confirmations and message nonce for each transfer that has an L1 hash."""
+    hashes = [t["external_txn_hash"] for t in transfers if t.get("external_txn_hash")]
+    if not hashes:
+        return {}, []
+    try:
+        head = rpc.block_number()
+        details = {h: transaction_detail(rpc, h, head) for h in dict.fromkeys(hashes)}
+    except (RpcError, httpx.HTTPError) as exc:
+        return {}, [("l1 note", f"L1 confirmations unavailable: {exc}")]
+    return details, []
+
+
+def _confirmations(detail: dict[str, Any] | None) -> str:
+    if not detail:
+        return "-"
+    if not detail.get("mined"):
+        return "not mined"
+    return str(detail.get("confirmations") if detail.get("confirmations") is not None else "-")
+
+
+def _message_nonce(detail: dict[str, Any] | None) -> str:
+    if not detail:
+        return "-"
+    nonce = detail.get("message_nonce")
+    return str(nonce) if nonce is not None else "-"
 
 
 def cmd_deposit_status(ctx: Context, args: argparse.Namespace) -> Output:
@@ -1248,9 +1284,23 @@ def cmd_deposit_status(ctx: Context, args: argparse.Namespace) -> Output:
         f"status         {summary.status}",
         f"account_value  {fmt_num(summary.account_value)} {summary.settlement_asset}",
     ]
-    l1 = _l1_status(ctx, args)
-    if l1 is not None:
-        lines.extend(f"{name:<14} {value}" for name, value in l1)
+    want_wallet = bool(getattr(args, "l1_address", None))
+    want_detail = not getattr(args, "no_l1_detail", False)
+    details: dict[str, dict[str, Any]] = {}
+    extra_l1: list[tuple[str, str]] = []
+    if want_wallet or (want_detail and any(t.get("external_txn_hash") for t in transfers)):
+        rpc_url = getattr(args, "rpc_url", None) or os.environ.get("ETH_RPC_URL") or DEFAULT_RPC_URL
+        try:
+            with EthRpc(rpc_url, ctx.timeout) as rpc:
+                extra_l1.extend(_l1_wallet_lines(rpc, args, ctx) if want_wallet else [])
+                if want_detail:
+                    details, notes = _l1_transfer_details(rpc, transfers)
+                    extra_l1.extend(notes)
+        except (RpcError, httpx.HTTPError) as exc:
+            extra_l1.append(("l1 note", f"L1 detail unavailable: {exc}"))
+
+    lines.extend(f"{name:<14} {value}" for name, value in extra_l1)
+
     if str(summary.status).upper() in ("", "UNSPECIFIED"):
         lines.append(
             "note           UNSPECIFIED means the account is not deployed yet; "
@@ -1273,6 +1323,8 @@ def cmd_deposit_status(ctx: Context, args: argparse.Namespace) -> Output:
                 transfer.get("status", "-"),
                 transfer.get("bridge") or "-",
                 transfer.get("external_txn_hash") or "-",
+                _confirmations(details.get(transfer.get("external_txn_hash") or "")),
+                _message_nonce(details.get(transfer.get("external_txn_hash") or "")),
             )
             for transfer in transfers
         ]
@@ -1280,8 +1332,12 @@ def cmd_deposit_status(ctx: Context, args: argparse.Namespace) -> Output:
             [
                 "",
                 format_table(
-                    ("TIME", "KIND", "DIR", "TOKEN", "AMOUNT", "STATUS", "BRIDGE", "L1 TX"),
+                    (
+                        "TIME", "KIND", "DIR", "TOKEN", "AMOUNT", "STATUS", "BRIDGE",
+                        "L1 TX", "L1 CONF", "MSG NONCE",
+                    ),
                     rows,
+                    right=(8, 9),
                 ),
             ]
         )
@@ -1293,7 +1349,8 @@ def cmd_deposit_status(ctx: Context, args: argparse.Namespace) -> Output:
             "account": summary,
             "balances": {"results": balances},
             "transfers": {"results": transfers},
-            "l1": [{"name": name, "value": value} for name, value in (l1 or [])],
+            "l1": [{"name": name, "value": value} for name, value in extra_l1],
+            "l1_transfers": {h: d for h, d in details.items()},
         },
         message="\n".join(lines),
     )
@@ -1593,6 +1650,11 @@ def build_parser() -> argparse.ArgumentParser:
     deposit_status.add_argument(
         "--rpc-url",
         help="Ethereum JSON-RPC for --l1-address (default: $ETH_RPC_URL or a public endpoint)",
+    )
+    deposit_status.add_argument(
+        "--no-l1-detail",
+        action="store_true",
+        help="skip the per-transfer L1 confirmations and message nonce lookup",
     )
     deposit_status.set_defaults(func=cmd_deposit_status)
 

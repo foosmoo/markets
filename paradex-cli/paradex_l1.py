@@ -32,6 +32,10 @@ SELECTOR_DEPOSIT_TOKEN = "0efe6a8b"  # deposit(address,uint256,uint256): multi-t
 
 _ADDRESS_RE = re.compile(r"^0x[0-9a-fA-F]{40}$")
 
+# LogMessageToL2(address,uint256,uint256,uint256[],uint256,uint256) on the
+# Starknet core contract: the L1->L2 message a deposit emits.
+TOPIC_LOG_MESSAGE_TO_L2 = "0xdb80dd488acf86d17c747445b0eabb5d57c541d3bd7b6b87af987858e5066b2b"
+
 
 class RpcError(ValueError):
     """Raised when the RPC endpoint rejects a request or is unreachable."""
@@ -93,6 +97,37 @@ def encode_token_deposit(token: str, amount: int, l2_recipient: str | int) -> st
     """
     recipient = int(l2_recipient, 16) if isinstance(l2_recipient, str) else l2_recipient
     return _encode_call(SELECTOR_DEPOSIT_TOKEN, pad_address(token), pad_uint(amount), pad_uint(recipient))
+
+
+def transaction_detail(rpc: EthRpc, tx_hash: str, head: int) -> dict[str, Any]:
+    """Confirmations and L1->L2 message nonce for a transaction, if it mined.
+
+    ``confirmations`` is None when the transaction is not on chain, which is how
+    a dropped broadcast shows up. ``message_nonce`` is None when the
+    transaction emitted no L1->L2 message.
+    """
+    receipt = rpc.call("eth_getTransactionReceipt", [tx_hash])
+    if not receipt:
+        return {"mined": False, "block": None, "confirmations": None, "message_nonce": None}
+
+    block = int(receipt["blockNumber"], 16)
+    nonce: int | None = None
+    for log in receipt.get("logs") or []:
+        topics = log.get("topics") or []
+        if topics and str(topics[0]).lower() == TOPIC_LOG_MESSAGE_TO_L2:
+            raw = log.get("data", "0x")[2:]
+            words = [int(raw[i:i + 64], 16) for i in range(0, len(raw) - 63, 64)]
+            # data is [payloadOffset, nonce, fee, ...], so the nonce is word 1
+            if len(words) >= 2:
+                nonce = words[1]
+            break
+
+    return {
+        "mined": True,
+        "block": block,
+        "confirmations": head - block + 1 if head >= block else 0,
+        "message_nonce": nonce,
+    }
 
 
 @dataclass(frozen=True)

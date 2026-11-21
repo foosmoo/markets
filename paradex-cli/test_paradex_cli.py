@@ -577,7 +577,7 @@ def test_deposit_status_flags_an_undeployed_account_and_lists_transfers(monkeypa
     )
     monkeypatch.setattr(cli, "make_authenticated_client", lambda env, cred, timeout: FakeClient(api))
 
-    out = cli.cmd_deposit_status(ctx, SimpleNamespace(limit=5))
+    out = cli.cmd_deposit_status(ctx, SimpleNamespace(limit=5, no_l1_detail=True))
 
     assert "UNSPECIFIED" in out.message
     assert "first credit deploys it" in out.message
@@ -984,7 +984,7 @@ def test_deposit_status_skips_l1_without_an_address(monkeypatch, ctx):
     api = FakeApi(account=summary, balances={"results": []}, transfers={"results": []})
     monkeypatch.setattr(cli, "make_authenticated_client", lambda env, cred, timeout: FakeClient(api))
 
-    out = cli.cmd_deposit_status(ctx, SimpleNamespace(limit=5))
+    out = cli.cmd_deposit_status(ctx, SimpleNamespace(limit=5, no_l1_detail=True))
 
     assert "l1 " not in out.message
     assert out.data["l1"] == []
@@ -1048,3 +1048,97 @@ def test_deposit_watch_gives_up_after_persistent_errors(monkeypatch, ctx):
 
     with pytest.raises(httpx.ReadTimeout):
         cli.cmd_deposit_watch(ctx, SimpleNamespace(watch_timeout=600, interval=15, limit=5))
+
+
+def test_deposit_status_reports_l1_confirmations_and_message_nonce(monkeypatch, ctx):
+    from paradex_l1 import TOPIC_LOG_MESSAGE_TO_L2
+
+    store_credentials(ctx)
+
+    def word(value):
+        return f"{value:064x}"
+
+    mined_at = 988
+    receipt = {
+        "blockNumber": hex(mined_at),
+        "logs": [
+            {
+                "topics": [TOPIC_LOG_MESSAGE_TO_L2],
+                # [payloadOffset, nonce, fee, length]
+                "data": "0x" + word(0x60) + word(34474) + word(200_000_000_000_000) + word(0),
+            }
+        ],
+    }
+
+    class DetailRpc:
+        def block_number(self):
+            return 1000
+
+        def call(self, method, params):
+            assert method == "eth_getTransactionReceipt"
+            return receipt
+
+    summary = AccountSummary(
+        account="0xabc",
+        initial_margin_requirement="0",
+        maintenance_margin_requirement="0",
+        account_value="0",
+        total_collateral="0",
+        free_collateral="0",
+        margin_cushion="0",
+        settlement_asset="USDC",
+        updated_at=0,
+        status="UNSPECIFIED",
+        seq_no=1,
+    )
+    api = FakeApi(
+        account=summary,
+        balances={"results": []},
+        transfers={"results": [{"id": "t1", "kind": "DEPOSIT", "status": "AVAILABLE",
+                                "token": "USDC", "amount": "10", "external_txn_hash": "0xl1tx"}]},
+    )
+    monkeypatch.setattr(cli, "make_authenticated_client", lambda env, cred, timeout: FakeClient(api))
+    monkeypatch.setattr(cli, "EthRpc", lambda url, timeout: FakeEthRpcContext(DetailRpc()))
+
+    out = cli.cmd_deposit_status(ctx, SimpleNamespace(limit=5, no_l1_detail=False))
+
+    assert "L1 CONF" in out.message and "MSG NONCE" in out.message
+    assert "34474" in out.message
+    assert out.data["l1_transfers"]["0xl1tx"]["confirmations"] == 13
+    assert out.data["l1_transfers"]["0xl1tx"]["message_nonce"] == 34474
+
+
+def test_deposit_status_survives_an_unreachable_rpc(monkeypatch, ctx):
+    store_credentials(ctx)
+
+    class BrokenRpc:
+        def block_number(self):
+            raise httpx.ConnectError("no route", request=httpx.Request("POST", "http://x"))
+
+    summary = AccountSummary(
+        account="0xabc",
+        initial_margin_requirement="0",
+        maintenance_margin_requirement="0",
+        account_value="0",
+        total_collateral="0",
+        free_collateral="0",
+        margin_cushion="0",
+        settlement_asset="USDC",
+        updated_at=0,
+        status="UNSPECIFIED",
+        seq_no=1,
+    )
+    api = FakeApi(
+        account=summary,
+        balances={"results": []},
+        transfers={"results": [{"id": "t1", "kind": "DEPOSIT", "status": "AVAILABLE",
+                                "token": "USDC", "amount": "10", "external_txn_hash": "0xl1tx"}]},
+    )
+    monkeypatch.setattr(cli, "make_authenticated_client", lambda env, cred, timeout: FakeClient(api))
+    monkeypatch.setattr(cli, "EthRpc", lambda url, timeout: FakeEthRpcContext(BrokenRpc()))
+
+    out = cli.cmd_deposit_status(ctx, SimpleNamespace(limit=5, no_l1_detail=False))
+
+    assert out.exit_code == 0
+    assert "L1 confirmations unavailable" in out.message
+    assert "DEPOSIT" in out.message
