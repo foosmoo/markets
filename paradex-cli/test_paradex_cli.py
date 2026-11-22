@@ -686,6 +686,7 @@ def test_deposit_watch_detects_the_credit(monkeypatch, ctx):
     assert out.exit_code == 0
     assert out.data["landed"] is True
     assert out.data["balances_after"] == {"USDC": "250"}
+    assert "already credited before the watch started" in out.message
     assert "USDC 0 -> 250" in out.message
 
 
@@ -959,6 +960,7 @@ def test_deposit_watch_reports_a_deposit_that_already_landed(monkeypatch, ctx):
     assert out.exit_code == 0
     assert out.data["landed"] is True
     assert out.data["balances_after"] == {"USDC": "250"}
+    assert "already credited before the watch started" in out.message
 
 
 def test_deposit_status_can_show_the_l1_wallet(monkeypatch, ctx):
@@ -1046,6 +1048,7 @@ def test_deposit_watch_survives_transient_api_errors(monkeypatch, ctx):
     assert out.exit_code == 0
     assert out.data["landed"] is True
     assert out.data["balances_after"] == {"USDC": "250"}
+    assert "already credited before the watch started" in out.message
 
 
 def test_deposit_watch_gives_up_after_persistent_errors(monkeypatch, ctx):

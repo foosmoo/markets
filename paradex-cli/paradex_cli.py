@@ -1235,7 +1235,10 @@ def cmd_deposit_watch(ctx: Context, args: argparse.Namespace) -> Output:
             or str(summary.status) != str(reference_summary.status)
         )
 
-    while True:
+    # A watch started after the credit landed finds nothing moving; say so
+    # rather than reporting "ACTIVE -> ACTIVE, unchanged" as if nothing happened.
+    already = arrived(*reference)
+    while not already:
         sizes, summary, completed = state
         if arrived(sizes, summary, completed):
             landed = True
@@ -1253,6 +1256,9 @@ def cmd_deposit_watch(ctx: Context, args: argparse.Namespace) -> Output:
             if errors >= MAX_TRANSIENT_ERRORS:
                 raise
             continue
+
+    if already and not landed:
+        landed = True
 
     sizes, summary, _ = state
     data = {
@@ -1287,6 +1293,8 @@ def cmd_deposit_watch(ctx: Context, args: argparse.Namespace) -> Output:
             lines.append(f"balance        {token} {before} -> {after}")
     else:
         lines.append("balance        unchanged")
+    if already:
+        lines.append("note           already credited before the watch started")
     lines.append(f"elapsed        ~{_time() - started:.0f}s")
     return Output(data=data, message="\n".join(lines))
 
