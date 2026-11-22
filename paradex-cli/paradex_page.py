@@ -62,6 +62,7 @@ you to approve each step below, in order. If nothing seems to happen, look for a
 behind this window. Use Reconnect wallet if you switched accounts.</p>
 <p><label><input type="checkbox" id="ack"> I have checked the destination address and the amount</label></p>
 <button id="connect">Connect wallet</button>
+<button id="switch" hidden>Switch network</button>
 <button id="send" disabled>Send transactions</button>
 <pre id="log"></pre>
 <p class="muted">Keep this tab open until every transaction is confirmed.
@@ -72,6 +73,13 @@ const CHAIN_ID = __CHAIN_ID__;
 const ETHERSCAN = __ETHERSCAN__;
 let account = null;
 let done = false;
+
+const NETWORKS = {
+  "0x1": { name: "Ethereum", rpc: ["https://ethereum-rpc.publicnode.com"],
+    explorer: ["https://etherscan.io"], currency: { name: "Ether", symbol: "ETH", decimals: 18 } },
+  "0xaa36a7": { name: "Sepolia", rpc: ["https://ethereum-sepolia-rpc.publicnode.com"],
+    explorer: ["https://sepolia.etherscan.io"], currency: { name: "Sepolia Ether", symbol: "ETH", decimals: 18 } },
+};
 
 const el = (id) => document.getElementById(id);
 function log(message) { el('log').textContent += message + "\\n"; }
@@ -150,12 +158,16 @@ function applyAccount(chainId) {
     setStatus('Wallet detected. Click "Connect wallet" and approve the request in your wallet.', 'warn2');
     return;
   }
+  const target = NETWORKS[CHAIN_ID];
   if (String(chainId).toLowerCase() !== CHAIN_ID) {
     setStatus('Connected ' + short(account) + ' but the wallet is on chain ' + chainId
-      + '; expected ' + CHAIN_ID + '. Switch networks in your wallet.', 'bad');
+      + '; this plan needs ' + (target ? target.name : CHAIN_ID) + '.', 'bad');
+    el('switch').hidden = false;
+    el('switch').textContent = 'Switch to ' + (target ? target.name : CHAIN_ID);
     account = null;
     return;
   }
+  el('switch').hidden = true;
   if (account.toLowerCase() !== PLAN.l1_address) {
     setStatus('Connected ' + short(account) + ', which does not match the planned wallet '
       + short(PLAN.l1_address) + '. Switch accounts in your wallet.', 'bad');
@@ -182,6 +194,26 @@ async function refresh() {
     setStatus('Could not read the wallet: ' + error.message, 'bad');
   }
   refreshSend();
+}
+
+async function switchNetwork() {
+  const target = NETWORKS[CHAIN_ID];
+  try {
+    await window.ethereum.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: CHAIN_ID }] });
+  } catch (error) {
+    const unknown = error && (error.code === 4902 || error.code === -32603);
+    if (!unknown || !target) { setStatus('Switch failed: ' + (error.message || error), 'bad'); return; }
+    setStatus('Adding ' + target.name + ' to your wallet...', 'warn2');
+    try {
+      await window.ethereum.request({ method: 'wallet_addEthereumChain',
+        params: [{ chainId: CHAIN_ID, chainName: target.name, rpcUrls: target.rpc,
+          blockExplorerUrls: target.explorer, nativeCurrency: target.currency }] });
+    } catch (addError) {
+      setStatus('Could not add ' + target.name + ': ' + (addError.message || addError), 'bad');
+      return;
+    }
+  }
+  await refresh();
 }
 
 async function connect() {
@@ -297,6 +329,7 @@ if (window.ethereum && window.ethereum.on) {
   window.ethereum.on('chainChanged', refresh);
 }
 el('connect').addEventListener('click', connect);
+el('switch').addEventListener('click', switchNetwork);
 el('ack').addEventListener('change', refreshSend);
 el('send').addEventListener('click', send);
 refresh();

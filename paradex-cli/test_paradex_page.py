@@ -125,3 +125,13 @@ def test_page_offers_reconnect_and_locks_send_after_sending():
     assert "done = true" in html
     # Send must stay disabled once a transaction has been submitted.
     assert "el('send').disabled = done || !(" in html
+
+
+def test_page_can_switch_the_wallet_network():
+    html = render_page(PLAN)
+
+    assert 'id="switch"' in html
+    assert "wallet_switchEthereumChain" in html
+    assert "wallet_addEthereumChain" in html
+    assert '"0xaa36a7"' in html          # Sepolia, the plan's chain
+    assert "el('switch').addEventListener" in html
