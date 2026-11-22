@@ -80,6 +80,7 @@ const PLAN = __PLAN_JSON__;
 const CHAIN_ID = __CHAIN_ID__;
 const ETHERSCAN = __ETHERSCAN__;
 let account = null;
+let accountOk = false;  // connected, on the right chain, and the planned wallet
 let done = false;
 
 const NETWORKS = {
@@ -155,13 +156,14 @@ function refreshSend() {
     : 'No wallet connected.';
   // Once anything has been submitted the plan is spent; a reconnect must not
   // be able to re-enable Send and deposit twice.
-  el('send').disabled = done || !(connected && el('ack').checked && needed);
+  el('send').disabled = done || !(accountOk && el('ack').checked && needed);
   el('send').textContent = done
     ? 'Sent'
     : 'Send ' + needed + ' transaction' + (needed === 1 ? '' : 's');
 }
 
 function applyAccount(chainId) {
+  accountOk = false;
   if (!account) {
     setStatus('Wallet detected. Click "Connect wallet" and approve the request in your wallet.', 'warn2');
     return;
@@ -181,6 +183,7 @@ function applyAccount(chainId) {
       + short(PLAN.l1_address) + '. Switch accounts in your wallet.', 'bad');
     return;
   }
+  accountOk = true;
   setStatus('Ready: ' + short(account) + ' on chain ' + CHAIN_ID
     + '. Tick the box, then click Send.', 'ok');
 }

@@ -176,3 +176,13 @@ def test_unknown_chain_falls_back_to_the_env_name():
     html = render_page({**PLAN, "observations": {"chain_id": 1234}}, env="nightly")
 
     assert "NIGHTLY" in html and "1234" in html
+
+
+def test_send_is_gated_on_a_matching_account_not_merely_a_connected_one():
+    """A mismatched account must not leave Send clickable."""
+    html = render_page(PLAN)
+
+    assert "!(accountOk && el('ack').checked && needed)" in html
+    assert "let accountOk = false;" in html
+    assert "accountOk = true;" in html
+    assert "accountOk = false;" in html
