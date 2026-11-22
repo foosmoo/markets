@@ -431,6 +431,7 @@ def serve_page(
     open_browser: bool = True,
     timeout: float = DEFAULT_PAGE_TIMEOUT,
     opener: Any = None,
+    label: str | None = None,
 ) -> dict[str, Any] | None:
     """Serve *html* on localhost until the page posts a result or times out.
 
@@ -451,7 +452,7 @@ def serve_page(
 
     bound_port = server.server_address[1]
     url = f"http://{host}:{bound_port}/"
-    print(f"signing page: {url}", flush=True)
+    print(f"signing page: {url}" + (f"  ({label})" if label else ""), flush=True)
 
     timer = threading.Timer(timeout, stop)
     timer.daemon = True

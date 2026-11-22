@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -762,7 +763,7 @@ def test_verify_hashes_flags_a_revert():
 def page_args(**overrides):
     values = dict(
         out=None,
-        port=0,
+        port=None,
         no_open=True,
         page_timeout=1,
         verify_timeout=0,
@@ -1300,3 +1301,31 @@ def test_plan_says_how_to_sign_it(monkeypatch, ctx):
     assert "--amount 1.1" in out.message
     assert "--asset eth" in out.message
     assert "--allowance 15" in out.message
+
+
+def test_page_port_is_distinct_per_environment(monkeypatch, ctx):
+    creds.save_credential(ctx.credentials_path, "prod", Credential("0xabc", "0xdef"))
+    creds.save_credential(ctx.credentials_path, "testnet", Credential("0xabc", "0xdef"))
+    install_deposit_fakes(monkeypatch, FakeEthRpc())
+    seen = {}
+
+    def capture(html, **kwargs):
+        seen.update(kwargs)
+        return {"account": "0x1", "txs": [{"label": "deposit USDC", "hash": "0xok"}]}
+
+    monkeypatch.setattr(cli, "serve_page", capture)
+    monkeypatch.setattr(
+        cli, "verify_hashes", lambda url, hashes, **kwargs: [{"hash": "0xok", "status": "mined", "block": 1}]
+    )
+
+    cli.cmd_deposit_page(ctx, page_args())
+    assert seen["port"] == 8765          # prod
+    assert "prod" in seen["label"]
+
+    testnet = replace(ctx, env="testnet")
+    cli.cmd_deposit_page(testnet, page_args())
+    assert seen["port"] == 8865          # testnet
+    assert "testnet" in seen["label"]
+
+    cli.cmd_deposit_page(ctx, page_args(port=9999))
+    assert seen["port"] == 9999          # explicit wins

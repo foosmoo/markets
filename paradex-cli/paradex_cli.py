@@ -83,6 +83,8 @@ L1_RPC_BY_ENV: dict[str, str] = {
     "prod": DEFAULT_RPC_URL,
     "testnet": "https://ethereum-sepolia-rpc.publicnode.com",
 }
+# A different port per environment, so the URL itself says which network it is.
+PAGE_PORT_BY_ENV: dict[str, int] = {"prod": 8765, "testnet": 8865}
 ETH_PRICE_MARKET: str = "ETH-USD-PERP"
 DEFAULT_WATCH_TIMEOUT: float = 900.0
 # A long watch should ride out a flaky connection rather than die on one call.
@@ -1098,11 +1100,13 @@ def cmd_deposit_page(ctx: Context, args: argparse.Namespace) -> Output:
         Path(args.out).expanduser().write_text(html, encoding="utf-8")
         print(f"wrote {Path(args.out).expanduser()}")
 
+    port = args.port if args.port is not None else PAGE_PORT_BY_ENV.get(ctx.env, 0)
     payload = serve_page(
         html,
-        port=args.port,
+        port=port,
         open_browser=not args.no_open,
         timeout=args.page_timeout,
+        label=f"{ctx.env}, chain {chain_id}",
     )
     if payload is None:
         return Output(
@@ -1721,8 +1725,7 @@ def build_parser() -> argparse.ArgumentParser:
     deposit_page.add_argument(
         "--port",
         type=int,
-        default=0,
-        help="local port (default: pick a free one)",
+        help="local port (default: 8765 for prod, 8865 for testnet)",
     )
     deposit_page.add_argument("--no-open", action="store_true", help="do not open a browser")
     deposit_page.add_argument(
