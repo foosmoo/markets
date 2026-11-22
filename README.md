@@ -32,6 +32,22 @@ Limitations:
 - Current weights are QQQ's reported top 10 holdings; the rest are estimated (`est.`) and capped at the smallest reported weight.
 - Any failed data fetch marks the report DEGRADED and lists the failures; no substitute data is used.
 
+### Testing lessons and known gaps
+
+Learned the hard way on the first real deposit (2026-11-21):
+
+- **Testnet end-to-end is the missing layer (backlog, high priority).** `--env testnet` switches the Paradex API, but the deposit tooling is hard-wired to L1 mainnet: bridge addresses come from `system/config` and the chain guard expects `l1_chain_id = 1`. A testnet run needs the testnet bridge set, a Sepolia endpoint, and faucet funds. Every failure below would have been caught in minutes, for free.
+- **Send the smallest meaningful amount first.** The tool warns below `--min-deposit` (default 5 USD) because the message fee dominates a small deposit; treat that as information, not a blocker, and expect the first deposit against a new service to be a probe.
+- **Unit tests only cover this side of the wire.** pytest pins calldata — including a fixture taken from a real credited transaction — and the plumbing, but nothing in it can validate what the counterparty does with a message. An opt-in, network-gated live end-to-end suite should be treated as required when automating a service for the first time.
+
+Concrete findings worth keeping:
+
+- **Deposits must route through Paraclear:** `depositWithMessage(token, amount, paraclear_address, [account])`. The plain `deposit` form addresses the account directly and never credits on Paradex — the deposit sits `AVAILABLE` with no L2 transaction.
+- **The message fee is `DEPOSIT_FEE_GAS (20000) × gas price`**, floored at 0.000001 ETH. The old fixed 0.0002 ETH default was about 9× too high.
+- **Pin `maxFeePerGas` and `maxPriorityFeePerGas`**, or the wallet may charge roughly 10× the price the plan assumed.
+- **Paradex attributes the L1 hash of a credited deposit with a lag**, so `deposit status` can briefly show `l1=(none)` before it backfills.
+- **The self-service reclaim does not work against this deployment.** `depositCancelRequest` reverts `NO_MESSAGE_TO_CANCEL` for messages the bridge demonstrably emitted, for two independent depositors, so recovering a stuck deposit depends on the operator.
+
 ## ibit_intraday_btc_proxy
 
 Slices Binance BTCUSDT 5-minute klines into US, APAC, London, and CME fixing sessions. Downloaded klines (monthly gzipped CSVs) and run snapshots land in `data/`, which is gitignored.
