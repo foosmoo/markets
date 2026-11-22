@@ -550,6 +550,7 @@ def test_deposit_plan_reports_a_blocked_plan_with_exit_1(monkeypatch, ctx):
     assert "BLOCKED" in out.message
     assert "Swap at least" in out.message
     assert out.data["steps"] == []
+    assert "deposit page" not in out.message  # nothing to sign
 
 
 def test_deposit_plan_warns_when_the_l2_override_differs_from_the_store(monkeypatch, ctx):
@@ -1286,3 +1287,16 @@ def test_l1_rpc_defaults_follow_the_environment():
     assert "sepolia" in cli._rpc_url(testnet)
     assert cli._rpc_url(testnet, "https://example.invalid") == "https://example.invalid"
 
+
+
+def test_plan_says_how_to_sign_it(monkeypatch, ctx):
+    store_credentials(ctx)
+    install_deposit_fakes(monkeypatch, FakeEthRpc())
+
+    out = cli.cmd_deposit_plan(ctx, plan_args(amount="1.1", asset="eth", allowance="15", max_fee_pct=50))
+
+    assert "plan only: nothing is signed" in out.message
+    assert "deposit page" in out.message
+    assert "--amount 1.1" in out.message
+    assert "--asset eth" in out.message
+    assert "--allowance 15" in out.message

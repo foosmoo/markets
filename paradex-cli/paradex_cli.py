@@ -990,10 +990,27 @@ def _build_deposit_plan(ctx: Context, args: argparse.Namespace) -> tuple[Plan, s
     return plan, rpc_url, warnings
 
 
+def _page_hint(ctx: Context, args: argparse.Namespace) -> str:
+    """The equivalent `deposit page` invocation for a plan, so it is one copy-paste away."""
+    parts = ["paradex_cli.py"]
+    if ctx.env != DEFAULT_ENV:
+        parts += ["--env", ctx.env]
+    if getattr(args, "l1_address", None):
+        parts += ["--l1-address", args.l1_address]
+    parts += ["deposit", "page", "--amount", args.amount]
+    if getattr(args, "asset", "auto") != "auto":
+        parts += ["--asset", args.asset]
+    if getattr(args, "allowance", None):
+        parts += ["--allowance", args.allowance]
+    return " ".join(parts)
+
+
 def cmd_deposit_plan(ctx: Context, args: argparse.Namespace) -> Output:
     plan, rpc_url, warnings = _build_deposit_plan(ctx, args)
 
     message = render_plan(plan, rpc_url)
+    if not plan.blocked and plan.steps:
+        message = f"{message}\n\nplan only: nothing is signed. Sign it with:\n  {_page_hint(ctx, args)}"
     if warnings:
         message = "\n".join(f"warning: {warning}" for warning in warnings) + "\n" + message
 
