@@ -329,7 +329,16 @@ PARACLEAR_CONFIG = SimpleNamespace(
 )
 # Captured from the Paradex UI's own 1 USDC deposit, which credited on L2.
 REAL_L2 = "0x4079f5f22802f154b27a3e93c9d6f50b40f8ec9b1b0e9d2c6d65cf5f2745e02"
-UI_CALLDATA_1_USDC = "0xbe58b18e000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb4800000000000000000000000000000000000000000000000000000000000f424003ca9388f8d4e04adecbd7b06b9b24a33030a593522248a7bddd87afc0b61a0c0000000000000000000000000000000000000000000000000000000000000080000000000000000000000000000000000000000000000000000000000000000104079f5f22802f154b27a3e93c9d6f50b40f8ec9b1b0e9d2c6d65cf5f2745e02"
+UI_CALLDATA_1_USDC = (
+    "0x"
+    "be58b18e000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce"
+    "3606eb4800000000000000000000000000000000000000000000000000000000"
+    "000f424003ca9388f8d4e04adecbd7b06b9b24a33030a593522248a7bddd87af"
+    "c0b61a0c00000000000000000000000000000000000000000000000000000000"
+    "0000008000000000000000000000000000000000000000000000000000000000"
+    "0000000104079f5f22802f154b27a3e93c9d6f50b40f8ec9b1b0e9d2c6d65cf5"
+    "f2745e02"
+)
 
 
 def test_usdc_plan_reproduces_the_paradex_ui_calldata():
@@ -378,3 +387,63 @@ def test_native_eth_is_not_routed_through_paraclear():
 
     assert not any(call.data.startswith("0xbe58b18e") for call in calls)
     assert all(call.value_wei == 10**15 + MSG_FEE for call in calls)
+
+
+def _approve_amount(step):
+    return int(step.data[-64:], 16)
+
+
+def test_allowance_sets_a_standing_approval():
+    rpc = FakeRpc(usdc_balance=1_000_000_000, allowance=0)
+
+    result = build_plan(
+        rpc,
+        CONFIG,
+        l1_address=L1,
+        l2_address=L2,
+        amount="1.1",
+        asset="auto",
+        msg_fee_wei=MSG_FEE,
+        min_eth_reserve_wei=parse_eth("0.01"),
+        approve_amount="15",
+    )
+
+    assert [step.function for step in result.steps] == ["approve", "deposit"]
+    assert _approve_amount(result.steps[0]) == 15_000_000
+    assert result.observations["usdc_approve_units"] == 15_000_000
+
+
+def test_allowance_below_the_deposit_is_rejected():
+    rpc = FakeRpc(usdc_balance=1_000_000_000, allowance=0)
+
+    with pytest.raises(DepositError, match="less than the deposit"):
+        build_plan(
+            rpc,
+            CONFIG,
+            l1_address=L1,
+            l2_address=L2,
+            amount="10",
+            asset="auto",
+            msg_fee_wei=MSG_FEE,
+            min_eth_reserve_wei=parse_eth("0.01"),
+            approve_amount="5",
+        )
+
+
+def test_no_approve_when_the_allowance_already_covers_the_target():
+    rpc = FakeRpc(usdc_balance=1_000_000_000, allowance=15_000_000)
+
+    result = build_plan(
+        rpc,
+        CONFIG,
+        l1_address=L1,
+        l2_address=L2,
+        amount="1.1",
+        asset="auto",
+        msg_fee_wei=MSG_FEE,
+        min_eth_reserve_wei=parse_eth("0.01"),
+        approve_amount="15",
+    )
+
+    assert [step.function for step in result.steps] == ["deposit"]
+    assert result.observations["usdc_approve_units"] is None

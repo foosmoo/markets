@@ -359,6 +359,7 @@ def build_plan(
     msg_fee_wei: int | None = None,
     min_eth_reserve_wei: int = parse_eth(DEFAULT_MIN_ETH_RESERVE_ETH),
     paraclear_address: str | None = None,
+    approve_amount: str | None = None,
     eth_price_usd: float | None = None,
     max_fee_pct: float | None = 2.0,
     min_deposit_usd: float | None = 5.0,
@@ -462,17 +463,28 @@ def build_plan(
         )
 
     steps: list[Step] = []
+    needs_approve = False
+    target_units: int | None = None
     if path == "usdc":
         amount_units, decimals = requested_usdc, usdc.decimals
         allowance = rpc.call_uint(usdc.token, encode_allowance(l1, usdc.bridge))
-        needs_approve = allowance < amount_units
+        # Approve a standing allowance when asked, so repeated deposits during a
+        # trial do not each pay for an approve.
+        target_units = amount_units
+        if approve_amount is not None:
+            target_units = parse_amount(approve_amount, usdc.decimals)
+            if target_units < amount_units:
+                raise DepositError(
+                    f"allowance {approve_amount} is less than the deposit {amount}"
+                )
+        needs_approve = allowance < target_units
         if needs_approve:
             steps.append(
                 _gas(
                     rpc,
                     l1,
                     usdc.token,
-                    encode_approve(usdc.bridge, amount_units),
+                    encode_approve(usdc.bridge, target_units),
                     0,
                     fees,
                     "approve USDC",
@@ -585,6 +597,7 @@ def build_plan(
             "eth_balance_wei": eth_balance,
             "usdc_balance_units": usdc_balance,
             "usdc_allowance_units": rpc.call_uint(usdc.token, encode_allowance(l1, usdc.bridge)),
+            "usdc_approve_units": target_units if needs_approve else None,
             "base_fee_wei": fees.base_fee_wei,
             "max_fee_per_gas_wei": fees.max_fee_per_gas,
             "gas_price_wei": fees.gas_price_wei,

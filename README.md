@@ -104,6 +104,7 @@ Every command prints a table (or key/value block) by default; add `--json` for t
 - Gas is simulated. While an approve is still pending the deposit simulation reverts, so the plan falls back to a conservative 300,000 limit and says so; re-run after the approve to confirm.
 - A warning is printed when less than `--min-eth-reserve` (default `0.01`) ETH would remain.
 - Every plan reports the estimated overhead in USD and as a share of the deposit, using Paradex's ETH mark price. It warns when the share exceeds `--max-fee-pct` (default `2`) or when the deposit is below `--min-deposit` (default `5` USD), because the message fee dominates tiny deposits.
+- `--allowance AMOUNT` approves a standing USDC allowance instead of exactly the deposit amount, so repeated deposits during a trial do not each pay for an approve. The plan is skipped when the current allowance already covers it.
 - `--strict` turns any warning into a blocker, and every plan prints a note that the deposit is controlled by the stored L2 key.
 - The plan pins `maxFeePerGas` and `maxPriorityFeePerGas` on each step, so the wallet cannot inflate the fee past the quoted overhead; the tip keeps a 0.1 gwei floor because node suggestions can be negligible and leave a transaction unminned.
 - `--json` exposes each step as `to`/`data`/`value`, ready for a wallet or a signing page.

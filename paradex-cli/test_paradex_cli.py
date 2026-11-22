@@ -507,6 +507,7 @@ def plan_args(**overrides):
         min_eth_reserve="0.01",
         max_fee_pct=2.0,
         min_deposit=5.0,
+        allowance=None,
         strict=False,
     )
     values.update(overrides)
@@ -1165,3 +1166,14 @@ def test_deposit_status_survives_an_unreachable_rpc(monkeypatch, ctx):
     assert out.exit_code == 0
     assert "L1 detail unavailable" in out.message
     assert "DEPOSIT" in out.message
+
+
+def test_deposit_plan_can_set_a_standing_allowance(monkeypatch, ctx):
+    store_credentials(ctx)
+    install_deposit_fakes(monkeypatch, FakeEthRpc(allowance=0))
+
+    out = cli.cmd_deposit_plan(ctx, plan_args(amount="1.1", allowance="15", max_fee_pct=50))
+
+    assert "approve target 15 USDC" in out.message
+    approve = [s for s in out.data["steps"] if s["function"] == "approve"][0]
+    assert int(approve["data"][-64:], 16) == 15_000_000

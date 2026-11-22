@@ -796,6 +796,12 @@ def render_plan(plan: Plan, rpc_url: str) -> str:
         lines.append(
             f"usdc allowance {format_units(int(observations.get('usdc_allowance_units', 0)), 6)} USDC"
         )
+    approve_target = observations.get("usdc_approve_units")
+    if approve_target and approve_target != plan.amount_units:
+        lines.append(
+            f"approve target {format_units(int(approve_target), 6)} USDC"
+            " (stands for later deposits)"
+        )
     if plan.overhead_usd is not None:
         pct = f" ({plan.overhead_pct:.1f}% of the deposit)" if plan.overhead_pct is not None else ""
         lines.append(
@@ -866,6 +872,7 @@ def _build_deposit_plan(ctx: Context, args: argparse.Namespace) -> tuple[Plan, s
             msg_fee_wei=parse_eth(args.msg_fee) if args.msg_fee else None,
             min_eth_reserve_wei=parse_eth(args.min_eth_reserve),
             paraclear_address=getattr(config, "paraclear_address", None),
+            approve_amount=getattr(args, "allowance", None),
             eth_price_usd=eth_price,
             max_fee_pct=args.max_fee_pct,
             min_deposit_usd=args.min_deposit,
@@ -1401,6 +1408,12 @@ def _add_plan_arguments(parser: argparse.ArgumentParser) -> None:
         default=5.0,
         metavar="USD",
         help="warn when the deposit is smaller than this (default: %(default)s)",
+    )
+    parser.add_argument(
+        "--allowance",
+        metavar="USDC",
+        help="USDC allowance to approve; defaults to the deposit amount. A larger "
+        "value avoids paying for an approve on each deposit",
     )
     parser.add_argument(
         "--strict",
