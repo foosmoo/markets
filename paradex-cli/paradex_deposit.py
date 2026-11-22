@@ -87,17 +87,19 @@ def deposit_calls(
 ) -> tuple[DepositCall, ...]:
     """Deposit encodings to try, most likely first.
 
-    Paradex is a clearing appchain, so a token deposit must be addressed to the
+    Paradex is a clearing appchain, so a deposit must be addressed to the
     Paraclear contract with the account carried in ``message`` — that is what
     the bridge's ``depositWithMessage`` path does and what the Paradex UI calls.
     Addressing the account directly (``deposit``) leaves the deposit queued.
+    This applies to native ETH too, which the bridge takes as its placeholder
+    token address.
 
     An ERC-20 deposit pays the message fee as ``msg.value``; the native bridge
     takes the amount out of ``msg.value`` and treats the remainder as the fee.
     """
     value = amount_units + msg_fee_wei if token.native else msg_fee_wei
     calls: list[DepositCall] = []
-    if paraclear and not token.native:
+    if paraclear:
         calls.append(
             DepositCall(
                 encode_deposit_with_message(
@@ -404,6 +406,7 @@ def build_plan(
     fees = rpc.fee_data()
     if msg_fee_wei is None:
         msg_fee_wei = default_msg_fee_wei(fees.gas_price_wei)
+    paraclear = paraclear_address or getattr(config, "paraclear_address", None)
 
     warnings: list[str] = []
     blocked: str | None = None
@@ -502,7 +505,7 @@ def build_plan(
                 msg_fee_wei,
                 fees,
                 label="deposit USDC",
-                paraclear=getattr(config, "paraclear_address", None),
+                paraclear=paraclear,
                 # Simulation is impossible while the approve is pending.
                 fallback_gas=ERC20_DEPOSIT_GAS_FALLBACK if needs_approve else None,
                 warnings=warnings,
@@ -525,6 +528,7 @@ def build_plan(
                 msg_fee_wei,
                 fees,
                 label="deposit ETH",
+                paraclear=paraclear,
                 hint=(
                     "the ETH bridge rejected a simulated deposit; it may be disabled "
                     "or at its deposit cap"

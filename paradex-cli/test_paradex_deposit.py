@@ -378,14 +378,15 @@ def test_default_msg_fee_tracks_gas_price_with_a_floor():
     assert default_msg_fee_wei(1) == MIN_MSG_FEE_WEI
 
 
-def test_native_eth_is_not_routed_through_paraclear():
+def test_native_eth_is_routed_through_paraclear_by_placeholder():
     from paradex_deposit import BridgeToken, deposit_calls
 
     token = BridgeToken("ETH", 18, ETH.l1_bridge_address, ETH.l1_token_address)
 
     calls = deposit_calls(token, 10**15, L2, MSG_FEE, paraclear=PARACLEAR)
 
-    assert not any(call.data.startswith("0xbe58b18e") for call in calls)
+    assert calls[0].data.startswith("0xbe58b18e")  # depositWithMessage, first
+    assert ETH.l1_token_address.lower()[2:] in calls[0].data.lower()  # placeholder token
     assert all(call.value_wei == 10**15 + MSG_FEE for call in calls)
 
 

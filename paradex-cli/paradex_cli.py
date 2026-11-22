@@ -74,7 +74,15 @@ from paradex_page import DEFAULT_PAGE_TIMEOUT, PageError, render_page, serve_pag
 
 RESOLUTIONS: tuple[int, ...] = (1, 3, 5, 15, 30, 60)
 KLINE_COLUMNS: tuple[str, ...] = ("TIME", "OPEN", "HIGH", "LOW", "CLOSE", "VOLUME")
-L1_EXPLORERS: dict[int, str] = {1: "https://etherscan.io/tx/"}
+L1_EXPLORERS: dict[int, str] = {
+    1: "https://etherscan.io/tx/",
+    11155111: "https://sepolia.etherscan.io/tx/",
+}
+# Default L1 endpoint per Paradex environment, so --env testnet talks to Sepolia.
+L1_RPC_BY_ENV: dict[str, str] = {
+    "prod": DEFAULT_RPC_URL,
+    "testnet": "https://ethereum-sepolia-rpc.publicnode.com",
+}
 ETH_PRICE_MARKET: str = "ETH-USD-PERP"
 DEFAULT_WATCH_TIMEOUT: float = 900.0
 # A long watch should ride out a flaky connection rather than die on one call.
@@ -413,6 +421,15 @@ def cmd_auth_import(ctx: Context, args: argparse.Namespace) -> Output:
             "l1_address": credential.l1_address,
         },
         message="\n".join(lines),
+    )
+
+
+def _rpc_url(ctx: Context, explicit: str | None = None) -> str:
+    """Pick the L1 endpoint: --rpc-url, then $ETH_RPC_URL, then the env default."""
+    return (
+        explicit
+        or os.environ.get("ETH_RPC_URL")
+        or L1_RPC_BY_ENV.get(ctx.env, DEFAULT_RPC_URL)
     )
 
 
@@ -946,7 +963,7 @@ def _build_deposit_plan(ctx: Context, args: argparse.Namespace) -> tuple[Plan, s
     config = _api(client).fetch_system_config()
     eth_price = _eth_price_usd(client)
 
-    rpc_url = args.rpc_url or os.environ.get("ETH_RPC_URL") or DEFAULT_RPC_URL
+    rpc_url = _rpc_url(ctx, args.rpc_url)
     with EthRpc(rpc_url, ctx.timeout) as rpc:
         plan = build_plan(
             rpc,
@@ -1243,7 +1260,7 @@ def cmd_deposit_check(ctx: Context, args: argparse.Namespace) -> Output:
     """Probe both bridges so a dead rail is visible before signing anything."""
     config = _api(make_public_client(ctx.env, ctx.timeout)).fetch_system_config()
     tokens = bridge_tokens(config)
-    rpc_url = args.rpc_url or os.environ.get("ETH_RPC_URL") or DEFAULT_RPC_URL
+    rpc_url = _rpc_url(ctx, args.rpc_url)
 
     checks: list[BridgeHealth] = []
     chain_id: int | None = None
@@ -1394,7 +1411,7 @@ def cmd_deposit_status(ctx: Context, args: argparse.Namespace) -> Output:
     l1_address = _resolve_l1_address(ctx, getattr(args, "l1_address", None))
     want_l1 = bool(l1_address)
     if want_l1:
-        rpc_url = getattr(args, "rpc_url", None) or os.environ.get("ETH_RPC_URL") or DEFAULT_RPC_URL
+        rpc_url = _rpc_url(ctx, getattr(args, "rpc_url", None))
         try:
             with EthRpc(rpc_url, min(ctx.timeout, L1_DETAIL_TIMEOUT)) as rpc:
                 extra_l1.extend(_l1_wallet_lines(rpc, l1_address, ctx))
@@ -1477,7 +1494,7 @@ def _add_plan_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--l2-address", help="Paradex account (default: the stored credential)")
     parser.add_argument(
         "--rpc-url",
-        help="Ethereum JSON-RPC (default: $ETH_RPC_URL or a public endpoint)",
+        help="Ethereum JSON-RPC (default: $ETH_RPC_URL, else the endpoint for --env)",
     )
     parser.add_argument(
         "--msg-fee",
@@ -1746,7 +1763,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     deposit_check.add_argument(
         "--rpc-url",
-        help="Ethereum JSON-RPC (default: $ETH_RPC_URL or a public endpoint)",
+        help="Ethereum JSON-RPC (default: $ETH_RPC_URL, else the endpoint for --env)",
     )
     deposit_check.set_defaults(func=cmd_deposit_check)
 
@@ -1766,7 +1783,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     deposit_status.add_argument(
         "--rpc-url",
-        help="Ethereum JSON-RPC for --l1-address (default: $ETH_RPC_URL or a public endpoint)",
+        help="Ethereum JSON-RPC for --l1-address (default: $ETH_RPC_URL, else the endpoint for --env)",
     )
     deposit_status.set_defaults(func=cmd_deposit_status)
 

@@ -1,5 +1,6 @@
 import json
 from datetime import datetime, timezone
+from pathlib import Path
 
 import httpx
 from types import SimpleNamespace
@@ -1275,3 +1276,13 @@ def test_deposit_check_reports_a_chain_mismatch(monkeypatch, ctx):
         cli.cmd_deposit_check(ctx, SimpleNamespace(
             l1_address=None, usdc_amount="10", eth_amount="0.001", blocks=100, asset="auto", rpc_url=None
         ))
+
+
+def test_l1_rpc_defaults_follow_the_environment():
+    prod = cli.Context(env="prod", credentials_path=Path("/tmp/x"))
+    testnet = cli.Context(env="testnet", credentials_path=Path("/tmp/x"))
+
+    assert "sepolia" not in cli._rpc_url(prod)
+    assert "sepolia" in cli._rpc_url(testnet)
+    assert cli._rpc_url(testnet, "https://example.invalid") == "https://example.invalid"
+
