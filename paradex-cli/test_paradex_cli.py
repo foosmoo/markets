@@ -8,7 +8,7 @@ import pytest
 
 import paradex_cli as cli
 import paradex_credentials as creds
-from paradex_credentials import Credential
+from paradex_credentials import Credential, CredentialError
 from paradex_py.api.models import AccountSummary
 
 
@@ -837,8 +837,11 @@ def _health(symbol, *, honest=True):
 
 
 class FakeChainRpc:
+    def __init__(self, chain_id=1):
+        self._chain_id = chain_id
+
     def chain_id(self):
-        return 1
+        return self._chain_id
 
     def block_number(self):
         return 100
@@ -1177,3 +1180,98 @@ def test_deposit_plan_can_set_a_standing_allowance(monkeypatch, ctx):
     assert "approve target 15 USDC" in out.message
     approve = [s for s in out.data["steps"] if s["function"] == "approve"][0]
     assert int(approve["data"][-64:], 16) == 15_000_000
+
+
+# ---------------------------------------------------------------------------
+# Unified credential store
+# ---------------------------------------------------------------------------
+
+
+def test_auth_import_moves_a_dotenv_file_into_the_store(tmp_path, capsys):
+    source = tmp_path / ".env.testnet"
+    source.write_text(
+        "L1_eth_address=0x0F2598F9Ba9a44A5782cA23B6b15A2535C9Cb218\n"
+        "L2_paradex_address=0x484b812c\n"
+        "L2_paradex_key=0xdeadbeef\n"
+    )
+    source.chmod(0o664)
+    path = tmp_path / "credentials.json"
+
+    rc = cli.main(["--env", "testnet", "--credentials", str(path), "auth", "import",
+                   "--from", str(source)])
+
+    out = capsys.readouterr().out
+    assert rc == 0
+    loaded = creds.load_credential(path, "testnet")
+    assert loaded.l2_address == "0x484b812c"
+    assert loaded.l1_address == "0x0F2598F9Ba9a44A5782cA23B6b15A2535C9Cb218"
+    assert path.stat().st_mode & 0o777 == 0o600
+    assert "mode -rw-rw-r--" in out  # warns about the readable source file
+    assert "0xdeadbeef" not in out  # never prints the key
+
+
+def test_auth_status_reports_the_l1_address(tmp_path, capsys):
+    path = tmp_path / "credentials.json"
+    creds.save_credential(path, "testnet", Credential("0xabc", "0xdef", L1_WALLET))
+
+    rc = cli.main(["--env", "testnet", "--credentials", str(path), "auth", "status"])
+
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert "l1_address" in out and L1_WALLET in out
+
+
+def test_plan_defaults_the_l1_address_from_the_store(monkeypatch, ctx):
+    creds.save_credential(ctx.credentials_path, ctx.env, Credential("0xabc", "0xdef", L1_WALLET))
+    install_deposit_fakes(monkeypatch, FakeEthRpc())
+
+    out = cli.cmd_deposit_plan(ctx, plan_args(l1_address=None, max_fee_pct=50))
+
+    assert L1_WALLET.lower() in out.message
+
+
+def test_plan_requires_an_l1_address_when_the_store_has_none(monkeypatch, ctx):
+    store_credentials(ctx)  # no l1_address
+    install_deposit_fakes(monkeypatch, FakeEthRpc())
+
+    with pytest.raises(CredentialError, match="no L1 address"):
+        cli.cmd_deposit_plan(ctx, plan_args(l1_address=None))
+
+
+def test_auth_import_merges_an_l1_only_file(tmp_path, capsys):
+    path = tmp_path / "credentials.json"
+    creds.save_credential(path, "prod", Credential("0x4079", "0xdead"))
+    source = tmp_path / ".env"
+    source.write_text("L1_metamask_eth_address=0x0e0D537566d706353Dcb98Ce9E8706f25A7bd24b\n")
+
+    rc = cli.main(["--credentials", str(path), "auth", "import", "--from", str(source)])
+
+    assert rc == 0
+    loaded = creds.load_credential(path, "prod")
+    assert loaded.l2_address == "0x4079"  # kept from the store
+    assert loaded.l2_private_key == "0xdead"
+    assert loaded.l1_address == "0x0e0D537566d706353Dcb98Ce9E8706f25A7bd24b"
+    assert "fields found:   l1_address" in capsys.readouterr().out
+
+
+def test_auth_import_needs_a_stored_credential_to_merge_into(tmp_path, capsys):
+    path = tmp_path / "credentials.json"
+    source = tmp_path / ".env"
+    source.write_text("L1_eth_address=0x0F2598F9Ba9a44A5782cA23B6b15A2535C9Cb218\n")
+
+    rc = cli.main(["--credentials", str(path), "auth", "import", "--from", str(source)])
+
+    assert rc == 1
+    assert "no stored prod credential to merge with" in capsys.readouterr().err
+
+
+def test_deposit_check_reports_a_chain_mismatch(monkeypatch, ctx):
+    config = deposit_config()
+    config.l1_chain_id = "11155111"  # testnet config against a mainnet RPC
+    monkeypatch.setattr(cli, "make_public_client", lambda env, timeout: FakeClient(FakeApi(config=config)))
+    monkeypatch.setattr(cli, "EthRpc", lambda url, timeout: FakeEthRpcContext(FakeChainRpc(chain_id=1)))
+
+    with pytest.raises(ValueError, match="RPC is on chain 1 but prod uses chain 11155111"):
+        cli.cmd_deposit_check(ctx, SimpleNamespace(
+            l1_address=None, usdc_amount="10", eth_amount="0.001", blocks=100, asset="auto", rpc_url=None
+        ))

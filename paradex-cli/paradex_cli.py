@@ -29,9 +29,11 @@ from paradex_client import (
 )
 from paradex_credentials import (
     DEFAULT_ENV,
+    ENV_FILE_ALIASES,
     VALID_ENVIRONMENTS,
     Credential,
     CredentialError,
+    parse_env_file,
     clear_all,
     clear_credential,
     credential_file_warning,
@@ -263,7 +265,11 @@ def cmd_auth_set(ctx: Context, args: argparse.Namespace) -> Output:
     if not private_key.strip():
         raise CredentialError("no private key provided")
 
-    credential = Credential(l2_address=args.address, l2_private_key=private_key)
+    credential = Credential(
+        l2_address=args.address,
+        l2_private_key=private_key,
+        l1_address=getattr(args, "l1_address", None),
+    )
     save_credential(ctx.credentials_path, ctx.env, credential, force=args.force)
 
     verified = False
@@ -280,10 +286,12 @@ def cmd_auth_set(ctx: Context, args: argparse.Namespace) -> Output:
             ) from exc
 
     lines = [
-        f"Saved {ctx.env} L2 credentials to {ctx.credentials_path}",
+        f"Saved {ctx.env} credentials to {ctx.credentials_path}",
         f"  l2_address:     {credential.l2_address}",
         f"  l2_private_key: {mask_private_key(credential.l2_private_key)}",
     ]
+    if credential.l1_address:
+        lines.append(f"  l1_address:     {credential.l1_address}")
     if args.check:
         lines.append(f"  auth check:     OK (account {account})")
 
@@ -292,6 +300,7 @@ def cmd_auth_set(ctx: Context, args: argparse.Namespace) -> Output:
             "environment": ctx.env,
             "credentials_path": str(ctx.credentials_path),
             "l2_address": credential.l2_address,
+            "l1_address": credential.l1_address,
             "verified": verified,
             "account": account,
         },
@@ -308,6 +317,7 @@ def cmd_auth_status(ctx: Context, args: argparse.Namespace) -> Output:
         f"credentials:    {ctx.credentials_path}",
         f"environment:    {ctx.env}",
         f"l2_address:     {credential.l2_address}",
+        f"l1_address:     {credential.l1_address or '(not set)'}",
         f"l2_private_key: {mask_private_key(credential.l2_private_key)}",
         f"file_mode:      {mode}",
     ]
@@ -334,6 +344,7 @@ def cmd_auth_status(ctx: Context, args: argparse.Namespace) -> Output:
             "environment": ctx.env,
             "credentials_path": str(ctx.credentials_path),
             "l2_address": credential.l2_address,
+            "l1_address": credential.l1_address,
             "l2_private_key": mask_private_key(credential.l2_private_key),
             "file_mode": mode,
             "insecure": warning is not None,
@@ -344,6 +355,75 @@ def cmd_auth_status(ctx: Context, args: argparse.Namespace) -> Output:
         message="\n".join(lines),
         exit_code=0 if verified is not False else 1,
     )
+
+
+def cmd_auth_import(ctx: Context, args: argparse.Namespace) -> Output:
+    """Move credentials out of a dotenv file into the store."""
+    source = Path(args.source).expanduser()
+    fields = parse_env_file(source)
+
+    # A file may hold only some fields (e.g. a mainnet .env with just the L1
+    # address), so merge with whatever is already stored for this environment.
+    try:
+        existing = load_credential(ctx.credentials_path, ctx.env)
+    except CredentialError:
+        existing = None
+
+    def field(name: str) -> str | None:
+        value = fields.get(name)
+        if value:
+            return value
+        return getattr(existing, name) if existing else None
+
+    missing = [name for name in ("l2_address", "l2_private_key") if not field(name)]
+    if missing:
+        raise CredentialError(
+            f"{source}: missing {', '.join(missing)} and no stored {ctx.env} credential to merge with. "
+            f"Store one first with `paradex_cli.py --env {ctx.env} auth set --address 0x...`"
+        )
+
+    credential = Credential(
+        l2_address=field("l2_address"),
+        l2_private_key=field("l2_private_key"),
+        l1_address=field("l1_address"),
+    )
+    save_credential(ctx.credentials_path, ctx.env, credential, force=args.force)
+
+    lines = [
+        f"Imported into {ctx.credentials_path} for {ctx.env}",
+        f"  from:           {source}",
+        f"  fields found:   {', '.join(sorted(fields))}",
+        f"  l2_address:     {credential.l2_address}",
+        f"  l1_address:     {credential.l1_address or '(not set)'}",
+        f"  l2_private_key: {mask_private_key(credential.l2_private_key)}",
+    ]
+    source_mode = file_mode(source)
+    if source_mode and source_mode != "-rw-------":
+        lines.append(
+            f"  warning:        {source} has mode {source_mode} and holds a key; "
+            "the import has succeeded, so chmod 600 it or delete it"
+        )
+    return Output(
+        data={
+            "environment": ctx.env,
+            "credentials_path": str(ctx.credentials_path),
+            "source": str(source),
+            "fields": sorted(fields),
+            "l2_address": credential.l2_address,
+            "l1_address": credential.l1_address,
+        },
+        message="\n".join(lines),
+    )
+
+
+def _resolve_l1_address(ctx: Context, explicit: str | None) -> str | None:
+    """Use --l1-address when given, else the address stored for this environment."""
+    if explicit:
+        return explicit
+    try:
+        return load_credential(ctx.credentials_path, ctx.env).l1_address
+    except CredentialError:
+        return None
 
 
 def cmd_auth_clear(ctx: Context, args: argparse.Namespace) -> Output:
@@ -855,6 +935,12 @@ def _eth_price_usd(client: Any) -> float | None:
 
 def _build_deposit_plan(ctx: Context, args: argparse.Namespace) -> tuple[Plan, str, list[str]]:
     """Shared planning path for `deposit plan` and `deposit page`."""
+    l1_address = _resolve_l1_address(ctx, args.l1_address)
+    if not l1_address:
+        raise CredentialError(
+            "no L1 address: pass --l1-address 0x..., or store one with "
+            f"`paradex_cli.py --env {ctx.env} auth set --l1-address 0x...`"
+        )
     l2_address, warnings = _resolve_l2_address(ctx, args.l2_address)
     client = make_public_client(ctx.env, ctx.timeout)
     config = _api(client).fetch_system_config()
@@ -865,7 +951,7 @@ def _build_deposit_plan(ctx: Context, args: argparse.Namespace) -> tuple[Plan, s
         plan = build_plan(
             rpc,
             config,
-            l1_address=args.l1_address,
+            l1_address=l1_address,
             l2_address=l2_address,
             amount=args.amount,
             asset=args.asset,
@@ -1163,6 +1249,12 @@ def cmd_deposit_check(ctx: Context, args: argparse.Namespace) -> Output:
     chain_id: int | None = None
     with EthRpc(rpc_url, ctx.timeout) as rpc:
         chain_id = rpc.chain_id()
+        expected = int(str(getattr(config, "l1_chain_id", "1")))
+        if chain_id != expected:
+            raise ValueError(
+                f"RPC is on chain {chain_id} but {ctx.env} uses chain {expected}; "
+                "point --rpc-url at an endpoint on that chain"
+            )
         head = rpc.block_number()
         for symbol, amount in (("USDC", args.usdc_amount), ("ETH", args.eth_amount)):
             token = tokens.get(symbol)
@@ -1173,7 +1265,7 @@ def cmd_deposit_check(ctx: Context, args: argparse.Namespace) -> Output:
                     rpc,
                     token,
                     amount=amount,
-                    sender=args.l1_address,
+                    sender=_resolve_l1_address(ctx, args.l1_address),
                     blocks=args.blocks,
                     head=head,
                     paraclear=getattr(config, "paraclear_address", None),
@@ -1231,9 +1323,8 @@ def cmd_deposit_check(ctx: Context, args: argparse.Namespace) -> Output:
     )
 
 
-def _l1_wallet_lines(rpc: Any, args: argparse.Namespace, ctx: Context) -> list[tuple[str, str]]:
-    """Read the L1 wallet and bridge allowance, when the caller asked for it."""
-    wallet = getattr(args, "l1_address", None)
+def _l1_wallet_lines(rpc: Any, wallet: str, ctx: Context) -> list[tuple[str, str]]:
+    """Read the L1 wallet and bridge allowance for an explicit address."""
     if not wallet:
         return []
     tokens = bridge_tokens(_api(make_public_client(ctx.env, ctx.timeout)).fetch_system_config())
@@ -1300,12 +1391,13 @@ def cmd_deposit_status(ctx: Context, args: argparse.Namespace) -> Output:
     # Ethereum calls at all: no RPC credits, no hash disclosure, no stall.
     details: dict[str, dict[str, Any]] = {}
     extra_l1: list[tuple[str, str]] = []
-    want_l1 = bool(getattr(args, "l1_address", None))
+    l1_address = _resolve_l1_address(ctx, getattr(args, "l1_address", None))
+    want_l1 = bool(l1_address)
     if want_l1:
         rpc_url = getattr(args, "rpc_url", None) or os.environ.get("ETH_RPC_URL") or DEFAULT_RPC_URL
         try:
             with EthRpc(rpc_url, min(ctx.timeout, L1_DETAIL_TIMEOUT)) as rpc:
-                extra_l1.extend(_l1_wallet_lines(rpc, args, ctx))
+                extra_l1.extend(_l1_wallet_lines(rpc, l1_address, ctx))
                 details, notes = _l1_transfer_details(rpc, transfers)
                 extra_l1.extend(notes)
         except (RpcError, httpx.HTTPError) as exc:
@@ -1371,7 +1463,10 @@ def _default_env() -> str:
 
 
 def _add_plan_arguments(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--l1-address", required=True, help="Ethereum wallet holding the funds")
+    parser.add_argument(
+        "--l1-address",
+        help="Ethereum wallet holding the funds (default: the address stored for this environment)",
+    )
     parser.add_argument("--amount", required=True, help="amount to deposit, e.g. 500 or 0.25")
     parser.add_argument(
         "--asset",
@@ -1474,6 +1569,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     auth_set.add_argument("--address", required=True, help="L2 address (main account address for a subkey)")
     auth_set.add_argument("--private-key", help="L2 private key (omit to be prompted)")
+    auth_set.add_argument(
+        "--l1-address",
+        help="Ethereum address for this environment (public; used as the default for L1 commands)",
+    )
     auth_set.add_argument("--force", action="store_true", help="overwrite the file even if it is invalid")
     auth_set.add_argument("--check", action="store_true", help="verify the credentials against the API")
     auth_set.set_defaults(func=cmd_auth_set)
@@ -1481,6 +1580,15 @@ def build_parser() -> argparse.ArgumentParser:
     auth_status = auth_sub.add_parser("status", help="show the stored credentials")
     auth_status.add_argument("--check", action="store_true", help="verify the credentials against the API")
     auth_status.set_defaults(func=cmd_auth_status)
+
+    auth_import = auth_sub.add_parser(
+        "import",
+        help="import credentials from a dotenv file into the store",
+        description="Read a .env-style file (L1/L2 addresses and the L2 key) into the credential store.",
+    )
+    auth_import.add_argument("--from", dest="source", required=True, metavar="PATH", help="dotenv file to read")
+    auth_import.add_argument("--force", action="store_true", help="overwrite the whole store file")
+    auth_import.set_defaults(func=cmd_auth_import)
 
     auth_clear = auth_sub.add_parser("clear", help="remove stored credentials")
     auth_clear.add_argument("--all", action="store_true", help="delete the whole credential file")

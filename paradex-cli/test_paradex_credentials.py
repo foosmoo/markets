@@ -136,3 +136,61 @@ def test_file_mode(tmp_path):
     creds.save_credential(path, "prod", Credential("0x1", "0x2"))
     assert creds.file_mode(path) == "-rw-------"
     assert creds.file_mode(tmp_path / "absent.json") is None
+
+
+def test_l1_address_is_optional_and_validated(tmp_path):
+    path = tmp_path / "credentials.json"
+    with_l1 = Credential("0x1", "0x2", "0x0F2598F9Ba9a44A5782cA23B6b15A2535C9Cb218")
+
+    creds.save_credential(path, "testnet", with_l1)
+    assert creds.load_credential(path, "testnet") == with_l1
+
+    creds.save_credential(path, "prod", Credential("0x3", "0x4"))
+    assert creds.load_credential(path, "prod").l1_address is None
+
+    for bad in ("0x1234", "not-an-address", "0x" + "g" * 40):
+        with pytest.raises(CredentialError, match="20-byte"):
+            Credential("0x1", "0x2", bad)
+
+
+def test_updating_a_key_preserves_the_stored_l1_address(tmp_path):
+    path = tmp_path / "credentials.json"
+    creds.save_credential(path, "testnet", Credential("0x1", "0x2", "0x0F2598F9Ba9a44A5782cA23B6b15A2535C9Cb218"))
+
+    creds.save_credential(path, "testnet", Credential("0x1", "0x999"))
+
+    loaded = creds.load_credential(path, "testnet")
+    assert loaded.l2_private_key == "0x999"
+    assert loaded.l1_address == "0x0F2598F9Ba9a44A5782cA23B6b15A2535C9Cb218"
+
+
+def test_env_file_parser_accepts_both_conventions(tmp_path):
+    mainnet = tmp_path / ".env"
+    mainnet.write_text("L1_metamask_eth_address=0x0e0D537566d706353Dcb98Ce9E8706f25A7bd24b\n")
+    fields = creds.parse_env_file(mainnet)
+    assert fields == {"l1_address": "0x0e0D537566d706353Dcb98Ce9E8706f25A7bd24b"}
+
+    testnet = tmp_path / ".env.testnet"
+    testnet.write_text(
+        "# comment\n"
+        'L1_eth_address="0x0F2598F9Ba9a44A5782cA23B6b15A2535C9Cb218"\n'
+        "L2_paradex_address=0x484b812c\n"
+        "L2_paradex_key='0xabc'\n"
+    )
+    credential, found = creds.credential_from_env_file(testnet)
+    assert credential.l1_address == "0x0F2598F9Ba9a44A5782cA23B6b15A2535C9Cb218"
+    assert credential.l2_address == "0x484b812c"
+    assert credential.l2_private_key == "0xabc"
+    assert sorted(found) == ["l1_address", "l2_address", "l2_private_key"]
+
+
+def test_env_file_parser_reports_missing_fields(tmp_path):
+    only_l1 = tmp_path / ".env"
+    only_l1.write_text("L1_eth_address=0x0F2598F9Ba9a44A5782cA23B6b15A2535C9Cb218\n")
+    with pytest.raises(CredentialError, match="missing l2_address, l2_private_key"):
+        creds.credential_from_env_file(only_l1)
+
+    empty = tmp_path / ".env.empty"
+    empty.write_text("# nothing here\n")
+    with pytest.raises(CredentialError, match="no recognised credential variables"):
+        creds.credential_from_env_file(empty)

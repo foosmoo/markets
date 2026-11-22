@@ -30,6 +30,14 @@ DEFAULT_ENV: Final[str] = "prod"
 VALID_ENVIRONMENTS: Final[tuple[str, ...]] = ("prod", "testnet", "nightly")
 
 _HEX_RE: Final[re.Pattern[str]] = re.compile(r"^0x[0-9a-fA-F]{1,64}$")
+_ADDRESS_RE: Final[re.Pattern[str]] = re.compile(r"^0x[0-9a-fA-F]{40}$")
+
+# Dotenv variable names accepted by `auth import`, lowercased for matching.
+ENV_FILE_ALIASES: Final[dict[str, tuple[str, ...]]] = {
+    "l1_address": ("l1_eth_address", "l1_metamask_eth_address", "l1_address", "paradex_l1_address"),
+    "l2_address": ("l2_paradex_address", "l2_address", "paradex_l2_address", "paradex_starknet_account"),
+    "l2_private_key": ("l2_paradex_key", "l2_private_key", "paradex_l2_private_key"),
+}
 
 
 class CredentialError(Exception):
@@ -38,14 +46,31 @@ class CredentialError(Exception):
 
 @dataclass(frozen=True)
 class Credential:
-    """An L2 address plus the private key that signs for it."""
+    """An environment's addresses plus the L2 private key that signs for them.
+
+    ``l1_address`` is public and optional; ``l2_address`` and ``l2_private_key``
+    are required. Keeping the L1 address here means one file answers "how is
+    this environment configured".
+    """
 
     l2_address: str
     l2_private_key: str
+    l1_address: str | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "l2_address", _normalise_hex(self.l2_address, "l2_address"))
         object.__setattr__(self, "l2_private_key", _normalise_hex(self.l2_private_key, "l2_private_key"))
+        if self.l1_address is not None:
+            object.__setattr__(self, "l1_address", _normalise_l1(self.l1_address))
+
+
+def _normalise_l1(value: object) -> str:
+    if not isinstance(value, str):
+        raise CredentialError("l1_address must be a 0x-prefixed 20-byte address")
+    value = value.strip()
+    if not _ADDRESS_RE.match(value):
+        raise CredentialError(f"{value!r} is not a 0x-prefixed 20-byte Ethereum address")
+    return value
 
 
 def _normalise_hex(value: object, field: str) -> str:
@@ -125,6 +150,7 @@ def load_credential(path: Path, env: str) -> Credential:
     return Credential(
         l2_address=entry["l2_address"],
         l2_private_key=entry["l2_private_key"],
+        l1_address=entry.get("l1_address"),
     )
 
 
@@ -134,11 +160,64 @@ def save_credential(path: Path, env: str, credential: Credential, *, force: bool
         raise CredentialError(f"unknown environment {env!r}; expected one of {', '.join(VALID_ENVIRONMENTS)}")
 
     document = _empty_document() if force else _read_document(path)
-    document["environments"][env] = {
+    existing = document["environments"].get(env)
+    # Replacing a key (e.g. rotating it) must not silently drop the address.
+    l1_address = credential.l1_address
+    if l1_address is None and isinstance(existing, dict):
+        l1_address = existing.get("l1_address")
+
+    entry = {
         "l2_address": credential.l2_address,
         "l2_private_key": credential.l2_private_key,
     }
+    if l1_address:
+        entry["l1_address"] = l1_address
+    document["environments"][env] = entry
     _write_document(path, document)
+
+
+def parse_env_file(path: Path) -> dict[str, str]:
+    """Read a dotenv-style file into ``{field: value}`` using the known aliases."""
+    if not path.exists():
+        raise CredentialError(f"{path} does not exist")
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise CredentialError(f"cannot read {path}: {exc}") from exc
+
+    lookup = {alias: field for field, aliases in ENV_FILE_ALIASES.items() for alias in aliases}
+    found: dict[str, str] = {}
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        name, value = line.split("=", 1)
+        name = name.strip()
+        if name.startswith("export "):
+            name = name[len("export "):].strip()
+        field = lookup.get(name.lower())
+        if field:
+            found.setdefault(field, value.strip().strip('"').strip("'"))
+    if not found:
+        raise CredentialError(
+            f"{path}: no recognised credential variables (expected names like "
+            + ", ".join(sorted({a for aliases in ENV_FILE_ALIASES.values() for a in aliases}))
+            + ")"
+        )
+    return found
+
+
+def credential_from_env_file(path: Path) -> tuple[Credential, dict[str, str]]:
+    """Build a Credential from a dotenv file. Returns it plus the fields found."""
+    fields = parse_env_file(path)
+    missing = [f for f in ("l2_address", "l2_private_key") if f not in fields]
+    if missing:
+        raise CredentialError(f"{path}: missing {', '.join(missing)}")
+    return Credential(
+        l2_address=fields["l2_address"],
+        l2_private_key=fields["l2_private_key"],
+        l1_address=fields.get("l1_address"),
+    ), fields
 
 
 def clear_credential(path: Path, env: str) -> bool:

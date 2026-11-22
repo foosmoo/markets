@@ -77,7 +77,15 @@ Store the L2 credentials once. The private key is prompted for and hidden, and t
 .venv/bin/python paradex_cli.py auth set --address 0x...
 ```
 
-Credentials live in `$XDG_CONFIG_HOME/paradex/credentials.json` (`~/.config/paradex/credentials.json` by default), one entry per environment. `PARADEX_CREDENTIALS` points at a different file, `PARADEX_ENV` picks the default environment, and `--env prod|testnet|nightly`, `--credentials PATH`, `--json`, and `--timeout SECONDS` override per invocation.
+Credentials live in `$XDG_CONFIG_HOME/paradex/credentials.json` (`~/.config/paradex/credentials.json` by default), one entry per environment holding the L2 key and both addresses:
+
+```json
+{"version": 1, "environments": {
+  "prod":    {"l1_address": "0x0e0D…", "l2_address": "0x4079…", "l2_private_key": "0x…"},
+  "testnet": {"l1_address": "0x0F25…", "l2_address": "0x484b…", "l2_private_key": "0x…"}}}
+```
+
+`auth set --l1-address 0x...` records the address; L1 commands then default it, so `deposit status` needs no flags. `auth import --from .env.testnet` migrates an existing dotenv file into the store, merging when the file holds only some fields. The `.env*` files the repo ignores are no longer used by the tool. `PARADEX_CREDENTIALS` points at a different file, `PARADEX_ENV` picks the default environment, and `--env prod|testnet|nightly`, `--credentials PATH`, `--json`, and `--timeout SECONDS` override per invocation.
 
 **Credential storage is interim (TODO).** The L2 private key is stored in plaintext, protected only by file mode `0600`. That is acceptable only while the account holds a small balance: an L2 key can trade and, if it is the main key, withdraw/transfer funds. Planned remediation:
 
