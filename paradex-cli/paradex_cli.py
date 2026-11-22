@@ -1168,11 +1168,22 @@ def cmd_deposit_page(ctx: Context, args: argparse.Namespace) -> Output:
     )
 
 
-def _usdc_size(balances: list[dict[str, Any]]) -> Decimal:
-    for item in balances:
-        if str(item.get("token", "")).upper() == "USDC":
-            return Decimal(str(item.get("size") or "0"))
-    return Decimal(0)
+def _balance_sizes(balances: list[dict[str, Any]]) -> dict[str, Decimal]:
+    """Every token's size, so a non-USDC credit is not invisible."""
+    return {
+        str(item.get("token", "?")): Decimal(str(item.get("size") or "0"))
+        for item in balances
+    }
+
+
+def _sizes_delta(
+    before: dict[str, Decimal], after: dict[str, Decimal]
+) -> dict[str, tuple[Decimal, Decimal]]:
+    return {
+        token: (before.get(token, Decimal(0)), after.get(token, Decimal(0)))
+        for token in sorted(set(before) | set(after))
+        if before.get(token) != after.get(token)
+    }
 
 
 def _completed_deposits(transfers: list[dict[str, Any]]) -> set[str]:
@@ -1199,29 +1210,34 @@ def cmd_deposit_watch(ctx: Context, args: argparse.Namespace) -> Output:
     client = make_authenticated_client(ctx.env, credential, ctx.timeout)
     api = _api(client)
 
-    def snapshot() -> tuple[Decimal, Any, list[dict[str, Any]], set[str]]:
+    def snapshot() -> tuple[dict[str, Decimal], Any, set[str]]:
         summary = api.fetch_account_summary()
         balances = api.fetch_balances().get("results") or []
         transfers = api.fetch_transfers({"page_size": args.limit}).get("results") or []
-        return _usdc_size(balances), summary, balances, _completed_deposits(transfers)
-
-    def credited(deposits: set[str], size: Decimal, reference: Decimal) -> bool:
-        # The balance moving is the real credit. A COMPLETED deposit is also
-        # conclusive; AVAILABLE and PENDING are not, however tempting they look.
-        return size > reference or any(deposits)
+        return _balance_sizes(balances), summary, _completed_deposits(transfers)
 
     reference = snapshot()
-    reference_size, _, _, _ = reference
+    reference_sizes, reference_summary, _ = reference
     started = _time()
     attempts = 1
+    errors = 0
     state = reference
     latest_statuses = dict(_deposit_statuses(api, args.limit))
     landed = False
 
-    errors = 0
+    def arrived(sizes: dict[str, Decimal], summary: Any, completed: set[str]) -> bool:
+        # Any balance moving, a completed deposit, or the account deploying
+        # (UNSPECIFIED -> ACTIVE) all count: restricting this to USDC would miss
+        # an ETH credit and a bare deployment.
+        return (
+            sizes != reference_sizes
+            or bool(completed)
+            or str(summary.status) != str(reference_summary.status)
+        )
+
     while True:
-        size, _, _, completed = state
-        if credited(completed, size, reference_size):
+        sizes, summary, completed = state
+        if arrived(sizes, summary, completed):
             landed = True
             break
         if _time() - started + args.interval > args.watch_timeout:
@@ -1231,7 +1247,6 @@ def cmd_deposit_watch(ctx: Context, args: argparse.Namespace) -> Output:
         try:
             state = snapshot()
             errors = 0
-            # keep whatever the API reports, for the timeout message
             latest_statuses = dict(_deposit_statuses(api, args.limit))
         except httpx.HTTPError:
             errors += 1
@@ -1239,18 +1254,22 @@ def cmd_deposit_watch(ctx: Context, args: argparse.Namespace) -> Output:
                 raise
             continue
 
-    size, summary, balances, _ = state
+    sizes, summary, _ = state
+    data = {
+        "account": credential.l2_address,
+        "status_before": str(reference_summary.status),
+        "status_after": str(summary.status),
+        "balances_before": {t: str(v) for t, v in reference_sizes.items()},
+        "balances_after": {t: str(v) for t, v in sizes.items()},
+        "attempts": attempts,
+        "landed": landed,
+    }
+
     if not landed:
         seen = ", ".join(f"{k}:{v}" for k, v in sorted(latest_statuses.items())) or "no deposit record seen"
+        data["observed"] = latest_statuses
         return Output(
-            data={
-                "account": credential.l2_address,
-                "usdc_before": str(reference_size),
-                "usdc_after": str(size),
-                "attempts": attempts,
-                "observed": latest_statuses,
-                "landed": False,
-            },
+            data=data,
             message=(
                 f"no L2 credit after {args.watch_timeout:g}s ({attempts} checks). "
                 f"Deposit status seen: {seen}"
@@ -1260,21 +1279,16 @@ def cmd_deposit_watch(ctx: Context, args: argparse.Namespace) -> Output:
 
     lines = [
         f"account        {summary.account}",
-        f"status         {summary.status}",
-        f"usdc balance   {reference_size} -> {size}",
-        f"elapsed        ~{_time() - started:.0f}s",
+        f"status         {reference_summary.status} -> {summary.status}",
     ]
-    return Output(
-        data={
-            "account": credential.l2_address,
-            "usdc_before": str(reference_size),
-            "usdc_after": str(size),
-            "attempts": attempts,
-            "status": summary.status,
-            "landed": True,
-        },
-        message="\n".join(lines),
-    )
+    delta = _sizes_delta(reference_sizes, sizes)
+    if delta:
+        for token, (before, after) in delta.items():
+            lines.append(f"balance        {token} {before} -> {after}")
+    else:
+        lines.append("balance        unchanged")
+    lines.append(f"elapsed        ~{_time() - started:.0f}s")
+    return Output(data=data, message="\n".join(lines))
 
 
 def cmd_deposit_check(ctx: Context, args: argparse.Namespace) -> Output:

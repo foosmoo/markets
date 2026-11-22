@@ -685,8 +685,8 @@ def test_deposit_watch_detects_the_credit(monkeypatch, ctx):
 
     assert out.exit_code == 0
     assert out.data["landed"] is True
-    assert out.data["usdc_before"] == "0"
-    assert out.data["usdc_after"] == "250"
+    assert out.data["balances_after"] == {"USDC": "250"}
+    assert "USDC 0 -> 250" in out.message
 
 
 def test_deposit_watch_times_out(monkeypatch, ctx):
@@ -958,7 +958,7 @@ def test_deposit_watch_reports_a_deposit_that_already_landed(monkeypatch, ctx):
 
     assert out.exit_code == 0
     assert out.data["landed"] is True
-    assert out.data["usdc_after"] == "250"
+    assert out.data["balances_after"] == {"USDC": "250"}
 
 
 def test_deposit_status_can_show_the_l1_wallet(monkeypatch, ctx):
@@ -1045,7 +1045,7 @@ def test_deposit_watch_survives_transient_api_errors(monkeypatch, ctx):
 
     assert out.exit_code == 0
     assert out.data["landed"] is True
-    assert out.data["usdc_after"] == "250"
+    assert out.data["balances_after"] == {"USDC": "250"}
 
 
 def test_deposit_watch_gives_up_after_persistent_errors(monkeypatch, ctx):
@@ -1329,3 +1329,64 @@ def test_page_port_is_distinct_per_environment(monkeypatch, ctx):
 
     cli.cmd_deposit_page(ctx, page_args(port=9999))
     assert seen["port"] == 9999          # explicit wins
+
+
+def test_deposit_watch_detects_a_non_usdc_credit(monkeypatch, ctx):
+    """An ETH credit, or a bare deployment, must not be invisible."""
+    store_credentials(ctx)
+
+    class EthApi(FakeApi):
+        def __init__(self):
+            super().__init__()
+            self.rounds = 0
+
+        def fetch_account_summary(self):
+            return SimpleNamespace(account="0xabc",
+                                   status="UNSPECIFIED" if self.rounds < 1 else "ACTIVE")
+
+        def fetch_balances(self):
+            if self.rounds < 1:
+                return {"results": []}
+            return {"results": [{"token": "ETH", "size": "0.001"}]}
+
+        def fetch_transfers(self, params=None):
+            self.rounds += 1
+            return {"results": []}
+
+    monkeypatch.setattr(cli, "_sleep", lambda _seconds: None)
+    monkeypatch.setattr(cli, "make_authenticated_client", lambda env, cred, timeout: FakeClient(EthApi()))
+
+    out = cli.cmd_deposit_watch(ctx, SimpleNamespace(watch_timeout=30, interval=1, limit=5))
+
+    assert out.exit_code == 0
+    assert out.data["landed"] is True
+    assert out.data["balances_after"] == {"ETH": "0.001"}
+    assert out.data["status_after"] == "ACTIVE"
+
+
+def test_deposit_watch_reports_a_deployment_with_no_balance(monkeypatch, ctx):
+    store_credentials(ctx)
+
+    class DeployOnlyApi(FakeApi):
+        def __init__(self):
+            super().__init__()
+            self.rounds = 0
+
+        def fetch_account_summary(self):
+            return SimpleNamespace(account="0xabc",
+                                   status="UNSPECIFIED" if self.rounds < 1 else "ACTIVE")
+
+        def fetch_balances(self):
+            return {"results": []}
+
+        def fetch_transfers(self, params=None):
+            self.rounds += 1
+            return {"results": []}
+
+    monkeypatch.setattr(cli, "_sleep", lambda _seconds: None)
+    monkeypatch.setattr(cli, "make_authenticated_client", lambda env, cred, timeout: FakeClient(DeployOnlyApi()))
+
+    out = cli.cmd_deposit_watch(ctx, SimpleNamespace(watch_timeout=30, interval=1, limit=5))
+
+    assert out.data["landed"] is True
+    assert "unchanged" in out.message
