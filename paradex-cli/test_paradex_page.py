@@ -186,3 +186,9 @@ def test_send_is_gated_on_a_matching_account_not_merely_a_connected_one():
     assert "let accountOk = false;" in html
     assert "accountOk = true;" in html
     assert "accountOk = false;" in html
+
+
+def test_account_mismatch_says_how_to_recover():
+    html = render_page(PLAN)
+
+    assert "then click Reconnect wallet" in html

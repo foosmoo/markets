@@ -180,7 +180,7 @@ function applyAccount(chainId) {
   el('switch').hidden = true;
   if (account.toLowerCase() !== PLAN.l1_address) {
     setStatus('Connected ' + short(account) + ', which does not match the planned wallet '
-      + short(PLAN.l1_address) + '. Switch accounts in your wallet.', 'bad');
+      + short(PLAN.l1_address) + '. Switch accounts in your wallet, then click Reconnect wallet.', 'bad');
     return;
   }
   accountOk = true;
