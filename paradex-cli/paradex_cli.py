@@ -1093,7 +1093,7 @@ def cmd_deposit_page(ctx: Context, args: argparse.Namespace) -> Output:
         raise ValueError(f"plan is blocked: {plan.blocked}")
 
     chain_id = int(plan.observations.get("chain_id", 0))
-    html = render_page(data, etherscan_base=L1_EXPLORERS.get(chain_id))
+    html = render_page(data, etherscan_base=L1_EXPLORERS.get(chain_id), env=ctx.env)
     if args.out:
         Path(args.out).expanduser().write_text(html, encoding="utf-8")
         print(f"wrote {Path(args.out).expanduser()}")

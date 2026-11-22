@@ -20,7 +20,7 @@ from typing import Any
 DEFAULT_PAGE_TIMEOUT: float = 900.0
 
 _PAGE_TEMPLATE = """<!doctype html>
-<html lang="en">
+<html lang="en" class="__BODY_CLASS__">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -32,6 +32,13 @@ _PAGE_TEMPLATE = """<!doctype html>
   h1 { font-size: 1.15rem; }
   #status { padding: .8rem 1rem; margin: 1rem 0; border: 1px solid #8886;
             border-radius: 6px; background: #8881; font-weight: 600; }
+  .envbar { color: #fff; padding: .45rem .8rem; border-radius: 6px;
+            font-weight: 700; letter-spacing: .06em; display: inline-block; }
+  body.env-prod .envbar { background: #1d4ed8; }
+  body.env-testnet .envbar { background: #b45309; }
+  body.env-testnet #status { border-color: #b45309; }
+  body.env-testnet dl { border-left: 4px solid #b45309; padding-left: .75rem; }
+  body.env-testnet table { border-top: 2px solid #b45309; }
   #status.ok { border-color: #2a2; background: #2a200011; }
   #status.warn2 { border-color: #c90; background: #c9000011; }
   #status.bad { border-color: #c33; background: #c3300011; }
@@ -49,6 +56,7 @@ _PAGE_TEMPLATE = """<!doctype html>
 </style>
 </head>
 <body>
+<div class="envbar">__ENV_BADGE__</div>
 <h1>Paradex deposit &mdash; <span id="headline"></span></h1>
 <div id="status">Loading...</div>
 <dl id="summary"></dl>
@@ -343,7 +351,18 @@ class PageError(ValueError):
     """Raised when a page cannot be rendered or served."""
 
 
-def render_page(plan: dict[str, Any], *, etherscan_base: str | None = None) -> str:
+NETWORK_LABELS: dict[int, str] = {
+    1: "MAINNET",
+    11155111: "SEPOLIA TESTNET",
+}
+
+
+def render_page(
+    plan: dict[str, Any],
+    *,
+    etherscan_base: str | None = None,
+    env: str | None = None,
+) -> str:
     """Return a self-contained HTML document that signs *plan*."""
     chain = plan.get("observations", {}).get("chain_id")
     if not chain:
@@ -352,10 +371,18 @@ def render_page(plan: dict[str, Any], *, etherscan_base: str | None = None) -> s
         raise PageError(f"plan is blocked: {plan['blocked']}")
 
     plan_json = json.dumps(plan, sort_keys=True).replace("<", "\\u003c")
+    # The chain you sign on decides this, not the env label: a mismatch between
+    # the two should not be able to describe a testnet plan as mainnet.
+    chain_id = int(chain)
+    is_testnet = chain_id != 1
+    label = NETWORK_LABELS.get(chain_id) or (f"{env.upper()} \u00b7 CHAIN {chain_id}" if env else f"CHAIN {chain_id}")
+    badge = f"{label} \u2014 no real funds" if is_testnet else label
     return (
         _PAGE_TEMPLATE.replace("__PLAN_JSON__", plan_json)
         .replace("__CHAIN_ID__", json.dumps(hex(int(chain))))
         .replace("__ETHERSCAN__", json.dumps(etherscan_base or ""))
+        .replace("__BODY_CLASS__", "env-testnet" if is_testnet else "env-prod")
+        .replace("__ENV_BADGE__", badge)
     )
 
 

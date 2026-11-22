@@ -135,3 +135,44 @@ def test_page_can_switch_the_wallet_network():
     assert "wallet_addEthereumChain" in html
     assert '"0xaa36a7"' in html          # Sepolia, the plan's chain
     assert "el('switch').addEventListener" in html
+
+
+TESTNET_PLAN = {**PLAN, "observations": {"chain_id": 11155111}}
+
+
+def test_page_is_marked_as_testnet():
+    html = render_page(dict(TESTNET_PLAN), env="testnet")
+
+    assert '<html lang="en" class="env-testnet">' in html
+    assert 'class="env-prod"' not in html  # the CSS mentions it; the page must not use it
+    assert "SEPOLIA TESTNET" in html and "no real funds" in html
+
+
+def test_page_is_marked_as_mainnet():
+    html = render_page(dict(PLAN), env="prod")
+
+    assert 'class="env-prod"' in html
+    assert "MAINNET" in html
+    assert "no real funds" not in html
+
+
+def test_page_derives_the_badge_from_the_chain_when_env_is_absent():
+    sepolia = render_page(dict(TESTNET_PLAN))
+    mainnet = render_page(dict(PLAN))
+
+    assert "SEPOLIA TESTNET" in sepolia and 'class="env-testnet"' in sepolia
+    assert "MAINNET" in mainnet and 'class="env-prod"' in mainnet
+
+
+def test_chain_wins_over_a_mismatched_env_label():
+    """A testnet chain must never be presented as mainnet."""
+    html = render_page(dict(TESTNET_PLAN), env="prod")
+
+    assert 'class="env-testnet"' in html
+    assert "no real funds" in html
+
+
+def test_unknown_chain_falls_back_to_the_env_name():
+    html = render_page({**PLAN, "observations": {"chain_id": 1234}}, env="nightly")
+
+    assert "NIGHTLY" in html and "1234" in html
