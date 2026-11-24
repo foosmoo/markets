@@ -711,11 +711,36 @@ def test_deposit_watch_times_out(monkeypatch, ctx):
     assert out.data["landed"] is False
 
 
-def test_watch_timeout_flag_does_not_clobber_the_http_timeout():
-    args = cli.build_parser().parse_args(["deposit", "watch", "--timeout", "5"])
+def test_watch_window_does_not_clobber_the_http_timeout():
+    args = cli.build_parser().parse_args(["deposit", "watch", "--watch-timeout", "5"])
 
     assert args.watch_timeout == 5.0
     assert args.timeout == cli.DEFAULT_TIMEOUT
+
+
+def test_global_options_work_before_or_after_any_subcommand():
+    parser = cli.build_parser()
+    for argv in (
+        ["--env", "testnet", "account"],
+        ["account", "--env", "testnet"],
+        ["deposit", "status", "--env", "testnet"],
+        ["options", "list", "--env", "testnet"],
+        ["auth", "status", "--env", "testnet"],
+    ):
+        assert parser.parse_args(argv).env == "testnet", argv
+
+    json_after = parser.parse_args(["positions", "--json"])
+    assert json_after.json is True
+    assert json_after.env == cli._default_env()
+
+
+def test_subcommands_do_not_reset_global_defaults():
+    args = cli.build_parser().parse_args(["account"])
+
+    assert args.env == cli._default_env()
+    assert args.json is False
+    assert args.timeout == cli.DEFAULT_TIMEOUT
+    assert args.credentials is None
 
 
 # ---------------------------------------------------------------------------

@@ -2,16 +2,17 @@ VENV := .venv
 PYTHON := $(VENV)/bin/python
 PIP := $(VENV)/bin/pip
 PYTEST := $(VENV)/bin/pytest
-L1_ADDRESS=0x0e0D537566d706353Dcb98Ce9E8706f25A7bd24b # mainnet
 
-.PHONY: help venv install test run freeze
+.PHONY: help venv install test run freeze help-commands
 
 help:
-	@echo "Available targets:"
+	@echo "Environment:"
 	@echo "  make install  - Upgrade pip and install requirements.txt into $(VENV)"
 	@echo "  make test     - Run pytest suite using $(VENV)"
 	@echo "  make run      - Show paradex_cli.py usage using $(VENV)"
 	@echo "  make freeze   - Save exact installed versions to requirements.txt"
+	@echo ""
+	@echo "CLI commands: make help-commands"
 
 $(VENV)/bin/activate:
 	python3 -m venv $(VENV)
@@ -31,5 +32,5 @@ run:
 freeze:
 	$(PIP) freeze > requirements.txt
 
-deposit-status:
-	$(PYTHON) paradex_cli.py deposit status --l1-address 0x0e0D537566d706353Dcb98Ce9E8706f25A7bd24b
+# CLI wrappers live in their own file; environment management stays above.
+include commands.mk

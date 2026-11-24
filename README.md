@@ -74,6 +74,16 @@ make install
 make test
 ```
 
+`make help` covers the environment (install, test, run, freeze). `make help-commands` lists the CLI wrappers, which live in `commands.mk` to keep that concern separate. They default to `PARADEX_ENV=testnet` (override with `PARADEX_ENV=prod`) and echo the command they run, so `make` doubles as a cheatsheet:
+
+```bash
+make account
+make options UNDERLYING=BTC MAX_DTE=30
+make option SYMBOL=BTC-USD-11DEC26-55000-C
+make deposit-status
+make cli ARGS="system --config"          # any invocation
+```
+
 Store the L2 credentials once. The private key is prompted for and hidden, and the file is written atomically with mode `0600`:
 
 ```bash
@@ -88,7 +98,7 @@ Credentials live in `$XDG_CONFIG_HOME/paradex/credentials.json` (`~/.config/para
   "testnet": {"l1_address": "0x0F25…", "l2_address": "0x484b…", "l2_private_key": "0x…"}}}
 ```
 
-`auth set --l1-address 0x...` records the address; L1 commands then default it, so `deposit status` needs no flags. `auth import --from .env.testnet` migrates an existing dotenv file into the store, merging when the file holds only some fields. The `.env*` files the repo ignores are no longer used by the tool. `PARADEX_CREDENTIALS` points at a different file, `PARADEX_ENV` picks the default environment, and `--env prod|testnet|nightly`, `--credentials PATH`, `--json`, and `--timeout SECONDS` override per invocation.
+`auth set --l1-address 0x...` records the address; L1 commands then default it, so `deposit status` needs no flags. `auth import --from .env.testnet` migrates an existing dotenv file into the store, merging when the file holds only some fields. The `.env*` files the repo ignores are no longer used by the tool. `PARADEX_CREDENTIALS` points at a different file, `PARADEX_ENV` picks the default environment, and `--env prod|testnet|nightly`, `--credentials PATH`, `--json`, and `--timeout SECONDS` override per invocation, and are accepted **before or after** any subcommand (`--env testnet account` or `account --env testnet`).
 
 **Credential storage is interim (TODO).** The L2 private key is stored in plaintext, protected only by file mode `0600`. That is acceptable only while the account holds a small balance: an L2 key can trade and, if it is the main key, withdraw/transfer funds. Planned remediation:
 
@@ -118,7 +128,7 @@ Credentials live in `$XDG_CONFIG_HOME/paradex/credentials.json` (`~/.config/para
 | `deposit check [--l1-address 0x...]` | Probe both bridges for deposit readiness before you sign anything |
 | `deposit page ...` | Same checks, then serve a local page that signs the transactions with your wallet |
 | `deposit status [--l1-address 0x...]` | L2 account state and transfers; with `--l1-address`, also the L1 wallet and each transfer's L1 confirmations and L1→L2 message nonce |
-| `deposit watch [--timeout S] [--interval S]` | Poll until the deposit lands on L2 or the timeout expires |
+| `deposit watch [--watch-timeout S] [--interval S]` | Poll until the deposit lands on L2 or the timeout expires |
 
 Every command prints a table (or key/value block) by default; add `--json` for the raw API payload. `auth status --check` makes one authenticated request and exits non-zero if the key is rejected.
 

@@ -1706,6 +1706,59 @@ def _add_plan_arguments(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def _add_global_options(parser: argparse.ArgumentParser, *, in_subcommand: bool = False) -> None:
+    """Add --env/--credentials/--json/--timeout.
+
+    In a subcommand they default to SUPPRESS, so an option given globally is not
+    overwritten by the subcommand's default and ``deposit status --env testnet``
+    works as well as ``--env testnet deposit status``.
+    """
+    suppress = argparse.SUPPRESS
+    # %(default)s cannot be expanded when the default is SUPPRESS.
+    env_help = (
+        "Paradex environment (env: PARADEX_ENV)"
+        if in_subcommand
+        else "Paradex environment (default: %(default)s; env: PARADEX_ENV)"
+    )
+    timeout_help = "HTTP timeout in seconds" if in_subcommand else "HTTP timeout (default: %(default)s)"
+
+    parser.add_argument(
+        "--env",
+        choices=VALID_ENVIRONMENTS,
+        default=suppress if in_subcommand else _default_env(),
+        help=env_help,
+    )
+    parser.add_argument(
+        "--credentials",
+        metavar="PATH",
+        default=suppress if in_subcommand else None,
+        help="credential file (default: $XDG_CONFIG_HOME/paradex/credentials.json)",
+    )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        default=suppress if in_subcommand else False,
+        help="emit JSON instead of tables",
+    )
+    parser.add_argument(
+        "--timeout",
+        type=float,
+        default=suppress if in_subcommand else DEFAULT_TIMEOUT,
+        metavar="SECONDS",
+        help=timeout_help,
+    )
+
+
+def _propagate_global_options(parser: argparse.ArgumentParser) -> None:
+    """Make the global options valid after every subcommand, at any depth."""
+    for action in parser._actions:
+        if not isinstance(action, argparse._SubParsersAction):
+            continue
+        for sub in action.choices.values():
+            _add_global_options(sub, in_subcommand=True)
+            _propagate_global_options(sub)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="paradex_cli.py",
@@ -1722,25 +1775,7 @@ def build_parser() -> argparse.ArgumentParser:
             "  paradex_cli.py --env testnet auth status --check"
         ),
     )
-    parser.add_argument(
-        "--env",
-        choices=VALID_ENVIRONMENTS,
-        default=_default_env(),
-        help="Paradex environment (default: %(default)s; env: PARADEX_ENV)",
-    )
-    parser.add_argument(
-        "--credentials",
-        metavar="PATH",
-        help="credential file (default: $XDG_CONFIG_HOME/paradex/credentials.json)",
-    )
-    parser.add_argument("--json", action="store_true", help="emit JSON instead of tables")
-    parser.add_argument(
-        "--timeout",
-        type=float,
-        default=DEFAULT_TIMEOUT,
-        metavar="SECONDS",
-        help="HTTP timeout (default: %(default)s)",
-    )
+    _add_global_options(parser)
 
     subparsers = parser.add_subparsers(dest="command", required=True)
 
@@ -1991,7 +2026,7 @@ def build_parser() -> argparse.ArgumentParser:
         description="Poll the L2 balance and transfers until the credit appears.",
     )
     deposit_watch.add_argument(
-        "--timeout",
+        "--watch-timeout",
         dest="watch_timeout",
         type=float,
         default=DEFAULT_WATCH_TIMEOUT,
@@ -2013,6 +2048,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     deposit_watch.set_defaults(func=cmd_deposit_watch)
 
+    _propagate_global_options(parser)
     return parser
 
 
