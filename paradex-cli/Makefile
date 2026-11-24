@@ -2,6 +2,7 @@ VENV := .venv
 PYTHON := $(VENV)/bin/python
 PIP := $(VENV)/bin/pip
 PYTEST := $(VENV)/bin/pytest
+L1_ADDRESS=0x0e0D537566d706353Dcb98Ce9E8706f25A7bd24b # mainnet
 
 .PHONY: help venv install test run freeze
 
@@ -29,3 +30,6 @@ run:
 
 freeze:
 	$(PIP) freeze > requirements.txt
+
+deposit-status:
+	$(PYTHON) paradex_cli.py deposit status --l1-address 0x0e0D537566d706353Dcb98Ce9E8706f25A7bd24b

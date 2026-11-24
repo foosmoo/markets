@@ -1391,3 +1391,95 @@ def test_deposit_watch_reports_a_deployment_with_no_balance(monkeypatch, ctx):
 
     assert out.data["landed"] is True
     assert "unchanged" in out.message
+
+
+# ---------------------------------------------------------------------------
+# Option discovery
+# ---------------------------------------------------------------------------
+
+OPTION_MARKETS = {
+    "results": [
+        {"symbol": "BTC-USD-11DEC26-55000-C", "asset_kind": "OPTION", "base_currency": "BTC",
+         "quote_currency": "USD", "option_type": "CALL", "strike_price": 55000,
+         "expiry_at": 1796976000000, "price_tick_size": "0.01", "order_size_increment": "0.001",
+         "min_notional": "20", "position_limit": "50", "settlement_currency": "USDC"},
+        {"symbol": "BTC-USD-11DEC26-55000-P", "asset_kind": "OPTION", "base_currency": "BTC",
+         "quote_currency": "USD", "option_type": "PUT", "strike_price": 55000,
+         "expiry_at": 1796976000000, "price_tick_size": "0.01", "order_size_increment": "0.001",
+         "min_notional": "20", "position_limit": "50", "settlement_currency": "USDC"},
+        {"symbol": "BTC-USD-PERP", "asset_kind": "PERP", "base_currency": "BTC"},
+    ]
+}
+
+
+def option_list_args(**overrides):
+    values = dict(underlying=None, type=None, expiry=None, min_dte=None, max_dte=None,
+                  strike=None, sort="expiry", limit=40)
+    values.update(overrides)
+    return SimpleNamespace(**values)
+
+
+def test_options_list_filters_and_renders(monkeypatch, ctx):
+    api = FakeApi(markets=OPTION_MARKETS)
+    monkeypatch.setattr(cli, "make_public_client", lambda env, timeout: FakeClient(api))
+
+    out = cli.cmd_options_list(ctx, option_list_args(underlying="BTC", type="C"))
+
+    assert out.exit_code == 0
+    assert "BTC-USD-11DEC26-55000-C" in out.message
+    assert "BTC-USD-11DEC26-55000-P" not in out.message
+    assert "1 matching of 2 option markets" in out.message
+    assert "options show SYMBOL" in out.message
+    assert [row["symbol"] for row in out.data["results"]] == ["BTC-USD-11DEC26-55000-C"]
+    assert out.data["results"][0]["expiry_date"] == "2026-12-11"
+
+
+def test_options_list_handles_no_matches(monkeypatch, ctx):
+    monkeypatch.setattr(cli, "make_public_client", lambda env, timeout: FakeClient(FakeApi(markets=OPTION_MARKETS)))
+
+    out = cli.cmd_options_list(ctx, option_list_args(underlying="DOGE"))
+
+    assert out.exit_code == 0
+    assert "No options matched" in out.message
+    assert out.data["results"] == []
+
+
+def test_options_list_says_when_truncated(monkeypatch, ctx):
+    monkeypatch.setattr(cli, "make_public_client", lambda env, timeout: FakeClient(FakeApi(markets=OPTION_MARKETS)))
+
+    out = cli.cmd_options_list(ctx, option_list_args(limit=1))
+
+    assert "showing 1 of 2" in out.message
+
+
+def test_options_show_renders_greeks_and_an_empty_book(monkeypatch, ctx):
+    summary = {"results": [{
+        "symbol": "BTC-USD-11DEC26-55000-C", "mark_price": "5808.30", "mark_iv": "0.59204",
+        "bid": "", "ask": "", "open_interest": "0", "volume_24h": "0",
+        "underlying_price": "59780.01",
+        "greeks": {"delta": "0.7646", "gamma": "0.000041", "vega": "38.98", "theta": "-68.86"},
+    }]}
+    api = FakeApi(markets=OPTION_MARKETS, markets_summary=summary)
+    monkeypatch.setattr(cli, "make_public_client", lambda env, timeout: FakeClient(api))
+
+    out = cli.cmd_options_show(ctx, SimpleNamespace(symbol="btc-usd-11dec26-55000-c"))
+
+    assert "CALL" in out.message
+    assert "no book (mark/IV only)" in out.message
+    assert "greek delta" in out.message and "0.764600" in out.message
+    assert "59.20%" in out.message          # IV shown as a percentage
+    assert out.data["summary"]["mark_price"] == "5808.30"
+
+
+def test_options_show_rejects_an_unknown_symbol(monkeypatch, ctx):
+    monkeypatch.setattr(cli, "make_public_client", lambda env, timeout: FakeClient(FakeApi(markets=OPTION_MARKETS)))
+
+    with pytest.raises(ValueError, match="no option market"):
+        cli.cmd_options_show(ctx, SimpleNamespace(symbol="BTC-USD-11DEC26-1-C"))
+
+
+def test_options_show_rejects_a_perp_symbol(monkeypatch, ctx):
+    monkeypatch.setattr(cli, "make_public_client", lambda env, timeout: FakeClient(FakeApi(markets=OPTION_MARKETS)))
+
+    with pytest.raises(ValueError, match="no option market"):
+        cli.cmd_options_show(ctx, SimpleNamespace(symbol="BTC-USD-PERP"))

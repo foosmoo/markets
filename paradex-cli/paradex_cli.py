@@ -62,6 +62,16 @@ from paradex_deposit import (
     parse_eth,
     plan_to_dict,
 )
+from paradex_options import (
+    OptionRow,
+    build_rows,
+    filter_rows,
+    find_symbol,
+    parse_expiry,
+    parse_strike_range,
+    parse_types,
+    sort_rows,
+)
 from paradex_l1 import (
     DEFAULT_RPC_URL,
     EthRpc,
@@ -432,6 +442,125 @@ def _rpc_url(ctx: Context, explicit: str | None = None) -> str:
         explicit
         or os.environ.get("ETH_RPC_URL")
         or L1_RPC_BY_ENV.get(ctx.env, DEFAULT_RPC_URL)
+    )
+
+
+def _option_rows(client: Any) -> list[OptionRow]:
+    markets = _api(client).fetch_markets(None).get("results") or []
+    now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+    return build_rows(markets, now_ms=now_ms)
+
+
+def cmd_options_list(ctx: Context, args: argparse.Namespace) -> Output:
+    client = make_public_client(ctx.env, ctx.timeout)
+    rows = _option_rows(client)
+
+    types = parse_types(args.type)
+    strike_low, strike_high = parse_strike_range(args.strike)
+    expiry = parse_expiry(args.expiry) if args.expiry else None
+
+    selected = filter_rows(
+        rows,
+        underlying=args.underlying,
+        types=types,
+        expiry=expiry,
+        min_dte=args.min_dte,
+        max_dte=args.max_dte,
+        strike_low=strike_low,
+        strike_high=strike_high,
+    )
+    selected = sort_rows(selected, args.sort)
+    total = len(selected)
+    shown = selected[: args.limit]
+
+    lines = [f"environment    {ctx.env}   ({total:,} matching of {len(rows):,} option markets)"]
+    if not shown:
+        lines.append("")
+        lines.append("No options matched; widen the filters (try --underlying BTC --max-dte 30).")
+        return Output(data={"results": [], "total": total}, message="\n".join(lines))
+
+    table_rows = [
+        (
+            row.symbol,
+            row.option_type,
+            row.expiry_date.isoformat(),
+            f"{row.strike:,.0f}",
+            row.dte,
+            row.tick,
+            row.size_increment,
+            row.min_notional,
+        )
+        for row in shown
+    ]
+    lines.extend(
+        [
+            "",
+            format_table(
+                ("SYMBOL", "TYPE", "EXPIRY", "STRIKE", "DTE", "TICK", "SIZE INC", "MIN NOTIONAL"),
+                table_rows,
+                right=(3, 4, 5, 6, 7),
+            ),
+        ]
+    )
+    if total > len(shown):
+        lines.append(f"showing {len(shown):,} of {total:,}; raise --limit to see more")
+    lines.append("")
+    lines.append("Quote one with: paradex_cli.py " + ("" if ctx.env == DEFAULT_ENV else f"--env {ctx.env} ")
+                 + "options show SYMBOL")
+    return Output(
+        data={"results": [row.__dict__ | {"expiry_date": row.expiry_date.isoformat()} for row in shown],
+              "total": total},
+        message="\n".join(lines),
+    )
+
+
+def cmd_options_show(ctx: Context, args: argparse.Namespace) -> Output:
+    client = make_public_client(ctx.env, ctx.timeout)
+    api = _api(client)
+    rows = _option_rows(client)
+    row = find_symbol(rows, args.symbol)
+    if row is None:
+        raise ValueError(
+            f"no option market {args.symbol!r} on {ctx.env}; "
+            "find one with `paradex_cli.py options list --underlying BTC --max-dte 30`"
+        )
+
+    market = (api.fetch_markets({"market": row.symbol}).get("results") or [{}])[0]
+    quoted = (api.fetch_markets_summary({"market": row.symbol}).get("results") or [{}])[0]
+    greeks = quoted.get("greeks") or {}
+    bid, ask = quoted.get("bid"), quoted.get("ask")
+    book = f"{fmt_num(bid)} / {fmt_num(ask)}" if (bid or ask) else "no book (mark/IV only)"
+
+    items: list[tuple[str, Any]] = [
+        ("environment", ctx.env),
+        ("symbol", row.symbol),
+        ("underlying", f"{row.underlying} / {row.quote}"),
+        ("type", row.option_type),
+        ("expiry", f"{row.expiry_date.isoformat()}  ({row.dte} days)"),
+        ("strike", f"{row.strike:,.2f}"),
+        ("mark", fmt_num(quoted.get("mark_price"))),
+        ("mark iv", fmt_pct(quoted.get("mark_iv"))),
+        ("bid / ask", book),
+        ("underlying price", fmt_num(quoted.get("underlying_price"))),
+        ("open interest", fmt_num(quoted.get("open_interest"))),
+        ("volume 24h", fmt_num(quoted.get("volume_24h"), 0)),
+        ("24h change", fmt_pct(quoted.get("price_change_rate_24h"))),
+    ]
+    for name in ("delta", "gamma", "vega", "theta", "rho", "vanna", "volga"):
+        if greeks.get(name) not in (None, ""):
+            items.append((f"greek {name}", fmt_num(greeks.get(name), 6)))
+    items.extend(
+        [
+            ("price tick", f"{row.tick}  (min price increment)"),
+            ("size increment", row.size_increment),
+            ("min notional", row.min_notional),
+            ("position limit", fmt_num(market.get("position_limit"), 0)),
+            ("settlement", market.get("settlement_currency", "-")),
+        ]
+    )
+    return Output(
+        data={"market": market, "summary": quoted},
+        message=format_key_values(items),
     )
 
 
@@ -1712,6 +1841,33 @@ def build_parser() -> argparse.ArgumentParser:
     fills.add_argument("--start", help="start time (ISO 8601 or unix milliseconds)")
     fills.add_argument("--end", help="end time (ISO 8601 or unix milliseconds)")
     fills.set_defaults(func=cmd_fills)
+
+    options = subparsers.add_parser("options", help="discover option markets (no collateral needed)")
+    options_sub = options.add_subparsers(dest="options_command", required=True)
+
+    options_list = options_sub.add_parser(
+        "list",
+        help="filter the option chain by underlying, expiry, strike and type",
+        description=(
+            "Lists thousands of option markets on the API, so all filters are applied "
+            "client-side. Nothing here needs a funded account."
+        ),
+    )
+    options_list.add_argument("--underlying", help="base asset(s), e.g. BTC or BTC,ETH")
+    options_list.add_argument("--type", help="C (call), P (put), or C,P")
+    options_list.add_argument("--expiry", help="expiry date, YYYY-MM-DD")
+    options_list.add_argument("--min-dte", type=int, help="minimum days to expiry")
+    options_list.add_argument("--max-dte", type=int, help="maximum days to expiry")
+    options_list.add_argument("--strike", help="strike or range, e.g. 55000 or 50000-60000")
+    options_list.add_argument(
+        "--sort", choices=("expiry", "strike", "symbol"), default="expiry", help="sort order (default: %(default)s)"
+    )
+    options_list.add_argument("--limit", type=int, default=40, help="rows to show (default: %(default)s)")
+    options_list.set_defaults(func=cmd_options_list)
+
+    options_show = options_sub.add_parser("show", help="quote one option: mark, IV, greeks, contract facts")
+    options_show.add_argument("symbol", help="market symbol, e.g. BTC-USD-11DEC26-55000-C")
+    options_show.set_defaults(func=cmd_options_show)
 
     system = subparsers.add_parser("system", help="show system state and time")
     system.add_argument("--config", action="store_true", help="include the system configuration")

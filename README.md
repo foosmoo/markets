@@ -47,6 +47,8 @@ Concrete findings worth keeping:
 - **The message fee is `DEPOSIT_FEE_GAS (20000) × gas price`**, floored at 0.000001 ETH. The old fixed 0.0002 ETH default was about 9× too high.
 - **Pin `maxFeePerGas` and `maxPriorityFeePerGas`**, or the wallet may charge roughly 10× the price the plan assumed.
 - **Paradex attributes the L1 hash of a credited deposit with a lag**, so `deposit status` can briefly show `l1=(none)` before it backfills.
+- **The testnet auto-credit is 100,000 USDC**, not the 1,000,000 the docs state, and it arrives only once the account is deployed — which a first credit achieves. Sub-accounts need a deployed parent (`INVALID_PARENT_ACCOUNT`), so the documented "create a sub-account for more test funds" fallback is unavailable before that first credit.
+- **Testnet options have marks, IVs and greeks but no book**: `bid`/`ask` are empty and open interest is 0, so limit orders rest unfilled and market orders have nothing to hit. That is why discovery needs no collateral and order tests should expect resting orders.
 - **The self-service reclaim does not work against this deployment.** `depositCancelRequest` reverts `NO_MESSAGE_TO_CANCEL` for messages the bridge demonstrably emitted, for two independent depositors, so recovering a stuck deposit depends on the operator.
 
 ## ibit_intraday_btc_proxy
@@ -110,6 +112,8 @@ Credentials live in `$XDG_CONFIG_HOME/paradex/credentials.json` (`~/.config/para
 | `orders [--market M]` | Open orders |
 | `fills [--market M] [--limit N] [--start ...] [--end ...]` | Recent fills, newest pages first |
 | `system [--config]` | System status, server time, and optionally chain config |
+| `options list [--underlying BTC,ETH] [--type C,P] [--expiry DATE] [--min-dte N] [--max-dte N] [--strike MIN-MAX] [--sort expiry\|strike\|symbol] [--limit N]` | Filter the option chain (11k+ markets on testnet) |
+| `options show SYMBOL` | Mark, IV, greeks and contract facts for one option |
 | `deposit plan --l1-address 0x... --amount 500 [--asset auto,usdc,eth]` | Build the unsigned approve/deposit transactions and check balances and gas |
 | `deposit check [--l1-address 0x...]` | Probe both bridges for deposit readiness before you sign anything |
 | `deposit page ...` | Same checks, then serve a local page that signs the transactions with your wallet |
@@ -125,7 +129,8 @@ Every command prints a table (or key/value block) by default; add `--json` for t
 - `--asset auto` (the default) uses USDC when the wallet has enough. If it does not, the plan is blocked with the shortfall and instructions to swap; the tool does not perform swaps. `--asset eth` uses the ETH bridge instead.
 - The USDC path emits `approve` (skipped when the allowance already covers the amount) followed by the deposit. Both need a little ETH: gas, plus the L1→L2 message fee, which defaults to the bridge's own `DEPOSIT_FEE_GAS × gas price` (floored at 0.000001 ETH, capped at 0.01) — the exact figure the Paradex UI sends. `--msg-fee` overrides it.
 - Paradex is a clearing appchain, so a deposit must be addressed to the **Paraclear** contract with your account carried in the message: `depositWithMessage(token, amount, paraclear_address, [your_l2_account])`. That is what the Paradex UI sends, byte for byte — and it applies to native ETH too, which the bridge takes via its placeholder token address. Addressing your account directly instead leaves the deposit queued forever with no L2 transaction; the plain `deposit` forms remain as fallbacks.
-- Simulation cannot distinguish the two: the plain form and the routed form both succeed on-chain, and only a real credit proves which one worked. Treat a rail as confirmed only after a credit lands.
+- Simulation cannot distinguish the two: the plain form and the routed form both succeed on-chain, and only a real credit proves which one worked. The routed form has since credited on testnet for both USDC-shape tokens and native ETH (0.001 ETH, 2026-11-22), so the routing is confirmed rather than inferred.
+- Option discovery is client-side filtering of `/markets`: the chain is large enough (11,508 options across 27 underlyings on testnet) that names cannot be typed from memory. Nothing in discovery needs collateral.
 - L1 commands pick their RPC from the environment (`prod` → mainnet, `testnet` → Sepolia), so `--env testnet deposit check` talks to Sepolia.
 - Sepolia has two tokens called USDC. The Paradex bridge services only its own (`0x29A873159D5e14AcBd63913D4A7E2df04570c666`), not the canonical Circle one (`0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238`); depositing the wrong one is rejected.
 - Gas is simulated. While an approve is still pending the deposit simulation reverts, so the plan falls back to a conservative 300,000 limit and says so; re-run after the approve to confirm.
