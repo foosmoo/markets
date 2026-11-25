@@ -14,6 +14,24 @@ Each has `make install`, `make test`, and (where applicable) `make run`. Coverag
 settings live in that project's `.coveragerc`. Run commands from inside the
 project directory.
 
+## Branching and merging
+
+Long-lived branches:
+
+- `main` — releases only. Nothing lands here except a merge from `develop`.
+- `develop` — the default and integration branch. All feature PRs target it.
+- `feat/*`, `fix/*`, `chore/*` — short-lived branches cut from `develop`.
+
+Flow: cut a short-lived branch from `develop`, open a PR into `develop`, merge it,
+then open a PR from `develop` into `main` to release.
+
+- Feature → `develop` and `develop` → `main` are both pull requests. A PR is
+  required; approvals are not required at this stage.
+- Branch protection is not configured (this is a private repo on a plan without
+  it), so the rules above are convention, not enforced. Always target `develop`
+  for feature PRs explicitly. Because `develop` is the default branch, tooling
+  and GitHub's "Compare & pull request" will target it by default.
+
 ## Building a feature
 
 When implementing a feature or change from a request, use the `build-feature`
