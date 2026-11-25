@@ -74,7 +74,7 @@ make install
 make test
 ```
 
-`make help` covers the environment (install, test, run, freeze). `make help-commands` lists the CLI wrappers, which live in `commands.mk` to keep that concern separate. They default to `PARADEX_ENV=testnet` (override with `PARADEX_ENV=prod`) and echo the command they run, so `make` doubles as a cheatsheet:
+`make help` covers the environment: `install`, `test`, `coverage` (term report with missing lines), `coverage-html`, `run`, `freeze`. Coverage discovers the sources from `.coveragerc`, so a new module needs no entry. `make help-commands` lists the CLI wrappers, which live in `commands.mk` to keep that concern separate. They default to `PARADEX_ENV=testnet` (override with `PARADEX_ENV=prod`) and echo the command they run, so `make` doubles as a cheatsheet:
 
 ```bash
 make account
