@@ -1,6 +1,6 @@
 # markets
 
-Two standalone Python 3.14 scripts. Each project has its own virtualenv; create it with `make install` inside that directory.
+Three standalone Python 3.14 projects. Each project has its own virtualenv; create it with `make install` inside that directory.
 
 ## rebalance-arb
 
@@ -32,6 +32,25 @@ Limitations:
 - Current weights are QQQ's reported top 10 holdings; the rest are estimated (`est.`) and capped at the smallest reported weight.
 - Any failed data fetch marks the report DEGRADED and lists the failures; no substitute data is used.
 
+### Testing lessons and known gaps
+
+Learned the hard way on the first real deposit (2026-11-21):
+
+- **Testnet end-to-end is the missing layer (backlog, high priority).** `--env testnet` switches the Paradex API, but the deposit tooling is hard-wired to L1 mainnet: bridge addresses come from `system/config` and the chain guard expects `l1_chain_id = 1`. A testnet run needs the testnet bridge set, a Sepolia endpoint, and faucet funds. Every failure below would have been caught in minutes, for free.
+- **Send the smallest meaningful amount first.** The tool warns below `--min-deposit` (default 5 USD) because the message fee dominates a small deposit; treat that as information, not a blocker, and expect the first deposit against a new service to be a probe.
+- **The signing page's JavaScript has no test that runs it.** It is guarded by a quote-balance invariant and by string assertions, and two bugs there — a syntax error that left the page dead, and Send staying clickable with a mismatched account — were both caught by eye. Executing the page's logic against a DOM stub, with an embedded JS engine, is the missing layer; the string assertions only stop the specific expression being reverted.
+- **Unit tests only cover this side of the wire.** pytest pins calldata — including a fixture taken from a real credited transaction — and the plumbing, but nothing in it can validate what the counterparty does with a message. An opt-in, network-gated live end-to-end suite should be treated as required when automating a service for the first time.
+
+Concrete findings worth keeping:
+
+- **Deposits must route through Paraclear:** `depositWithMessage(token, amount, paraclear_address, [account])`. The plain `deposit` form addresses the account directly and never credits on Paradex — the deposit sits `AVAILABLE` with no L2 transaction.
+- **The message fee is `DEPOSIT_FEE_GAS (20000) × gas price`**, floored at 0.000001 ETH. The old fixed 0.0002 ETH default was about 9× too high.
+- **Pin `maxFeePerGas` and `maxPriorityFeePerGas`**, or the wallet may charge roughly 10× the price the plan assumed.
+- **Paradex attributes the L1 hash of a credited deposit with a lag**, so `deposit status` can briefly show `l1=(none)` before it backfills.
+- **The testnet auto-credit is 100,000 USDC**, not the 1,000,000 the docs state, and it arrives only once the account is deployed — which a first credit achieves. Sub-accounts need a deployed parent (`INVALID_PARENT_ACCOUNT`), so the documented "create a sub-account for more test funds" fallback is unavailable before that first credit.
+- **Testnet options have marks, IVs and greeks but no book**: `bid`/`ask` are empty and open interest is 0, so limit orders rest unfilled and market orders have nothing to hit. That is why discovery needs no collateral and order tests should expect resting orders.
+- **The self-service reclaim does not work against this deployment.** `depositCancelRequest` reverts `NO_MESSAGE_TO_CANCEL` for messages the bridge demonstrably emitted, for two independent depositors, so recovering a stuck deposit depends on the operator.
+
 ## ibit_intraday_btc_proxy
 
 Slices Binance BTCUSDT 5-minute klines into US, APAC, London, and CME fixing sessions. Downloaded klines (monthly gzipped CSVs) and run snapshots land in `data/`, which is gitignored.
@@ -44,3 +63,98 @@ make run
 ```
 
 Only NYSE sessions appear in the daily table: holidays are skipped, 13:00 early closes shorten US_RTH, and each overnight gap runs from the previous NYSE session's close. If that session's klines are incomplete the gap is left blank.
+
+## paradex-cli
+
+Read-only command-line client for the [Paradex](https://app.paradex.trade) REST API, built on the official `paradex-py` SDK. It covers public market data plus the account data behind an L2 key; it cannot place, amend, or cancel orders and cannot move funds.
+
+```bash
+cd paradex-cli
+make install
+make test
+```
+
+`make help` covers the environment: `install`, `test`, `coverage` (term report with missing lines), `coverage-html`, `run`, `freeze`. Coverage discovers the sources from `.coveragerc`, so a new module needs no entry. `make help-commands` lists the CLI wrappers, which live in `commands.mk` to keep that concern separate. They default to `PARADEX_ENV=testnet` (override with `PARADEX_ENV=prod`) and echo the command they run, so `make` doubles as a cheatsheet:
+
+```bash
+make account
+make options UNDERLYING=BTC MAX_DTE=30
+make option SYMBOL=BTC-USD-11DEC26-55000-C
+make deposit-status
+make cli ARGS="system --config"          # any invocation
+```
+
+Store the L2 credentials once. The private key is prompted for and hidden, and the file is written atomically with mode `0600`:
+
+```bash
+.venv/bin/python paradex_cli.py auth set --address 0x...
+```
+
+Credentials live in `$XDG_CONFIG_HOME/paradex/credentials.json` (`~/.config/paradex/credentials.json` by default), one entry per environment holding the L2 key and both addresses:
+
+```json
+{"version": 1, "environments": {
+  "prod":    {"l1_address": "0x0e0D…", "l2_address": "0x4079…", "l2_private_key": "0x…"},
+  "testnet": {"l1_address": "0x0F25…", "l2_address": "0x484b…", "l2_private_key": "0x…"}}}
+```
+
+`auth set --l1-address 0x...` records the address; L1 commands then default it, so `deposit status` needs no flags. `auth import --from .env.testnet` migrates an existing dotenv file into the store, merging when the file holds only some fields. The `.env*` files the repo ignores are no longer used by the tool. `PARADEX_CREDENTIALS` points at a different file, `PARADEX_ENV` picks the default environment, and `--env prod|testnet|nightly`, `--credentials PATH`, `--json`, and `--timeout SECONDS` override per invocation, and are accepted **before or after** any subcommand (`--env testnet account` or `account --env testnet`).
+
+**Credential storage is interim (TODO).** The L2 private key is stored in plaintext, protected only by file mode `0600`. That is acceptable only while the account holds a small balance: an L2 key can trade and, if it is the main key, withdraw/transfer funds. Planned remediation:
+
+- Preferred: support Paradex **read-only tokens** (GET-only JWTs from the UI's Read-only tab) so no signing key is stored at all.
+- Otherwise keep the key out of `~/.config`: OS keyring (`python-keyring`), 1Password CLI (`op read`), or an encrypted store (`age`/`sops`).
+- For signing keys, use a **subkey** rather than the main key, with an IP allowlist where possible.
+
+| Command | Description |
+| --- | --- |
+| `auth set --address 0x... [--check]` | Store (or replace) the L2 key for the selected environment |
+| `auth status [--check]` | Show the stored address, masked key, and file mode |
+| `auth clear [--all]` | Remove one environment, or the whole file |
+| `markets [--market M] [--kind PERP,SPOT] [--base BTC,ETH]` | List markets and their contract parameters |
+| `summary [--market ALL] [--kind ...] [--base ...]` | Mark price, BBO, 24h change/volume, open interest, funding |
+| `bbo MARKET` | Best bid and offer |
+| `orderbook MARKET [--depth N]` | Order-book snapshot |
+| `klines MARKET [--resolution 1,3,5,15,30,60] [--start ...] [--end ...] [--days N]` | OHLCV candles; times accept ISO 8601 or unix milliseconds |
+| `account` | Margin, collateral, and account value summary |
+| `balances` | Token balances |
+| `positions [--market M] [--all]` | Open positions (closed only with `--all`) |
+| `orders [--market M]` | Open orders |
+| `fills [--market M] [--limit N] [--start ...] [--end ...]` | Recent fills, newest pages first |
+| `system [--config]` | System status, server time, and optionally chain config |
+| `options list [--underlying BTC,ETH] [--type C,P] [--expiry DATE] [--min-dte N] [--max-dte N] [--strike MIN-MAX] [--sort expiry\|strike\|symbol] [--limit N]` | Filter the option chain (11k+ markets on testnet) |
+| `options show SYMBOL` | Mark, IV, greeks and contract facts for one option |
+| `deposit plan --l1-address 0x... --amount 500 [--asset auto,usdc,eth]` | Build the unsigned approve/deposit transactions and check balances and gas |
+| `deposit check [--l1-address 0x...]` | Probe both bridges for deposit readiness before you sign anything |
+| `deposit page ...` | Same checks, then serve a local page that signs the transactions with your wallet |
+| `deposit status [--l1-address 0x...]` | L2 account state and transfers; with `--l1-address`, also the L1 wallet and each transfer's L1 confirmations and L1→L2 message nonce |
+| `deposit watch [--watch-timeout S] [--interval S]` | Poll until the deposit lands on L2 or the timeout expires |
+
+Every command prints a table (or key/value block) by default; add `--json` for the raw API payload. `auth status --check` makes one authenticated request and exits non-zero if the key is rejected.
+
+### Funding the account
+
+`deposit plan` never holds an Ethereum key. It reads the bridge contracts from `/system/config`, checks the L1 wallet, and prints the exact transactions to sign in your wallet (MetaMask, GreyPaw, Rabby and other EIP-1193 wallets) or the Paradex UI. The destination is the bridge contract with your L2 address as the `l2Recipient` argument — sending funds straight to the L2 address on Ethereum loses them.
+
+- `--asset auto` (the default) uses USDC when the wallet has enough. If it does not, the plan is blocked with the shortfall and instructions to swap; the tool does not perform swaps. `--asset eth` uses the ETH bridge instead.
+- The USDC path emits `approve` (skipped when the allowance already covers the amount) followed by the deposit. Both need a little ETH: gas, plus the L1→L2 message fee, which defaults to the bridge's own `DEPOSIT_FEE_GAS × gas price` (floored at 0.000001 ETH, capped at 0.01) — the exact figure the Paradex UI sends. `--msg-fee` overrides it.
+- Paradex is a clearing appchain, so a deposit must be addressed to the **Paraclear** contract with your account carried in the message: `depositWithMessage(token, amount, paraclear_address, [your_l2_account])`. That is what the Paradex UI sends, byte for byte — and it applies to native ETH too, which the bridge takes via its placeholder token address. Addressing your account directly instead leaves the deposit queued forever with no L2 transaction; the plain `deposit` forms remain as fallbacks.
+- Simulation cannot distinguish the two: the plain form and the routed form both succeed on-chain, and only a real credit proves which one worked. The routed form has since credited on testnet for both USDC-shape tokens and native ETH (0.001 ETH, 2026-11-22), so the routing is confirmed rather than inferred.
+- Option discovery is client-side filtering of `/markets`: the chain is large enough (11,508 options across 27 underlyings on testnet) that names cannot be typed from memory. Nothing in discovery needs collateral.
+- L1 commands pick their RPC from the environment (`prod` → mainnet, `testnet` → Sepolia), so `--env testnet deposit check` talks to Sepolia.
+- Sepolia has two tokens called USDC. The Paradex bridge services only its own (`0x29A873159D5e14AcBd63913D4A7E2df04570c666`), not the canonical Circle one (`0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238`); depositing the wrong one is rejected.
+- Gas is simulated. While an approve is still pending the deposit simulation reverts, so the plan falls back to a conservative 300,000 limit and says so; re-run after the approve to confirm.
+- A warning is printed when less than `--min-eth-reserve` (default `0.01`) ETH would remain.
+- Every plan reports the estimated overhead in USD and as a share of the deposit, using Paradex's ETH mark price. It warns when the share exceeds `--max-fee-pct` (default `2`) or when the deposit is below `--min-deposit` (default `5` USD), because the message fee dominates tiny deposits.
+- `--allowance AMOUNT` approves a standing USDC allowance instead of exactly the deposit amount, so repeated deposits during a trial do not each pay for an approve. The plan is skipped when the current allowance already covers it.
+- `--strict` turns any warning into a blocker, and every plan prints a note that the deposit is controlled by the stored L2 key.
+- The plan pins `maxFeePerGas` and `maxPriorityFeePerGas` on each step, so the wallet cannot inflate the fee past the quoted overhead; the tip keeps a 0.1 gwei floor because node suggestions can be negligible and leave a transaction unminned.
+- `--json` exposes each step as `to`/`data`/`value`, ready for a wallet or a signing page.
+
+Run `deposit check` first. A bridge that exists can still refuse every deposit — the USDC bridge can hold tens of millions and reject deposits when it sits at its configured cap — so the preflight reads each bridge's identity, per-token cap and balance, counts recent deposit events, and simulates a deposit from `--l1-address`. It reports `open`, `blocked` or `not tested` and exits non-zero when the asset you asked about (`--asset`, default USDC) is not usable. It distinguishes a bridge fault from your own shortfall: too little ETH or token means `not tested`, not `blocked`.
+
+`deposit page` runs the same checks and then serves a local (`127.0.0.1`) page that sends `approve`, waits for the receipt, sends `deposit`, and posts the transaction hashes back to the CLI. The page bakes in the plan, checks the connected account and network, and holds no keys; `--out PATH` also writes it to disk for inspection.
+
+Because the two sides settle differently, `deposit status --l1-address 0x...` shows both: the L1 hash, its confirmation count, and the L1→L2 message nonce the bridge emitted, next to the L2 status (and the L2 transaction hash once one exists). Without `--l1-address` it makes no Ethereum calls at all, so nothing leaks to a third-party RPC and a dead endpoint cannot stall it.
+
+Use `deposit watch` (or `deposit status`) to confirm the credit. The first credit deploys the account (status leaves `UNSPECIFIED`); withdrawals are initiated on L2 and take hours to prove, and a subkey cannot withdraw.

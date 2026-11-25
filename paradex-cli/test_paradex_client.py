@@ -1,0 +1,85 @@
+from dataclasses import dataclass
+
+import httpx
+
+import paradex_client as pc
+from paradex_credentials import Credential
+
+
+def test_http_client_configures_timeout_and_redirects():
+    client = pc._http_client(2.5)
+    try:
+        assert client.follow_redirects is True
+        assert client.timeout == httpx.Timeout(2.5)
+    finally:
+        client.close()
+
+
+def test_make_public_client_builds_for_the_environment(monkeypatch):
+    captured = {}
+
+    class Recorder:
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+
+    monkeypatch.setattr(pc, "ParadexApiClient", Recorder)
+
+    result = pc.make_public_client("testnet", timeout=7.0)
+    try:
+        assert isinstance(result, Recorder)
+        assert captured["env"] == "testnet"
+        assert captured["http_client"].follow_redirects is True
+        assert captured["http_client"].timeout == httpx.Timeout(7.0)
+    finally:
+        captured["http_client"].close()
+
+
+def test_make_public_client_defaults_to_the_module_timeout(monkeypatch):
+    captured = {}
+    monkeypatch.setattr(pc, "ParadexApiClient", lambda **kwargs: captured.update(kwargs))
+
+    pc.make_public_client("prod")
+    try:
+        assert captured["env"] == "prod"
+        assert captured["http_client"].timeout == httpx.Timeout(pc.DEFAULT_TIMEOUT)
+    finally:
+        captured["http_client"].close()
+
+
+def test_make_authenticated_client_disables_websockets_and_forwards_the_key(monkeypatch):
+    captured = {}
+
+    class Recorder:
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+
+    monkeypatch.setattr(pc, "ParadexL2", Recorder)
+    credential = Credential(l2_address="0xabc", l2_private_key="0xdef")
+
+    result = pc.make_authenticated_client("prod", credential, timeout=9.0)
+    try:
+        assert isinstance(result, Recorder)
+        assert captured["env"] == "prod"
+        assert captured["l2_address"] == "0xabc"
+        assert captured["l2_private_key"] == "0xdef"
+        assert captured["ws_enabled"] is False
+        assert captured["http_client"].timeout == httpx.Timeout(9.0)
+    finally:
+        captured["http_client"].close()
+
+
+@dataclass
+class _Point:
+    x: int
+    y: int
+
+
+def test_jsonable_converts_dataclasses_dicts_and_sequences():
+    assert pc.jsonable(_Point(1, 2)) == {"x": 1, "y": 2}
+    assert pc.jsonable({"k": [_Point(1, 2), 3]}) == {"k": [{"x": 1, "y": 2}, 3]}
+    assert pc.jsonable((1, 2)) == [1, 2]
+    assert pc.jsonable(["a", _Point(0, 0)]) == ["a", {"x": 0, "y": 0}]
+    assert pc.jsonable(None) is None
+    assert pc.jsonable("s") == "s"
+    # A dataclass *type*, not an instance, must pass through untouched.
+    assert pc.jsonable(_Point) is _Point
