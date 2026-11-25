@@ -35,6 +35,34 @@ class FailingHttp(FakeHttp):
         raise httpx.ConnectError("no route to host", request=httpx.Request("POST", url))
 
 
+class ClosableFakeHttp(FakeHttp):
+    def __init__(self, body):
+        super().__init__(body)
+        self.closed = False
+
+    def close(self):
+        self.closed = True
+
+
+# Sentinel: the fake returns a JSON-RPC error body for this method.
+RPC_ERROR = object()
+
+
+class RoutedHttp(FakeHttp):
+    """Return a canned result per JSON-RPC method."""
+
+    def __init__(self, results):
+        super().__init__(None)
+        self.results = results
+
+    def post(self, url, json):
+        self.payloads.append(json)
+        value = self.results[json["method"]]
+        if value is RPC_ERROR:
+            return FakeResponse({"jsonrpc": "2.0", "id": json["id"], "error": {"code": -32000, "message": "no"}})
+        return FakeResponse({"jsonrpc": "2.0", "id": json["id"], "result": value})
+
+
 def test_addresses_are_validated_and_lowercased():
     assert l1.normalise_address("0xABCDEFabcdefABCDEFabcdefABCDEFabcdefABCD") == (
         "0xabcdefabcdefabcdefabcdefabcdefabcdefabcd"
@@ -158,3 +186,114 @@ def test_negligible_node_tip_is_lifted_to_the_floor():
 
     assert fees.priority_fee_wei == l1.MIN_PRIORITY_FEE_WEI
     assert fees.max_fee_per_gas == 20 * l1.GWEI + l1.MIN_PRIORITY_FEE_WEI
+
+
+def test_eth_rpc_context_manager_closes_only_owned_clients():
+    injected = ClosableFakeHttp({"jsonrpc": "2.0", "id": 1, "result": "0x1"})
+    rpc = EthRpc("http://rpc.invalid", http_client=injected)
+
+    with rpc as entered:
+        assert entered is rpc
+    assert injected.closed is False  # the caller owns an injected client
+
+    owned = EthRpc("http://rpc.invalid")
+    client = owned._client
+    assert client.is_closed is False
+    with owned:
+        pass
+    assert client.is_closed is True
+
+
+def test_rpc_call_rejects_a_non_dict_payload():
+    rpc = EthRpc("http://rpc.invalid", http_client=FakeHttp([1, 2, 3]))
+    with pytest.raises(RpcError, match="unexpected payload"):
+        rpc.call("eth_chainId")
+
+
+def test_chain_id_reports_a_malformed_result():
+    for bad in ("not-hex", None):
+        rpc = EthRpc("http://rpc.invalid", http_client=FakeHttp({"jsonrpc": "2.0", "id": 1, "result": bad}))
+        with pytest.raises(RpcError, match="eth_chainId returned"):
+            rpc.chain_id()
+
+
+def test_balance_code_and_nonce_reads():
+    http = RoutedHttp({
+        "eth_getBalance": hex(1234),
+        "eth_getCode": "0xabc",
+        "eth_getTransactionCount": hex(7),
+        "eth_blockNumber": hex(999),
+    })
+    rpc = EthRpc("http://rpc.invalid", http_client=http)
+
+    assert rpc.get_balance(L1) == 1234
+    assert rpc.get_code(L1) == "0xabc"
+    assert rpc.transaction_count(L1) == 7
+    assert rpc.block_number() == 999
+
+    empty = RoutedHttp({"eth_getCode": None})
+    assert EthRpc("http://rpc.invalid", http_client=empty).get_code(L1) == "0x"
+
+
+def test_call_contract_and_call_uint_edge_cases():
+    rpc = EthRpc("http://rpc.invalid", http_client=RoutedHttp({"eth_call": "0x"}))
+    assert rpc.call_contract(L1, "0x00") == "0x"
+    assert rpc.call_uint(L1, "0x00") == 0
+
+    rpc = EthRpc("http://rpc.invalid", http_client=RoutedHttp({"eth_call": None}))
+    assert rpc.call_contract(L1, "0x00") == "0x"
+
+    rpc = EthRpc("http://rpc.invalid", http_client=RoutedHttp({"eth_call": "0xzz"}))
+    with pytest.raises(RpcError, match="eth_call to"):
+        rpc.call_uint(L1, "0x00")
+
+
+def test_estimate_gas_includes_value_only_when_nonzero():
+    http = RoutedHttp({"eth_estimateGas": hex(21000)})
+    rpc = EthRpc("http://rpc.invalid", http_client=http)
+
+    assert rpc.estimate_gas(sender=L1, to=L1, data="0x00") == 21000
+    assert "value" not in http.payloads[-1]["params"][0]
+
+    assert rpc.estimate_gas(sender=L1, to=L1, data="0x00", value=0x10) == 21000
+    assert http.payloads[-1]["params"][0]["value"] == hex(0x10)
+
+    bad = EthRpc("http://rpc.invalid", http_client=RoutedHttp({"eth_estimateGas": "nope"}))
+    with pytest.raises(RpcError, match="eth_estimateGas returned"):
+        bad.estimate_gas(sender=L1, to=L1, data="0x00")
+
+
+def test_fee_data_falls_back_when_priority_fee_is_unsupported():
+    base = 10 * l1.GWEI
+    http = RoutedHttp({
+        "eth_getBlockByNumber": {"baseFeePerGas": hex(base)},
+        "eth_gasPrice": hex(12 * l1.GWEI),
+        "eth_maxPriorityFeePerGas": RPC_ERROR,
+    })
+
+    fees = EthRpc("http://rpc.invalid", http_client=http).fee_data()
+
+    assert fees.base_fee_wei == base
+    assert fees.priority_fee_wei == 2 * l1.GWEI  # gas_price - base_fee
+    assert fees.max_fee_per_gas == base * 2 + 2 * l1.GWEI
+
+
+def test_fee_data_floors_a_negligible_fallback_priority_fee():
+    base = 10 * l1.GWEI
+    http = RoutedHttp({
+        "eth_getBlockByNumber": {"baseFeePerGas": hex(base)},
+        "eth_gasPrice": hex(base + 1),  # 1 wei, below the floor
+        "eth_maxPriorityFeePerGas": RPC_ERROR,
+    })
+
+    fees = EthRpc("http://rpc.invalid", http_client=http).fee_data()
+
+    assert fees.priority_fee_wei == l1.MIN_PRIORITY_FEE_WEI
+
+
+def test_transaction_detail_reports_an_unmined_transaction():
+    rpc = EthRpc("http://rpc.invalid", http_client=RoutedHttp({"eth_getTransactionReceipt": None}))
+
+    detail = l1.transaction_detail(rpc, "0xdead", head=100)
+
+    assert detail == {"mined": False, "block": None, "confirmations": None, "message_nonce": None}
