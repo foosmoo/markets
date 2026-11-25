@@ -29,6 +29,7 @@ from paradex_client import (
 )
 from paradex_credentials import (
     DEFAULT_ENV,
+    normalise_env,
     ENV_FILE_ALIASES,
     VALID_ENVIRONMENTS,
     Credential,
@@ -41,6 +42,7 @@ from paradex_credentials import (
     file_mode,
     load_credential,
     mask_private_key,
+    migrate_store,
     save_credential,
 )
 from paradex_bridge import (
@@ -90,11 +92,11 @@ L1_EXPLORERS: dict[int, str] = {
 }
 # Default L1 endpoint per Paradex environment, so --env testnet talks to Sepolia.
 L1_RPC_BY_ENV: dict[str, str] = {
-    "prod": DEFAULT_RPC_URL,
+    "mainnet": DEFAULT_RPC_URL,
     "testnet": "https://ethereum-sepolia-rpc.publicnode.com",
 }
 # A different port per environment, so the URL itself says which network it is.
-PAGE_PORT_BY_ENV: dict[str, int] = {"prod": 8765, "testnet": 8865}
+PAGE_PORT_BY_ENV: dict[str, int] = {"mainnet": 8765, "testnet": 8865}
 ETH_PRICE_MARKET: str = "ETH-USD-PERP"
 DEFAULT_WATCH_TIMEOUT: float = 900.0
 # A long watch should ride out a flaky connection rather than die on one call.
@@ -602,6 +604,23 @@ def cmd_auth_clear(ctx: Context, args: argparse.Namespace) -> Output:
         },
         message=message,
     )
+
+
+def cmd_auth_migrate(ctx: Context, args: argparse.Namespace) -> Output:
+    report = migrate_store(ctx.credentials_path, dry_run=args.dry_run)
+    status = report["status"]
+    path = ctx.credentials_path
+
+    if status == "absent":
+        return Output(data=report, message=f"No credential file at {path}; nothing to migrate")
+    if status == "current":
+        return Output(data=report, message=f"{path} is already in the current format; nothing to migrate")
+
+    renamed = ", ".join(f"{change['from']} -> {change['to']}" for change in report["changes"])
+    renamed = renamed or "no environment keys to rename"
+    if status == "would-migrate":
+        return Output(data=report, message=f"Would rewrite {path}: {renamed} (dry run; nothing written)")
+    return Output(data=report, message=f"Rewrote {path}: {renamed}")
 
 
 # ---------------------------------------------------------------------------
@@ -1647,8 +1666,53 @@ def cmd_deposit_status(ctx: Context, args: argparse.Namespace) -> Output:
 
 
 def _default_env() -> str:
-    env = os.environ.get("PARADEX_ENV", DEFAULT_ENV)
-    return env if env in VALID_ENVIRONMENTS else DEFAULT_ENV
+    """The environment when --env is absent.
+
+    An unusable PARADEX_ENV is an error rather than a silent fall back to the
+    default; substituting one environment for another is exactly the mistake the
+    naming exists to prevent.
+    """
+    raw = os.environ.get("PARADEX_ENV")
+    return normalise_env(raw) if raw else DEFAULT_ENV
+
+
+def resolve_env(explicit: str | None = None) -> str:
+    """The environment for this invocation: --env, else PARADEX_ENV, else mainnet."""
+    return normalise_env(explicit) if explicit else _default_env()
+
+
+def _env_arg(value: str) -> str:
+    """argparse adapter so --env prod fails with our message, not a generic one."""
+    try:
+        return normalise_env(value)
+    except CredentialError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
+
+
+def require_write_permission(ctx: Context, args: argparse.Namespace) -> None:
+    """Refuse a write against mainnet unless ``--allow-mainnet`` was given.
+
+    Testnet needs no flag: a mistake there costs nothing, a mainnet one does not.
+    Reads are never guarded. A command opts in by marking its parser with
+    ``_add_write_arguments``; cancels included, so the guard is uniform.
+    """
+    if not getattr(args, "writes", False):
+        return
+    if ctx.env == "mainnet" and not getattr(args, "allow_mainnet", False):
+        raise ValueError(
+            "refusing to write to mainnet without --allow-mainnet; mainnet is the real "
+            "environment. Re-run with --allow-mainnet to proceed, or use --env testnet."
+        )
+
+
+def _add_write_arguments(parser: argparse.ArgumentParser) -> None:
+    """Mark a parser as writing, and let it opt in to mainnet."""
+    parser.set_defaults(writes=True)
+    parser.add_argument(
+        "--allow-mainnet",
+        action="store_true",
+        help="required for a write against mainnet (the real environment); testnet needs nothing",
+    )
 
 
 def _add_plan_arguments(parser: argparse.ArgumentParser) -> None:
@@ -1716,16 +1780,15 @@ def _add_global_options(parser: argparse.ArgumentParser, *, in_subcommand: bool 
     suppress = argparse.SUPPRESS
     # %(default)s cannot be expanded when the default is SUPPRESS.
     env_help = (
-        "Paradex environment (env: PARADEX_ENV)"
-        if in_subcommand
-        else "Paradex environment (default: %(default)s; env: PARADEX_ENV)"
+        f"Paradex environment; {', '.join(VALID_ENVIRONMENTS)} (env: PARADEX_ENV)"
     )
     timeout_help = "HTTP timeout in seconds" if in_subcommand else "HTTP timeout (default: %(default)s)"
 
     parser.add_argument(
         "--env",
+        type=_env_arg,
         choices=VALID_ENVIRONMENTS,
-        default=suppress if in_subcommand else _default_env(),
+        default=suppress if in_subcommand else None,
         help=env_help,
     )
     parser.add_argument(
@@ -1817,6 +1880,18 @@ def build_parser() -> argparse.ArgumentParser:
     auth_clear = auth_sub.add_parser("clear", help="remove stored credentials")
     auth_clear.add_argument("--all", action="store_true", help="delete the whole credential file")
     auth_clear.set_defaults(func=cmd_auth_clear)
+
+    auth_migrate = auth_sub.add_parser(
+        "migrate",
+        help="rewrite an older store to the current format",
+        description=(
+            "Version 1 stored the live environment under 'prod'. This renames it to "
+            "'mainnet' in place, refusing when the store is ambiguous. A bare store of "
+            "the current version is left untouched."
+        ),
+    )
+    auth_migrate.add_argument("--dry-run", action="store_true", help="report the change without writing")
+    auth_migrate.set_defaults(func=cmd_auth_migrate)
 
     markets = subparsers.add_parser("markets", help="list markets")
     markets.add_argument("--market", help="market symbol, e.g. BTC-USD-PERP")
@@ -1938,7 +2013,7 @@ def build_parser() -> argparse.ArgumentParser:
     deposit_page.add_argument(
         "--port",
         type=int,
-        help="local port (default: 8765 for prod, 8865 for testnet)",
+        help="local port (default: 8765 for mainnet, 8865 for testnet)",
     )
     deposit_page.add_argument("--no-open", action="store_true", help="do not open a browser")
     deposit_page.add_argument(
@@ -1955,6 +2030,7 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="SECONDS",
         help="wait this long for on-chain confirmation after signing (default: %(default)s)",
     )
+    _add_write_arguments(deposit_page)
     deposit_page.set_defaults(func=cmd_deposit_page)
 
     deposit_check = deposit_sub.add_parser(
@@ -2059,13 +2135,16 @@ def resolve_credentials_path(value: str | None) -> Path:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    ctx = Context(
-        env=args.env,
-        credentials_path=resolve_credentials_path(args.credentials),
-        timeout=args.timeout,
-    )
 
     try:
+        # Resolving the environment is inside the try so an unusable PARADEX_ENV
+        # is reported like any other error rather than escaping as a traceback.
+        ctx = Context(
+            env=resolve_env(args.env),
+            credentials_path=resolve_credentials_path(args.credentials),
+            timeout=args.timeout,
+        )
+        require_write_permission(ctx, args)
         output = args.func(ctx, args)
     except (CredentialError, ValueError, httpx.HTTPError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)

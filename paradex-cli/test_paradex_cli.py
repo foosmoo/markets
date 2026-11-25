@@ -78,7 +78,7 @@ class FakeClient:
 
 @pytest.fixture
 def ctx(tmp_path):
-    return cli.Context(env="prod", credentials_path=tmp_path / "credentials.json", timeout=1.0)
+    return cli.Context(env="mainnet", credentials_path=tmp_path / "credentials.json", timeout=1.0)
 
 
 def store_credentials(ctx, address="0xabc", private_key="0xdef"):
@@ -355,7 +355,7 @@ def test_main_auth_set_writes_file_and_hides_key(tmp_path, capsys):
     )
 
     assert rc == 0
-    assert creds.load_credential(path, "prod") == Credential("0xabc", "0xdef")
+    assert creds.load_credential(path, "mainnet") == Credential("0xabc", "0xdef")
     assert "0xdef" not in capsys.readouterr().out
 
 
@@ -731,13 +731,14 @@ def test_global_options_work_before_or_after_any_subcommand():
 
     json_after = parser.parse_args(["positions", "--json"])
     assert json_after.json is True
-    assert json_after.env == cli._default_env()
+    # --env is resolved from PARADEX_ENV in main; an absent flag stays None here.
+    assert cli.resolve_env(json_after.env) == cli._default_env()
 
 
 def test_subcommands_do_not_reset_global_defaults():
     args = cli.build_parser().parse_args(["account"])
 
-    assert args.env == cli._default_env()
+    assert cli.resolve_env(args.env) == cli._default_env()
     assert args.json is False
     assert args.timeout == cli.DEFAULT_TIMEOUT
     assert args.credentials is None
@@ -1269,14 +1270,14 @@ def test_plan_requires_an_l1_address_when_the_store_has_none(monkeypatch, ctx):
 
 def test_auth_import_merges_an_l1_only_file(tmp_path, capsys):
     path = tmp_path / "credentials.json"
-    creds.save_credential(path, "prod", Credential("0x4079", "0xdead"))
+    creds.save_credential(path, "mainnet", Credential("0x4079", "0xdead"))
     source = tmp_path / ".env"
     source.write_text("L1_metamask_eth_address=0x0e0D537566d706353Dcb98Ce9E8706f25A7bd24b\n")
 
     rc = cli.main(["--credentials", str(path), "auth", "import", "--from", str(source)])
 
     assert rc == 0
-    loaded = creds.load_credential(path, "prod")
+    loaded = creds.load_credential(path, "mainnet")
     assert loaded.l2_address == "0x4079"  # kept from the store
     assert loaded.l2_private_key == "0xdead"
     assert loaded.l1_address == "0x0e0D537566d706353Dcb98Ce9E8706f25A7bd24b"
@@ -1291,7 +1292,7 @@ def test_auth_import_needs_a_stored_credential_to_merge_into(tmp_path, capsys):
     rc = cli.main(["--credentials", str(path), "auth", "import", "--from", str(source)])
 
     assert rc == 1
-    assert "no stored prod credential to merge with" in capsys.readouterr().err
+    assert "no stored mainnet credential to merge with" in capsys.readouterr().err
 
 
 def test_deposit_check_reports_a_chain_mismatch(monkeypatch, ctx):
@@ -1300,17 +1301,17 @@ def test_deposit_check_reports_a_chain_mismatch(monkeypatch, ctx):
     monkeypatch.setattr(cli, "make_public_client", lambda env, timeout: FakeClient(FakeApi(config=config)))
     monkeypatch.setattr(cli, "EthRpc", lambda url, timeout: FakeEthRpcContext(FakeChainRpc(chain_id=1)))
 
-    with pytest.raises(ValueError, match="RPC is on chain 1 but prod uses chain 11155111"):
+    with pytest.raises(ValueError, match="RPC is on chain 1 but mainnet uses chain 11155111"):
         cli.cmd_deposit_check(ctx, SimpleNamespace(
             l1_address=None, usdc_amount="10", eth_amount="0.001", blocks=100, asset="auto", rpc_url=None
         ))
 
 
 def test_l1_rpc_defaults_follow_the_environment():
-    prod = cli.Context(env="prod", credentials_path=Path("/tmp/x"))
+    mainnet = cli.Context(env="mainnet", credentials_path=Path("/tmp/x"))
     testnet = cli.Context(env="testnet", credentials_path=Path("/tmp/x"))
 
-    assert "sepolia" not in cli._rpc_url(prod)
+    assert "sepolia" not in cli._rpc_url(mainnet)
     assert "sepolia" in cli._rpc_url(testnet)
     assert cli._rpc_url(testnet, "https://example.invalid") == "https://example.invalid"
 
@@ -1330,7 +1331,7 @@ def test_plan_says_how_to_sign_it(monkeypatch, ctx):
 
 
 def test_page_port_is_distinct_per_environment(monkeypatch, ctx):
-    creds.save_credential(ctx.credentials_path, "prod", Credential("0xabc", "0xdef"))
+    creds.save_credential(ctx.credentials_path, "mainnet", Credential("0xabc", "0xdef"))
     creds.save_credential(ctx.credentials_path, "testnet", Credential("0xabc", "0xdef"))
     install_deposit_fakes(monkeypatch, FakeEthRpc())
     seen = {}
@@ -1345,8 +1346,8 @@ def test_page_port_is_distinct_per_environment(monkeypatch, ctx):
     )
 
     cli.cmd_deposit_page(ctx, page_args())
-    assert seen["port"] == 8765          # prod
-    assert "prod" in seen["label"]
+    assert seen["port"] == 8765          # mainnet
+    assert "mainnet" in seen["label"]
 
     testnet = replace(ctx, env="testnet")
     cli.cmd_deposit_page(testnet, page_args())
@@ -1508,3 +1509,174 @@ def test_options_show_rejects_a_perp_symbol(monkeypatch, ctx):
 
     with pytest.raises(ValueError, match="no option market"):
         cli.cmd_options_show(ctx, SimpleNamespace(symbol="BTC-USD-PERP"))
+
+
+# ---------------------------------------------------------------------------
+# Mainnet write guard
+# ---------------------------------------------------------------------------
+
+
+def _write_args(**overrides):
+    values = {"writes": True, "allow_mainnet": False}
+    values.update(overrides)
+    return SimpleNamespace(**values)
+
+
+def _ctx(env):
+    return cli.Context(env=env, credentials_path=Path("/tmp/x"), timeout=1.0)
+
+
+def test_write_on_mainnet_is_refused_without_the_flag():
+    """guard-1: the guard raises, naming the flag, before anything runs."""
+    with pytest.raises(ValueError, match="--allow-mainnet"):
+        cli.require_write_permission(_ctx("mainnet"), _write_args())
+
+
+def test_allow_mainnet_permits_the_write():
+    """guard-2: with the flag the guard does not block."""
+    assert cli.require_write_permission(_ctx("mainnet"), _write_args(allow_mainnet=True)) is None
+
+
+def test_testnet_writes_need_no_flag():
+    """guard-3: testnet is unguarded."""
+    assert cli.require_write_permission(_ctx("testnet"), _write_args()) is None
+
+
+def test_read_commands_are_not_guarded():
+    """guard-4: a mainnet read, or a command that never marked itself, is fine."""
+    ctx = _ctx("mainnet")
+    assert cli.require_write_permission(ctx, SimpleNamespace(writes=False)) is None
+    assert cli.require_write_permission(ctx, SimpleNamespace()) is None
+
+
+def test_deposit_page_is_guarded_before_any_plan_or_page(monkeypatch, tmp_path, capsys):
+    """guard-1/guard-5: refused on mainnet before a plan is built or a page served."""
+    def forbidden(*_args, **_kwargs):
+        raise AssertionError("the guard must refuse before any plan or page")
+
+    monkeypatch.setattr(cli, "_build_deposit_plan", forbidden)
+    monkeypatch.setattr(cli, "serve_page", forbidden)
+
+    rc = cli.main(
+        [
+            "--credentials", str(tmp_path / "credentials.json"),
+            "deposit", "page", "--amount", "1",
+        ]
+    )
+
+    assert rc == 1
+    err = capsys.readouterr().err
+    assert "allow-mainnet" in err
+
+
+def test_allow_mainnet_flag_is_accepted_after_the_subcommand():
+    """The flag is on the write command itself, wherever it is written."""
+    args = cli.build_parser().parse_args(["deposit", "page", "--amount", "1", "--allow-mainnet"])
+
+    assert args.allow_mainnet is True
+    assert args.writes is True
+
+
+def test_testnet_deposit_page_reaches_planning(monkeypatch, tmp_path, capsys):
+    """guard-3 at the CLI: a testnet write is not stopped by the guard."""
+    def reached_planning(*_args, **_kwargs):
+        raise ValueError("reached planning")
+
+    monkeypatch.setattr(cli, "_build_deposit_plan", reached_planning)
+
+    rc = cli.main(
+        [
+            "--env", "testnet",
+            "--credentials", str(tmp_path / "credentials.json"),
+            "deposit", "page", "--amount", "1",
+        ]
+    )
+
+    assert rc == 1
+    assert "reached planning" in capsys.readouterr().err
+
+
+def test_read_command_on_mainnet_is_not_guarded(monkeypatch, tmp_path, capsys):
+    """guard-4 at the CLI: a mainnet read runs, with no --allow-mainnet."""
+    creds.save_credential(tmp_path / "credentials.json", "mainnet", Credential("0xabc", "0xdef"))
+    summary = AccountSummary(
+        account="0xabc",
+        initial_margin_requirement="0",
+        maintenance_margin_requirement="0",
+        account_value="5",
+        total_collateral="5",
+        free_collateral="5",
+        margin_cushion="0",
+        settlement_asset="USDC",
+        updated_at=0,
+        status="ACTIVE",
+        seq_no=1,
+    )
+    monkeypatch.setattr(
+        cli,
+        "make_authenticated_client",
+        lambda env, credential, timeout: FakeClient(FakeApi(account=summary)),
+    )
+
+    rc = cli.main(["--credentials", str(tmp_path / "credentials.json"), "account"])
+
+    assert rc == 0
+    assert "allow-mainnet" not in capsys.readouterr().err
+
+
+# ---------------------------------------------------------------------------
+# `auth migrate` command surface
+# ---------------------------------------------------------------------------
+
+
+def test_auth_migrate_renames_a_v1_store(tmp_path, capsys):
+    path = tmp_path / "credentials.json"
+    path.write_text(
+        json.dumps({"version": 1, "environments": {"prod": {"l2_address": "0x1", "l2_private_key": "0x2"}}}),
+        encoding="utf-8",
+    )
+
+    rc = cli.main(["--credentials", str(path), "auth", "migrate"])
+
+    assert rc == 0
+    assert "prod -> mainnet" in capsys.readouterr().out
+    assert creds.load_credential(path, "mainnet").l2_address == "0x1"
+
+
+def test_auth_migrate_dry_run_reports_without_writing(tmp_path, capsys):
+    path = tmp_path / "credentials.json"
+    path.write_text(
+        json.dumps({"version": 1, "environments": {"prod": {"l2_address": "0x1", "l2_private_key": "0x2"}}}),
+        encoding="utf-8",
+    )
+    before = path.read_text(encoding="utf-8")
+
+    rc = cli.main(["--credentials", str(path), "auth", "migrate", "--dry-run"])
+
+    assert rc == 0
+    assert "dry run" in capsys.readouterr().out
+    assert path.read_text(encoding="utf-8") == before
+
+
+def test_any_command_reports_a_v1_store_and_points_at_migrate(tmp_path, capsys):
+    path = tmp_path / "credentials.json"
+    path.write_text(
+        json.dumps({"version": 1, "environments": {"prod": {"l2_address": "0x1", "l2_private_key": "0x2"}}}),
+        encoding="utf-8",
+    )
+
+    rc = cli.main(["--credentials", str(path), "auth", "status"])
+
+    assert rc == 1
+    assert "auth migrate" in capsys.readouterr().err
+
+
+def test_readme_documents_naming_migration_and_guard():
+    """doc-1: the vocabulary choice, the migration and the guard are documented."""
+    readme = (Path(__file__).resolve().parent.parent / "README.md").read_text(encoding="utf-8")
+
+    assert "mainnet" in readme
+    # the choice is explained, including why Paradex and Ethereum disagree
+    assert "prod" in readme and "Ethereum" in readme
+    assert "auth migrate" in readme
+    assert "--allow-mainnet" in readme

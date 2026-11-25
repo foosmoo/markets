@@ -21,19 +21,19 @@ def test_save_and_load_round_trip(tmp_path):
     path = tmp_path / "nested" / "credentials.json"
     credential = Credential(l2_address="0xAbC", l2_private_key="0x123")
 
-    creds.save_credential(path, "prod", credential)
+    creds.save_credential(path, "mainnet", credential)
 
-    assert creds.load_credential(path, "prod") == credential
+    assert creds.load_credential(path, "mainnet") == credential
     assert path.stat().st_mode & 0o777 == 0o600
     assert path.parent.stat().st_mode & 0o077 == 0
 
 
 def test_save_preserves_other_environments(tmp_path):
     path = tmp_path / "credentials.json"
-    creds.save_credential(path, "prod", Credential("0x1", "0x2"))
+    creds.save_credential(path, "mainnet", Credential("0x1", "0x2"))
     creds.save_credential(path, "testnet", Credential("0x3", "0x4"))
 
-    assert creds.load_credential(path, "prod") == Credential("0x1", "0x2")
+    assert creds.load_credential(path, "mainnet") == Credential("0x1", "0x2")
     assert creds.load_credential(path, "testnet") == Credential("0x3", "0x4")
 
 
@@ -42,18 +42,18 @@ def test_force_overwrites_an_invalid_file(tmp_path):
     path.write_text("{not json", encoding="utf-8")
 
     with pytest.raises(CredentialError, match="not valid JSON"):
-        creds.save_credential(path, "prod", Credential("0x1", "0x2"))
+        creds.save_credential(path, "mainnet", Credential("0x1", "0x2"))
 
-    creds.save_credential(path, "prod", Credential("0x1", "0x2"), force=True)
-    assert creds.load_credential(path, "prod") == Credential("0x1", "0x2")
+    creds.save_credential(path, "mainnet", Credential("0x1", "0x2"), force=True)
+    assert creds.load_credential(path, "mainnet") == Credential("0x1", "0x2")
 
 
 def test_clear_removes_entry_then_file(tmp_path):
     path = tmp_path / "credentials.json"
-    creds.save_credential(path, "prod", Credential("0x1", "0x2"))
+    creds.save_credential(path, "mainnet", Credential("0x1", "0x2"))
     creds.save_credential(path, "testnet", Credential("0x3", "0x4"))
 
-    assert creds.clear_credential(path, "prod") is False
+    assert creds.clear_credential(path, "mainnet") is False
     assert creds.load_credential(path, "testnet") == Credential("0x3", "0x4")
 
     assert creds.clear_credential(path, "testnet") is True
@@ -62,7 +62,7 @@ def test_clear_removes_entry_then_file(tmp_path):
 
 def test_missing_environment_points_at_auth_set(tmp_path):
     path = tmp_path / "credentials.json"
-    creds.save_credential(path, "prod", Credential("0x1", "0x2"))
+    creds.save_credential(path, "mainnet", Credential("0x1", "0x2"))
 
     with pytest.raises(CredentialError, match="auth set"):
         creds.load_credential(path, "testnet")
@@ -70,7 +70,7 @@ def test_missing_environment_points_at_auth_set(tmp_path):
 
 def test_missing_file_is_a_clear_error(tmp_path):
     with pytest.raises(CredentialError, match="auth set"):
-        creds.load_credential(tmp_path / "absent.json", "prod")
+        creds.load_credential(tmp_path / "absent.json", "mainnet")
 
 
 @pytest.mark.parametrize(
@@ -104,7 +104,7 @@ def test_mask_private_key_does_not_reveal_short_or_long_keys():
 
 def test_insecure_permissions_warning(tmp_path):
     path = tmp_path / "credentials.json"
-    creds.save_credential(path, "prod", Credential("0x1", "0x2"))
+    creds.save_credential(path, "mainnet", Credential("0x1", "0x2"))
     assert creds.credential_file_warning(path) is None
 
     path.chmod(0o644)
@@ -117,23 +117,23 @@ def test_insecure_permissions_warning(tmp_path):
 
 def test_written_document_shape(tmp_path):
     path = tmp_path / "credentials.json"
-    creds.save_credential(path, "prod", Credential("0x1", "0x2"))
+    creds.save_credential(path, "mainnet", Credential("0x1", "0x2"))
 
     document = json.loads(path.read_text(encoding="utf-8"))
     assert document["version"] == creds.CREDENTIALS_VERSION
-    assert document["environments"]["prod"] == {"l2_address": "0x1", "l2_private_key": "0x2"}
+    assert document["environments"]["mainnet"] == {"l2_address": "0x1", "l2_private_key": "0x2"}
 
 
 def test_clear_all(tmp_path):
     path = tmp_path / "credentials.json"
-    creds.save_credential(path, "prod", Credential("0x1", "0x2"))
+    creds.save_credential(path, "mainnet", Credential("0x1", "0x2"))
     assert creds.clear_all(path) is True
     assert creds.clear_all(path) is False
 
 
 def test_file_mode(tmp_path):
     path = tmp_path / "credentials.json"
-    creds.save_credential(path, "prod", Credential("0x1", "0x2"))
+    creds.save_credential(path, "mainnet", Credential("0x1", "0x2"))
     assert creds.file_mode(path) == "-rw-------"
     assert creds.file_mode(tmp_path / "absent.json") is None
 
@@ -145,8 +145,8 @@ def test_l1_address_is_optional_and_validated(tmp_path):
     creds.save_credential(path, "testnet", with_l1)
     assert creds.load_credential(path, "testnet") == with_l1
 
-    creds.save_credential(path, "prod", Credential("0x3", "0x4"))
-    assert creds.load_credential(path, "prod").l1_address is None
+    creds.save_credential(path, "mainnet", Credential("0x3", "0x4"))
+    assert creds.load_credential(path, "mainnet").l1_address is None
 
     for bad in ("0x1234", "not-an-address", "0x" + "g" * 40):
         with pytest.raises(CredentialError, match="20-byte"):
@@ -221,7 +221,7 @@ def test_read_document_rejects_malformed_files(tmp_path):
         creds._read_document(wrong_version)
 
     bad_envs = tmp_path / "envs.json"
-    bad_envs.write_text(json.dumps({"version": 1, "environments": []}), encoding="utf-8")
+    bad_envs.write_text(json.dumps({"version": creds.CREDENTIALS_VERSION, "environments": []}), encoding="utf-8")
     with pytest.raises(CredentialError, match="'environments' must be a JSON object"):
         creds._read_document(bad_envs)
 
@@ -241,13 +241,16 @@ def test_read_document_wraps_read_errors(tmp_path, monkeypatch):
 def test_load_credential_rejects_bad_entries(tmp_path):
     path = tmp_path / "credentials.json"
 
-    path.write_text(json.dumps({"version": 1, "environments": {"prod": []}}), encoding="utf-8")
+    path.write_text(json.dumps({"version": creds.CREDENTIALS_VERSION, "environments": {"mainnet": []}}), encoding="utf-8")
     with pytest.raises(CredentialError, match="entry must be a JSON object"):
-        creds.load_credential(path, "prod")
+        creds.load_credential(path, "mainnet")
 
-    path.write_text(json.dumps({"version": 1, "environments": {"prod": {"l2_address": "0x1"}}}), encoding="utf-8")
+    path.write_text(
+        json.dumps({"version": creds.CREDENTIALS_VERSION, "environments": {"mainnet": {"l2_address": "0x1"}}}),
+        encoding="utf-8",
+    )
     with pytest.raises(CredentialError, match="missing l2_private_key"):
-        creds.load_credential(path, "prod")
+        creds.load_credential(path, "mainnet")
 
 
 def test_save_credential_rejects_an_unknown_environment(tmp_path):
@@ -273,7 +276,7 @@ def test_parse_env_file_absent_read_error_and_export_prefix(tmp_path, monkeypatc
 
 def test_clear_credential_rejects_an_unknown_environment(tmp_path):
     path = tmp_path / "credentials.json"
-    creds.save_credential(path, "prod", Credential("0x1", "0x2"))
+    creds.save_credential(path, "mainnet", Credential("0x1", "0x2"))
 
     with pytest.raises(CredentialError, match="no 'testnet' credentials"):
         creds.clear_credential(path, "testnet")
@@ -287,7 +290,7 @@ def test_write_document_wraps_directory_creation_failures(tmp_path, monkeypatch)
 
     monkeypatch.setattr(Path, "mkdir", boom)
     with pytest.raises(CredentialError, match="cannot create credential directory"):
-        creds.save_credential(path, "prod", Credential("0x1", "0x2"))
+        creds.save_credential(path, "mainnet", Credential("0x1", "0x2"))
 
 
 def test_write_document_cleans_up_a_temporary_file_on_write_failure(tmp_path, monkeypatch):
@@ -298,7 +301,7 @@ def test_write_document_cleans_up_a_temporary_file_on_write_failure(tmp_path, mo
 
     monkeypatch.setattr(creds.os, "fsync", boom)
     with pytest.raises(CredentialError, match="cannot write"):
-        creds.save_credential(path, "prod", Credential("0x1", "0x2"))
+        creds.save_credential(path, "mainnet", Credential("0x1", "0x2"))
 
     assert list(tmp_path.glob(".credentials.*")) == []
 
@@ -311,20 +314,20 @@ def test_write_document_closes_the_fd_when_fchmod_fails(tmp_path, monkeypatch):
 
     monkeypatch.setattr(creds.os, "fchmod", boom)
     with pytest.raises(CredentialError, match="cannot write"):
-        creds.save_credential(path, "prod", Credential("0x1", "0x2"))
+        creds.save_credential(path, "mainnet", Credential("0x1", "0x2"))
 
     assert list(tmp_path.glob(".credentials.*")) == []
 
 
 def test_clear_credential_tolerates_the_file_already_being_gone(tmp_path, monkeypatch):
     path = tmp_path / "credentials.json"
-    creds.save_credential(path, "prod", Credential("0x1", "0x2"))
+    creds.save_credential(path, "mainnet", Credential("0x1", "0x2"))
 
     def boom(*_args, **_kwargs):
         raise FileNotFoundError
 
     monkeypatch.setattr(Path, "unlink", boom)
-    assert creds.clear_credential(path, "prod") is True
+    assert creds.clear_credential(path, "mainnet") is True
 
 
 def test_write_document_tolerates_the_temp_file_already_being_gone(tmp_path, monkeypatch):
@@ -339,8 +342,123 @@ def test_write_document_tolerates_the_temp_file_already_being_gone(tmp_path, mon
     monkeypatch.setattr(creds.os, "fsync", fail_fsync)
     monkeypatch.setattr(creds.os, "unlink", fail_unlink)
     with pytest.raises(CredentialError, match="cannot write"):
-        creds.save_credential(path, "prod", Credential("0x1", "0x2"))
+        creds.save_credential(path, "mainnet", Credential("0x1", "0x2"))
 
 
 def test_warning_is_none_for_an_absent_file(tmp_path):
     assert creds.credential_file_warning(tmp_path / "absent.json") is None
+
+
+# ---------------------------------------------------------------------------
+# Store migration: version 1 ('prod') -> version 2 ('mainnet')
+# ---------------------------------------------------------------------------
+
+
+def _write_v1(path, environments=None):
+    path.write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "environments": environments
+                if environments is not None
+                else {"prod": {"l2_address": "0x1", "l2_private_key": "0x2"}},
+            }
+        ),
+        encoding="utf-8",
+    )
+    path.chmod(0o600)
+    return path
+
+
+def test_v1_store_is_reported_not_rewritten(tmp_path):
+    """store-1: a v1 store fails loudly naming auth migrate, and is left alone."""
+    path = _write_v1(tmp_path / "credentials.json")
+    before = path.read_text(encoding="utf-8")
+
+    with pytest.raises(CredentialError, match="auth migrate"):
+        creds.load_credential(path, "mainnet")
+
+    assert path.read_text(encoding="utf-8") == before
+
+
+def test_migrate_dry_run_changes_nothing(tmp_path):
+    """store-2: --dry-run reports the rename and touches nothing."""
+    path = _write_v1(tmp_path / "credentials.json")
+    before = path.read_text(encoding="utf-8")
+
+    report = creds.migrate_store(path, dry_run=True)
+
+    assert report["status"] == "would-migrate"
+    assert report["changes"] == [{"from": "prod", "to": "mainnet"}]
+    assert path.read_text(encoding="utf-8") == before
+
+
+def test_migrate_renames_in_place_and_preserves_the_rest(tmp_path):
+    """store-3: the key is renamed, version bumped, everything else kept, mode kept."""
+    l1 = "0x" + "a" * 40
+    path = _write_v1(
+        tmp_path / "credentials.json",
+        {
+            "prod": {"l2_address": "0x1", "l2_private_key": "0x2", "l1_address": l1},
+            "testnet": {"l2_address": "0x3", "l2_private_key": "0x4"},
+        },
+    )
+
+    report = creds.migrate_store(path)
+
+    assert report["status"] == "migrated"
+    document = json.loads(path.read_text(encoding="utf-8"))
+    assert document["version"] == creds.CREDENTIALS_VERSION
+    assert set(document["environments"]) == {"mainnet", "testnet"}
+    assert document["environments"]["mainnet"]["l1_address"] == l1
+    assert document["environments"]["testnet"] == {"l2_address": "0x3", "l2_private_key": "0x4"}
+    assert path.stat().st_mode & 0o777 == 0o600
+    assert creds.load_credential(path, "mainnet").l2_address == "0x1"
+
+
+def test_migrate_is_a_no_op_on_v2(tmp_path):
+    """store-4: a current store is reported as current and left byte-identical."""
+    path = tmp_path / "credentials.json"
+    creds.save_credential(path, "mainnet", Credential("0x1", "0x2"))
+    before = path.read_text(encoding="utf-8")
+
+    report = creds.migrate_store(path)
+
+    assert report["status"] == "current"
+    assert path.read_text(encoding="utf-8") == before
+
+
+def test_migrate_refuses_an_ambiguous_store(tmp_path):
+    """store-5: both keys present is refused, not guessed at."""
+    path = _write_v1(
+        tmp_path / "credentials.json",
+        {
+            "prod": {"l2_address": "0x1", "l2_private_key": "0x2"},
+            "mainnet": {"l2_address": "0x3", "l2_private_key": "0x4"},
+        },
+    )
+    before = path.read_text(encoding="utf-8")
+
+    with pytest.raises(CredentialError, match="both 'prod' and 'mainnet'"):
+        creds.migrate_store(path)
+
+    assert path.read_text(encoding="utf-8") == before
+
+
+def test_migrate_bumps_a_v1_store_without_a_live_key(tmp_path):
+    """A v1 store that only ever held testnet still moves to the current version."""
+    path = _write_v1(
+        tmp_path / "credentials.json",
+        {"testnet": {"l2_address": "0x1", "l2_private_key": "0x2"}},
+    )
+
+    report = creds.migrate_store(path)
+
+    assert report["changes"] == []
+    document = json.loads(path.read_text(encoding="utf-8"))
+    assert document["version"] == creds.CREDENTIALS_VERSION
+
+
+def test_migrate_reports_an_absent_file(tmp_path):
+    report = creds.migrate_store(tmp_path / "absent.json")
+    assert report["status"] == "absent"

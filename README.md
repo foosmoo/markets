@@ -74,7 +74,7 @@ make install
 make test
 ```
 
-`make help` covers the environment: `install`, `test`, `coverage` (term report with missing lines), `coverage-html`, `run`, `freeze`. Coverage discovers the sources from `.coveragerc`, so a new module needs no entry. `make help-commands` lists the CLI wrappers, which live in `commands.mk` to keep that concern separate. They default to `PARADEX_ENV=testnet` (override with `PARADEX_ENV=prod`) and echo the command they run, so `make` doubles as a cheatsheet:
+`make help` covers the environment: `install`, `test`, `coverage` (term report with missing lines), `coverage-html`, `run`, `freeze`. Coverage discovers the sources from `.coveragerc`, so a new module needs no entry. `make help-commands` lists the CLI wrappers, which live in `commands.mk` to keep that concern separate. They default to `PARADEX_ENV=testnet` (override with `PARADEX_ENV=mainnet`) and echo the command they run, so `make` doubles as a cheatsheet:
 
 ```bash
 make account
@@ -93,12 +93,29 @@ Store the L2 credentials once. The private key is prompted for and hidden, and t
 Credentials live in `$XDG_CONFIG_HOME/paradex/credentials.json` (`~/.config/paradex/credentials.json` by default), one entry per environment holding the L2 key and both addresses:
 
 ```json
-{"version": 1, "environments": {
-  "prod":    {"l1_address": "0x0e0D…", "l2_address": "0x4079…", "l2_private_key": "0x…"},
+{"version": 2, "environments": {
+  "mainnet": {"l1_address": "0x0e0D…", "l2_address": "0x4079…", "l2_private_key": "0x…"},
   "testnet": {"l1_address": "0x0F25…", "l2_address": "0x484b…", "l2_private_key": "0x…"}}}
 ```
 
-`auth set --l1-address 0x...` records the address; L1 commands then default it, so `deposit status` needs no flags. `auth import --from .env.testnet` migrates an existing dotenv file into the store, merging when the file holds only some fields. The `.env*` files the repo ignores are no longer used by the tool. `PARADEX_CREDENTIALS` points at a different file, `PARADEX_ENV` picks the default environment, and `--env prod|testnet|nightly`, `--credentials PATH`, `--json`, and `--timeout SECONDS` override per invocation, and are accepted **before or after** any subcommand (`--env testnet account` or `account --env testnet`).
+### Naming: mainnet, not prod
+
+Paradex is an API, where `prod` reads naturally; its L1 is Ethereum, where the same thing is `mainnet` and `testnet`. The two vocabularies disagree and there is no tidy resolution, so the tool picks **`mainnet` / `testnet`** and documents the seam. The SDK's `prod` literal and Paradex's own hostnames (`api.prod.paradex.trade`) are kept behind one translation (`paradex_client.sdk_env`), so a raw SDK error may still say `prod` even though the CLI does not.
+
+The store format moved from version 1 (which keyed the live environment as `prod`) to version 2 (`mainnet`). A version 1 store is **not** rewritten silently: every command refuses it with a message naming the fix. Run the migration once:
+
+```bash
+.venv/bin/python paradex_cli.py auth migrate --dry-run   # report only
+.venv/bin/python paradex_cli.py auth migrate             # rename in place, mode 0600 preserved
+```
+
+`--env prod` no longer works; it fails with a pointer to `mainnet` rather than aliasing, so the rename cannot go unnoticed. `testnet` and `nightly` are unchanged.
+
+`auth set --l1-address 0x...` records the address; L1 commands then default it, so `deposit status` needs no flags. `auth import --from .env.testnet` migrates an existing dotenv file into the store, merging when the file holds only some fields. The `.env*` files the repo ignores are no longer used by the tool. `PARADEX_CREDENTIALS` points at a different file, `PARADEX_ENV` picks the default environment, and `--env mainnet|testnet|nightly`, `--credentials PATH`, `--json`, and `--timeout SECONDS` override per invocation, and are accepted **before or after** any subcommand (`--env testnet account` or `account --env testnet`).
+
+### Writing to mainnet needs an explicit flag
+
+Writes refuse to run against mainnet unless `--allow-mainnet` is passed: a testnet mistake costs nothing, a mainnet one does not. Testnet needs no flag, and reads are never guarded. Today the only write is `deposit page`, so `--allow-mainnet` sits on that command; commands that create orders will carry the same flag.
 
 **Credential storage is interim (TODO).** The L2 private key is stored in plaintext, protected only by file mode `0600`. That is acceptable only while the account holds a small balance: an L2 key can trade and, if it is the main key, withdraw/transfer funds. Planned remediation:
 
@@ -111,6 +128,7 @@ Credentials live in `$XDG_CONFIG_HOME/paradex/credentials.json` (`~/.config/para
 | `auth set --address 0x... [--check]` | Store (or replace) the L2 key for the selected environment |
 | `auth status [--check]` | Show the stored address, masked key, and file mode |
 | `auth clear [--all]` | Remove one environment, or the whole file |
+| `auth migrate [--dry-run]` | Rename a version 1 store's `prod` key to `mainnet` (refuses an ambiguous store) |
 | `markets [--market M] [--kind PERP,SPOT] [--base BTC,ETH]` | List markets and their contract parameters |
 | `summary [--market ALL] [--kind ...] [--base ...]` | Mark price, BBO, 24h change/volume, open interest, funding |
 | `bbo MARKET` | Best bid and offer |
@@ -126,7 +144,7 @@ Credentials live in `$XDG_CONFIG_HOME/paradex/credentials.json` (`~/.config/para
 | `options show SYMBOL` | Mark, IV, greeks and contract facts for one option |
 | `deposit plan --l1-address 0x... --amount 500 [--asset auto,usdc,eth]` | Build the unsigned approve/deposit transactions and check balances and gas |
 | `deposit check [--l1-address 0x...]` | Probe both bridges for deposit readiness before you sign anything |
-| `deposit page ...` | Same checks, then serve a local page that signs the transactions with your wallet |
+| `deposit page ... [--allow-mainnet]` | Same checks, then serve a local page that signs the transactions with your wallet |
 | `deposit status [--l1-address 0x...]` | L2 account state and transfers; with `--l1-address`, also the L1 wallet and each transfer's L1 confirmations and L1→L2 message nonce |
 | `deposit watch [--watch-timeout S] [--interval S]` | Poll until the deposit lands on L2 or the timeout expires |
 
@@ -141,7 +159,7 @@ Every command prints a table (or key/value block) by default; add `--json` for t
 - Paradex is a clearing appchain, so a deposit must be addressed to the **Paraclear** contract with your account carried in the message: `depositWithMessage(token, amount, paraclear_address, [your_l2_account])`. That is what the Paradex UI sends, byte for byte — and it applies to native ETH too, which the bridge takes via its placeholder token address. Addressing your account directly instead leaves the deposit queued forever with no L2 transaction; the plain `deposit` forms remain as fallbacks.
 - Simulation cannot distinguish the two: the plain form and the routed form both succeed on-chain, and only a real credit proves which one worked. The routed form has since credited on testnet for both USDC-shape tokens and native ETH (0.001 ETH, 2026-11-22), so the routing is confirmed rather than inferred.
 - Option discovery is client-side filtering of `/markets`: the chain is large enough (11,508 options across 27 underlyings on testnet) that names cannot be typed from memory. Nothing in discovery needs collateral.
-- L1 commands pick their RPC from the environment (`prod` → mainnet, `testnet` → Sepolia), so `--env testnet deposit check` talks to Sepolia.
+- L1 commands pick their RPC from the environment (`mainnet` → Ethereum mainnet, `testnet` → Sepolia), so `--env testnet deposit check` talks to Sepolia.
 - Sepolia has two tokens called USDC. The Paradex bridge services only its own (`0x29A873159D5e14AcBd63913D4A7E2df04570c666`), not the canonical Circle one (`0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238`); depositing the wrong one is rejected.
 - Gas is simulated. While an approve is still pending the deposit simulation reverts, so the plan falls back to a conservative 300,000 limit and says so; re-run after the approve to confirm.
 - A warning is printed when less than `--min-eth-reserve` (default `0.01`) ETH would remain.
