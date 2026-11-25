@@ -194,3 +194,153 @@ def test_env_file_parser_reports_missing_fields(tmp_path):
     empty.write_text("# nothing here\n")
     with pytest.raises(CredentialError, match="no recognised credential variables"):
         creds.credential_from_env_file(empty)
+
+
+def test_non_string_credential_fields_are_rejected():
+    with pytest.raises(CredentialError, match="l2_address must be"):
+        Credential(l2_address=123, l2_private_key="0x1")
+    with pytest.raises(CredentialError, match="l2_private_key must be"):
+        Credential(l2_address="0x1", l2_private_key=object())
+    with pytest.raises(CredentialError, match="l1_address must be"):
+        Credential("0x1", "0x2", l1_address=123)
+
+
+def test_read_document_rejects_malformed_files(tmp_path):
+    blank = tmp_path / "blank.json"
+    blank.write_text("   \n", encoding="utf-8")
+    assert creds._read_document(blank) == {"version": creds.CREDENTIALS_VERSION, "environments": {}}
+
+    not_object = tmp_path / "array.json"
+    not_object.write_text("[1, 2]", encoding="utf-8")
+    with pytest.raises(CredentialError, match="must contain a JSON object"):
+        creds._read_document(not_object)
+
+    wrong_version = tmp_path / "version.json"
+    wrong_version.write_text(json.dumps({"version": 99, "environments": {}}), encoding="utf-8")
+    with pytest.raises(CredentialError, match="format version"):
+        creds._read_document(wrong_version)
+
+    bad_envs = tmp_path / "envs.json"
+    bad_envs.write_text(json.dumps({"version": 1, "environments": []}), encoding="utf-8")
+    with pytest.raises(CredentialError, match="'environments' must be a JSON object"):
+        creds._read_document(bad_envs)
+
+
+def test_read_document_wraps_read_errors(tmp_path, monkeypatch):
+    path = tmp_path / "credentials.json"
+    path.write_text("{}", encoding="utf-8")
+
+    def boom(*_args, **_kwargs):
+        raise OSError("permission denied")
+
+    monkeypatch.setattr(Path, "read_text", boom)
+    with pytest.raises(CredentialError, match="cannot read"):
+        creds._read_document(path)
+
+
+def test_load_credential_rejects_bad_entries(tmp_path):
+    path = tmp_path / "credentials.json"
+
+    path.write_text(json.dumps({"version": 1, "environments": {"prod": []}}), encoding="utf-8")
+    with pytest.raises(CredentialError, match="entry must be a JSON object"):
+        creds.load_credential(path, "prod")
+
+    path.write_text(json.dumps({"version": 1, "environments": {"prod": {"l2_address": "0x1"}}}), encoding="utf-8")
+    with pytest.raises(CredentialError, match="missing l2_private_key"):
+        creds.load_credential(path, "prod")
+
+
+def test_save_credential_rejects_an_unknown_environment(tmp_path):
+    with pytest.raises(CredentialError, match="unknown environment"):
+        creds.save_credential(tmp_path / "credentials.json", "dev", Credential("0x1", "0x2"))
+
+
+def test_parse_env_file_absent_read_error_and_export_prefix(tmp_path, monkeypatch):
+    with pytest.raises(CredentialError, match="does not exist"):
+        creds.parse_env_file(tmp_path / "absent.env")
+
+    path = tmp_path / ".env"
+    path.write_text("export L2_paradex_address=0x484b\n", encoding="utf-8")
+    assert creds.parse_env_file(path) == {"l2_address": "0x484b"}
+
+    def boom(*_args, **_kwargs):
+        raise OSError("permission denied")
+
+    monkeypatch.setattr(Path, "read_text", boom)
+    with pytest.raises(CredentialError, match="cannot read"):
+        creds.parse_env_file(path)
+
+
+def test_clear_credential_rejects_an_unknown_environment(tmp_path):
+    path = tmp_path / "credentials.json"
+    creds.save_credential(path, "prod", Credential("0x1", "0x2"))
+
+    with pytest.raises(CredentialError, match="no 'testnet' credentials"):
+        creds.clear_credential(path, "testnet")
+
+
+def test_write_document_wraps_directory_creation_failures(tmp_path, monkeypatch):
+    path = tmp_path / "nested" / "credentials.json"
+
+    def boom(*_args, **_kwargs):
+        raise OSError("read-only filesystem")
+
+    monkeypatch.setattr(Path, "mkdir", boom)
+    with pytest.raises(CredentialError, match="cannot create credential directory"):
+        creds.save_credential(path, "prod", Credential("0x1", "0x2"))
+
+
+def test_write_document_cleans_up_a_temporary_file_on_write_failure(tmp_path, monkeypatch):
+    path = tmp_path / "credentials.json"
+
+    def boom(*_args, **_kwargs):
+        raise OSError("fsync failed")
+
+    monkeypatch.setattr(creds.os, "fsync", boom)
+    with pytest.raises(CredentialError, match="cannot write"):
+        creds.save_credential(path, "prod", Credential("0x1", "0x2"))
+
+    assert list(tmp_path.glob(".credentials.*")) == []
+
+
+def test_write_document_closes_the_fd_when_fchmod_fails(tmp_path, monkeypatch):
+    path = tmp_path / "credentials.json"
+
+    def boom(*_args, **_kwargs):
+        raise OSError("chmod failed")
+
+    monkeypatch.setattr(creds.os, "fchmod", boom)
+    with pytest.raises(CredentialError, match="cannot write"):
+        creds.save_credential(path, "prod", Credential("0x1", "0x2"))
+
+    assert list(tmp_path.glob(".credentials.*")) == []
+
+
+def test_clear_credential_tolerates_the_file_already_being_gone(tmp_path, monkeypatch):
+    path = tmp_path / "credentials.json"
+    creds.save_credential(path, "prod", Credential("0x1", "0x2"))
+
+    def boom(*_args, **_kwargs):
+        raise FileNotFoundError
+
+    monkeypatch.setattr(Path, "unlink", boom)
+    assert creds.clear_credential(path, "prod") is True
+
+
+def test_write_document_tolerates_the_temp_file_already_being_gone(tmp_path, monkeypatch):
+    path = tmp_path / "credentials.json"
+
+    def fail_fsync(*_args, **_kwargs):
+        raise OSError("fsync failed")
+
+    def fail_unlink(*_args, **_kwargs):
+        raise FileNotFoundError
+
+    monkeypatch.setattr(creds.os, "fsync", fail_fsync)
+    monkeypatch.setattr(creds.os, "unlink", fail_unlink)
+    with pytest.raises(CredentialError, match="cannot write"):
+        creds.save_credential(path, "prod", Credential("0x1", "0x2"))
+
+
+def test_warning_is_none_for_an_absent_file(tmp_path):
+    assert creds.credential_file_warning(tmp_path / "absent.json") is None

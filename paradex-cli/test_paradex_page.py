@@ -1,7 +1,9 @@
 import json
 import threading
 import time
+import urllib.error
 import urllib.request
+from http.server import ThreadingHTTPServer
 
 import pytest
 
@@ -192,3 +194,86 @@ def test_account_mismatch_says_how_to_recover():
     html = render_page(PLAN)
 
     assert "then click Reconnect wallet" in html
+
+
+def _post_result(url, body):
+    request = urllib.request.Request(
+        url + "result",
+        data=body,
+        headers={"content-type": "application/json"},
+    )
+    urllib.request.urlopen(request, timeout=5).read()
+
+
+def test_handler_serves_index_and_404s_unknown_paths():
+    seen = {}
+
+    def opener(url):
+        def run():
+            time.sleep(0.2)
+            seen["root"] = urllib.request.urlopen(url, timeout=5).read()
+            seen["index"] = urllib.request.urlopen(url + "index.html", timeout=5).read()
+            try:
+                urllib.request.urlopen(url + "nope", timeout=5)
+                seen["nope"] = 200
+            except urllib.error.HTTPError as exc:
+                seen["nope"] = exc.code
+            _post_result(url, json.dumps({"ok": True}).encode())
+
+        threading.Thread(target=run, daemon=True).start()
+
+    payload = serve_page("<html>ok</html>", port=0, open_browser=True, timeout=10, opener=opener)
+
+    assert seen["root"] == b"<html>ok</html>"
+    assert seen["index"] == b"<html>ok</html>"
+    assert seen["nope"] == 404
+    assert payload == {"ok": True}
+
+
+def test_handler_rejects_posts_to_other_paths():
+    seen = {}
+
+    def opener(url):
+        def run():
+            time.sleep(0.2)
+            request = urllib.request.Request(
+                url + "wrong",
+                data=b"{}",
+                headers={"content-type": "application/json"},
+            )
+            try:
+                urllib.request.urlopen(request, timeout=5)
+                seen["wrong"] = 200
+            except urllib.error.HTTPError as exc:
+                seen["wrong"] = exc.code
+            _post_result(url, json.dumps({"ok": True}).encode())
+
+        threading.Thread(target=run, daemon=True).start()
+
+    payload = serve_page("<html>ok</html>", port=0, open_browser=True, timeout=10, opener=opener)
+
+    assert seen["wrong"] == 404
+    assert payload == {"ok": True}
+
+
+def test_handler_treats_an_invalid_json_body_as_an_error_payload():
+    def opener(url):
+        def run():
+            time.sleep(0.2)
+            _post_result(url, b"{not json")
+
+        threading.Thread(target=run, daemon=True).start()
+
+    payload = serve_page("<html>ok</html>", port=0, open_browser=True, timeout=10, opener=opener)
+
+    assert payload == {"error": "invalid JSON"}
+
+
+def test_serve_page_returns_none_on_keyboard_interrupt(monkeypatch):
+    class InterruptingServer(ThreadingHTTPServer):
+        def serve_forever(self, *args, **kwargs):
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr(page, "ThreadingHTTPServer", InterruptingServer)
+
+    assert serve_page("<html>ok</html>", port=0, open_browser=False, timeout=5) is None
