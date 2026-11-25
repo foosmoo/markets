@@ -23,6 +23,24 @@ do not pass one on assumption.
 - Project-mandatory criteria (see `AGENTS.md`) are additive and cannot be waived.
 - Prefer the smallest change that satisfies the criteria.
 
+## Characterization and coverage mode
+
+Some requests add no new behavior: they close test-coverage gaps, pin existing
+behavior, or add regression tests around code that already works. The test-first
+baseline still applies, but "red" means something different here.
+
+- Do not invent a failing test for behavior that already exists. A
+  characterization test is expected to pass the first time it runs.
+- Satisfy the baseline by proving the test would fail if the behavior
+  regressed: temporarily mutate the production line it covers, watch the test
+  fail, then revert. Record that check in the spec's verification table.
+- Treat a coverage percentage as a proxy guard, not the criterion. Prefer
+  assertions on observable outcomes over tests that merely touch lines.
+- If a characterization test exposes a real bug, stop and surface it as its own
+  scoped item, exactly as in a normal build.
+- Do not add `# pragma: no cover` without a one-line justification; forcing a
+  branch with a monkeypatch is preferred when it is cheap and meaningful.
+
 ## Phase 1 — Frame and scope (no code)
 
 1. Restate the request in your own words in one short paragraph.
