@@ -5,6 +5,15 @@
 # doubles as a CLI cheatsheet.
 #
 # Usage: make <target> [PARADEX_ENV=testnet|prod] [VAR=value]
+#        make -f commands.mk <target>            (works on its own too)
+#
+# Run without -n to invoke the command; -n only prints what would run.
+
+# When this file is included by the Makefile these are already set; when it is
+# used on its own (make -f commands.mk ...) they are needed here, or PYTHON
+# expands to nothing and the recipes lose their interpreter.
+VENV ?= .venv
+PYTHON ?= $(VENV)/bin/python
 
 # Wrappers default to testnet: a mistake there cannot move real funds. Override
 # with PARADEX_ENV=prod. Named PARADEX_ENV rather than ENV because ENV is a POSIX
@@ -18,8 +27,11 @@ CLI = $(PYTHON) paradex_cli.py $(ENVFLAG)
 L1 ?=
 L1FLAG = $(if $(L1), --l1-address $(L1))
 
+# Fail with a clear message rather than "No such file or directory" when the
+# virtualenv has not been created.
 define run
-	@echo "  \$$ $(1)"
+	@test -x "$(PYTHON)" || { echo "no $(PYTHON) — run 'make install' here first" >&2; exit 1; }
+	@echo "  \$$ $(1)" >&2
 	@$(1)
 endef
 
@@ -29,7 +41,7 @@ endef
 
 help-commands:
 	@echo "CLI targets. PARADEX_ENV defaults to testnet; override with PARADEX_ENV=prod."
-	@echo "Each target echoes the command it runs. L1=0x... overrides the stored address."
+	@echo "Each target echoes the command it runs, then runs it; add -n to only print it."
 	@echo ""
 	@echo "  make cli ARGS=\"options list --underlying BTC\"      any invocation"
 	@echo "  make auth | auth-check                            credentials, optionally verified"
