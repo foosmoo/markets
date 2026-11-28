@@ -4,15 +4,20 @@ Guidance for agents working in the `markets` monorepo.
 
 ## Layout
 
-Three standalone Python 3.14 projects, each with its own virtualenv:
+A Python 3.14 monorepo. All three tools are packages at the repository root
+(`src/<project>`, tests under `tests/<project>`) sharing the root `.venv`.
 
-- `rebalance-arb/` — NDX rebalance flow scanner.
-- `ibit_intraday_btc_proxy/` — Binance BTCUSDT 5-minute session slicer.
-- `paradex-cli/` — read-only Paradex REST client.
+- `src/paradex_cli/` — Paradex REST client, deposit planner and limit-order CLI.
+- `src/rebalance_arb/` — NDX rebalance flow scanner.
+- `src/ibp/` — Binance BTCUSDT 5-minute session slicer.
+- `tests/paradex_cli/`, `tests/rebalance_arb/`, `tests/ibp/` — their tests.
 
-Each has `make install`, `make test`, and (where applicable) `make run`. Coverage
-settings live in that project's `.coveragerc`. Run commands from inside the
-project directory.
+At the root, `make install` creates `.venv` and installs the packages;
+`make test`, `make coverage` and `make run` aggregate the project targets. Each
+package owns its own targets in `src/<project>/Makefile`; `make -C src/<project>
+help` lists them (`test`, `coverage`, `run`, plus the CLI wrappers for Paradex).
+Coverage lives in `pyproject.toml`. Run project commands from the repository
+root with `make -C`.
 
 ## Branching and merging
 
@@ -22,11 +27,14 @@ Long-lived branches:
 - `develop` — the default and integration branch. All feature PRs target it.
 - `feat/*`, `fix/*`, `chore/*` — short-lived branches cut from `develop`.
 
-Flow: cut a short-lived branch from `develop`, open a PR into `develop`, merge it,
-then open a PR from `develop` into `main` to release.
+Flow: cut a short-lived branch from `develop`, open a PR into `develop` (a person
+merges it), then open a PR from `develop` into `main` to release.
 
 - Feature → `develop` and `develop` → `main` are both pull requests. A PR is
   required; approvals are not required at this stage.
+- **Merging is a human step.** Agents open pull requests but never merge them; a
+  person reviews and merges. This keeps a human in the loop even though no
+  approval is required.
 - Branch protection is not configured (this is a private repo on a plan without
   it), so the rules above are convention, not enforced. Always target `develop`
   for feature PRs explicitly. Because `develop` is the default branch, tooling

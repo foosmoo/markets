@@ -1,0 +1,242 @@
+"""Order building and validation for the Paradex CLI.
+
+Nothing here does I/O. The CLI fetches the market metadata, the mark and the
+account's collateral and hands them in; :func:`prepare` validates the request and
+returns the SDK order plus a preview. Both ``order plan`` and ``order place`` go
+through that one function, so a preview cannot disagree with what is submitted.
+
+Limit only: every testnet option has an empty book, so a market order would have
+nothing to hit. Sizes are in the market's own size units (no notional shortcut).
+"""
+
+from __future__ import annotations
+
+import uuid
+from dataclasses import dataclass
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from typing import Any
+
+from paradex_py.common.order import Order, OrderSide, OrderType
+
+__all__ = [
+    "MarketSpec",
+    "Order",
+    "OrderRequest",
+    "OrderSide",
+    "OrderType",
+    "PreparedOrder",
+    "build_order",
+    "find_market",
+    "parse_side",
+    "prepare",
+    "preview",
+    "resolve_client_id",
+    "resolve_order_type",
+    "snap_to_tick",
+    "validate_price",
+    "validate_size",
+]
+
+PRICE_MARK = "mark"
+
+_SIDES: dict[str, OrderSide] = {"buy": OrderSide.Buy, "sell": OrderSide.Sell}
+
+
+def _decimal(value: Any, field: str) -> Decimal:
+    if isinstance(value, Decimal):
+        return value
+    try:
+        return Decimal(str(value))
+    except (InvalidOperation, TypeError, ValueError):
+        raise ValueError(f"{field} is not a number: {value!r}") from None
+
+
+def _optional_decimal(value: Any) -> Decimal | None:
+    if value is None or value == "":
+        return None
+    return _decimal(value, "market metadata")
+
+
+def parse_side(value: str) -> str:
+    """Normalise and validate an order side."""
+    name = (value or "").strip().lower()
+    if name not in _SIDES:
+        raise ValueError(f"side must be buy or sell, got {value!r}")
+    return name
+
+
+def resolve_order_type(value: str | None) -> str:
+    """Only limit orders are supported; anything else says why."""
+    name = (value or "limit").strip().lower()
+    if name == "limit":
+        return name
+    if name == "market":
+        raise ValueError(
+            "only limit orders are supported: every testnet option has an empty book, so a "
+            "market order would have nothing to hit. Pass --price to rest a limit order."
+        )
+    raise ValueError(f"unknown order type {value!r}; only limit is supported")
+
+
+def resolve_client_id(value: str | None) -> str:
+    """A caller-supplied id for a safe retry, or a fresh one when absent."""
+    if value is not None and value.strip():
+        return value.strip()
+    return uuid.uuid4().hex
+
+
+@dataclass(frozen=True)
+class MarketSpec:
+    """The slice of a market's metadata that order validation needs."""
+
+    symbol: str
+    size_increment: Decimal | None = None
+    price_tick: Decimal | None = None
+    min_notional: Decimal | None = None
+    max_order_size: Decimal | None = None
+
+
+def find_market(results: list[dict], symbol: str) -> MarketSpec:
+    """Pick *symbol* out of a ``/markets`` response."""
+    for raw in results or []:
+        if raw.get("symbol") == symbol:
+            return MarketSpec(
+                symbol=symbol,
+                size_increment=_optional_decimal(raw.get("order_size_increment")),
+                price_tick=_optional_decimal(raw.get("price_tick_size")),
+                min_notional=_optional_decimal(raw.get("min_notional")),
+                max_order_size=_optional_decimal(raw.get("max_order_size")),
+            )
+    raise ValueError(f"no market {symbol!r} on this environment")
+
+
+def validate_size(spec: MarketSpec, size: Any) -> Decimal:
+    value = _decimal(size, "size")
+    if value <= 0:
+        raise ValueError("size must be positive")
+    if spec.size_increment and value % spec.size_increment != 0:
+        raise ValueError(
+            f"size {value} is not a multiple of {spec.symbol}'s order size increment {spec.size_increment}"
+        )
+    # Price-independent, so this one is safe to check locally. The minimum
+    # notional is not: it is defined against the mark (or spot), not the limit
+    # price, and guessing would reject valid resting orders.
+    if spec.max_order_size is not None and value > spec.max_order_size:
+        raise ValueError(f"size {value} exceeds {spec.symbol}'s maximum order size {spec.max_order_size}")
+    return value
+
+
+def snap_to_tick(value: Decimal, tick: Decimal | None) -> Decimal:
+    """Round *value* to the nearest valid price tick (a mark rarely lands on one)."""
+    if not tick:
+        return value
+    return (value / tick).to_integral_value(rounding=ROUND_HALF_UP) * tick
+
+
+def validate_price(spec: MarketSpec, price: Any) -> Decimal:
+    value = _decimal(price, "price")
+    if value <= 0:
+        raise ValueError("price must be positive")
+    if spec.price_tick and value % spec.price_tick != 0:
+        raise ValueError(f"price {value} is not a multiple of {spec.symbol}'s price tick {spec.price_tick}")
+    return value
+
+
+@dataclass(frozen=True)
+class OrderRequest:
+    """A raw order request, straight from the CLI arguments."""
+
+    market: str
+    side: str
+    size: str
+    price: str | None = None
+    type: str = "limit"
+    client_id: str | None = None
+    reduce_only: bool = False
+
+
+@dataclass(frozen=True)
+class PreparedOrder:
+    order: Order
+    spec: MarketSpec
+    price: Decimal
+    price_source: str  # "given" | "mark"
+    notional: Decimal
+    client_id: str
+
+
+def build_order(
+    *,
+    market: str,
+    side: str,
+    size: Decimal,
+    price: Decimal,
+    client_id: str = "",
+    reduce_only: bool = False,
+) -> Order:
+    """Build the SDK order. Size and price are already validated Decimals."""
+    return Order(
+        market=market,
+        order_type=OrderType.Limit,
+        order_side=_SIDES[parse_side(side)],
+        size=size,
+        limit_price=price,
+        client_id=client_id,
+        instruction="GTC",
+        reduce_only=reduce_only,
+    )
+
+
+def prepare(request: OrderRequest, *, spec: MarketSpec, mark: Decimal | None = None) -> PreparedOrder:
+    """Validate *request* against *spec* and build the order plus its preview data."""
+    resolve_order_type(request.type)
+    size = validate_size(spec, request.size)
+
+    raw_price = (request.price or "").strip()
+    if not raw_price:
+        raise ValueError("a limit order needs --price (a number, or 'mark'); no default price is invented")
+    if raw_price.lower() == PRICE_MARK:
+        if mark is None:
+            raise ValueError("--price mark was given but no mark is available for this market")
+        # A mark rarely sits on the tick, so round it rather than reject it.
+        price, source = validate_price(spec, snap_to_tick(_decimal(mark, "mark"), spec.price_tick)), "mark"
+    else:
+        price, source = validate_price(spec, raw_price), "given"
+
+    client_id = resolve_client_id(request.client_id)
+    order = build_order(
+        market=spec.symbol,
+        side=request.side,
+        size=size,
+        price=price,
+        client_id=client_id,
+        reduce_only=request.reduce_only,
+    )
+    return PreparedOrder(
+        order=order,
+        spec=spec,
+        price=price,
+        price_source=source,
+        notional=size * price,
+        client_id=client_id,
+    )
+
+
+def preview(prepared: PreparedOrder, *, free_collateral: str | None = None) -> dict:
+    """The plan/place preview: what would be sent, and the numbers behind it."""
+    order = prepared.order
+    return {
+        "market": prepared.spec.symbol,
+        "side": order.order_side.value,
+        "type": order.order_type.name.upper(),
+        "instruction": order.instruction,
+        "size": str(order.size),
+        "price": str(prepared.price),
+        "price_source": prepared.price_source,
+        "notional": str(prepared.notional),
+        "client_id": prepared.client_id,
+        "reduce_only": order.reduce_only,
+        "free_collateral": free_collateral,
+        "size_increment": None if prepared.spec.size_increment is None else str(prepared.spec.size_increment),
+        "price_tick": None if prepared.spec.price_tick is None else str(prepared.spec.price_tick),
+    }

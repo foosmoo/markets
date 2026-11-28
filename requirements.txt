@@ -1,0 +1,16 @@
+paradex-py==0.10.0
+httpx==0.27.2
+pytest==9.2.0
+pytest-cov==7.1.0
+coverage==7.17.5
+# Test-only: runs the signing page's JavaScript so its logic is executed, not
+# string-matched. Builds from source.
+quickjs==1.19.4
+
+# rebalance-arb
+pandas==3.1.1
+numpy==2.5.5
+yfinance==1.8.0
+lxml==6.1.3
+exchange_calendars==4.13.3
+requests==2.34.2

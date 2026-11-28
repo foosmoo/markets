@@ -1,0 +1,43 @@
+# Dependabot version updates.
+#
+# Pull requests target `develop`, the default and integration branch, per the
+# branching and merging flow in AGENTS.md. Changes reach `main` through a
+# develop -> main pull request.
+
+version: 2
+updates:
+  # root Python deps for the src/ packages, pinned in /requirements.txt
+  - package-ecosystem: "pip"
+    directory: "/"
+    target-branch: "develop"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    labels:
+      - "dependencies"
+    groups:
+      root-python-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+    ignore:
+      # paradex-py requires httpx<0.28.0 (0.10.0 and 0.11.0 both pin it), so
+      # httpx 0.28+ cannot be installed alongside it. Remove this ignore once
+      # paradex-py relaxes the constraint.
+      - dependency-name: "httpx"
+
+  # GitHub Actions workflows (once any are added under .github/workflows)
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    target-branch: "develop"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    labels:
+      - "dependencies"
