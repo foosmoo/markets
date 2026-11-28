@@ -51,12 +51,12 @@ Concrete findings worth keeping:
 - **Testnet options have marks, IVs and greeks but no book**: `bid`/`ask` are empty and open interest is 0, so limit orders rest unfilled and market orders have nothing to hit. That is why discovery needs no collateral and order tests should expect resting orders.
 - **The self-service reclaim does not work against this deployment.** `depositCancelRequest` reverts `NO_MESSAGE_TO_CANCEL` for messages the bridge demonstrably emitted, for two independent depositors, so recovering a stuck deposit depends on the operator.
 
-## ibit_intraday_btc_proxy
+## ibp
 
 Slices Binance BTCUSDT 5-minute klines into US, APAC, London, and CME fixing sessions. Downloaded klines (monthly gzipped CSVs) and run snapshots land in `data/`, which is gitignored.
 
 ```bash
-cd ibit_intraday_btc_proxy
+cd ibp
 make install
 make test
 make run

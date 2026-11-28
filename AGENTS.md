@@ -7,7 +7,7 @@ Guidance for agents working in the `markets` monorepo.
 Three standalone Python 3.14 projects, each with its own virtualenv:
 
 - `rebalance-arb/` — NDX rebalance flow scanner.
-- `ibit_intraday_btc_proxy/` — Binance BTCUSDT 5-minute session slicer.
+- `ibp/` — Binance BTCUSDT 5-minute session slicer.
 - `paradex-cli/` — read-only Paradex REST client.
 
 Each has `make install`, `make test`, and (where applicable) `make run`. Coverage
