@@ -35,6 +35,11 @@ merges it), then open a PR from `develop` into `main` to release.
 - **Merging is a human step.** Agents open pull requests but never merge them; a
   person reviews and merges. This keeps a human in the loop even though no
   approval is required.
+- **Report the PR URL.** After opening a pull request, include its URL in the
+  reply so it can be opened directly.
+- **Keep the description about the change.** Do not add process commentary such
+  as "not merging" or "awaiting merge" to the PR body; the workflow already
+  covers who merges.
 - **After a `develop` → `main` PR merges, fast-forward `develop` back onto
   `main`** (`git checkout develop && git merge --ff-only main && git push origin
   develop`) so the two branches stay identical and the next feature branch starts
