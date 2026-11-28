@@ -3,7 +3,7 @@
 - **Slug:** ci-and-precommit
 - **Project:** repo-wide (markets monorepo)
 - **Date:** 2026-11-28
-- **Status:** building
+- **Status:** done
 
 ## Request
 
@@ -85,9 +85,9 @@ repo-wide formatting is deferred.
 
 | ID | Evidence | Result |
 | --- | --- | --- |
-| ci-1 | Actions run on this PR (test job) | pending run |
-| ci-2 | Actions run on push to `develop` | pending run |
-| ci-3 | Workflow pins `python-version: "3.14"`; run log shows 3.14 | pending run |
+| ci-1 | Actions run 46103215313 — `tests` job (`make install` + `make test`) succeeded | pass |
+| ci-2 | Actions run on the push to `develop` after merge | pending merge |
+| ci-3 | Run 46103215313 used `setup-python` 3.14; logs show Python 3.14 | pass |
 | ci-4 | Unresolvable pin fails `make install` (reproduced locally: `paradex-py` + `httpx` 0.28 → `ResolutionImpossible`) | pass |
 | lint-1 | `ruff check .` → "All checks passed!" | pass |
 | lint-2 | `ruff --show-settings` reports target 3.14; `.venv` is gitignored | pass |
