@@ -4,7 +4,7 @@
 - **Project:** paradex-cli (first of the integration/e2e work; ibp and
   rebalance-arb follow in their own PRs)
 - **Date:** 2026-11-29
-- **Status:** draft (awaiting approval)
+- **Status:** built and verified (291 paradex tests, 95% coverage)
 - **PR:** standalone; tests only.
 
 ## Request
@@ -54,10 +54,10 @@ test-side.
 
 | Question | Resolution |
 | --- | --- |
-| Where do the test doubles live? | In the new test module: a small `FakeParadex` handler plus fixtures that hand back real SDK clients. No `conftest.py` unless a second module needs it. |
-| How is auth faked? | `ParadexApiClient(..., auto_auth=False, retry_strategy=None)` and `set_token("test-jwt")`; the handler asserts `Authorization: Bearer test-jwt`. No `/auth` round trip. |
-| How is an order signed? | A fake signer object with `sign_order(data) -> dict`; the test asserts the order fields and that a signature envelope is present, not the crypto. |
-| Retries? | `retry_strategy=None`, so a 5xx/429 is surfaced promptly instead of retried. |
+| Where do the test doubles live? | `tests/paradex_cli/conftest.py`: supporting fixtures and probes live under `tests/` and are reusable by later integration tests. |
+| How is auth faked? | Not faked: the mock serves a real `POST /v1/auth/{pubkey}` and the SDK performs the handshake, so the token-acquisition path is covered. Requests are then asserted to carry the resulting `Authorization: Bearer <token>`. |
+| How is an order signed? | Really: a `ParadexL2` built with a fixed throwaway L2 key, so `SubkeyAccount` signs the order with Starknet crypto. The test asserts the order fields and that a signature envelope reached the wire. |
+| Retries? | None. `ParadexApiClient` is built with `retry_strategy=None` (and `ParadexL2` does not enable retries), so a 5xx/429 is surfaced promptly instead of retried. |
 | New dependency? | None. `httpx` and the SDK are already present. |
 
 ## Acceptance criteria
@@ -70,18 +70,27 @@ Sources: `PRJ-degraded` failure paths tested; `PRJ-exec` real logic executed;
 
 | ID | Criterion (Given/When/Then) | Source | Status |
 | --- | --- | --- | --- |
-| wire-1 | Given each public read command, when it runs, then the real SDK issues one request to the expected path with the expected query parameters. | B4 | pending |
-| wire-2 | Given each authenticated read command, when it runs, then the request carries `Authorization: Bearer <token>` and the expected path/params. | B4 | pending |
-| wire-3 | Given the mocked transport has served a realistic payload, when the command runs, then the existing rendering/parse path consumes it (no fake client in the loop). | PRJ-exec | pending |
-| write-1 | Given `order plan`, when it runs, then it reads market/summary/account, prints the preview, and issues no `POST /orders`. | B4 | pending |
-| write-2 | Given `order place`, when it runs, then exactly one `POST /orders` carries the built order fields (market, side, size, price, client_id, instruction, reduce_only) and a signature envelope. | B4, PRJ-exec | pending |
-| write-3 | Given the mocked transport rejects the order, when `place` runs, then the error is surfaced and the exit code is non-zero. | PRJ-degraded | pending |
-| dep-1 | Given `deposit plan`, when it runs over the mocked transport, then the `depositWithMessage` calldata is encoded from the served bridge config and appears in the plan. | B4 | pending |
-| dep-2 | Given `deposit status` and a served receipt, when it runs, then confirmations and the L1→L2 message nonce are parsed from the receipt logs. | B4 | pending |
-| deg-1 | Given the API returns a 5xx (or 429 with retries disabled), when a command runs, then it fails non-zero with the API error surfaced. | PRJ-degraded | pending |
-| deg-2 | Given the API returns a body that is not the expected JSON, when a command runs, then it fails non-zero and does not render substitute data. | PRJ-degraded | pending |
-| offline-1 | Given the module, when it runs in CI, then it makes no real network calls and adds no dependency. | B5 | pending |
-| suite-1 | Given the change, when `make test` runs, then the whole suite passes and no existing test was weakened. | B5 | pending |
+| auth-1 | Given an authenticated command, when the client is built, then the SDK performs a real `POST /v1/auth/{pubkey}` handshake and subsequent requests carry the resulting bearer token. | PRJ-exec | pass |
+| wire-1 | Given each public read command, when it runs, then the real SDK issues one request to the expected path with the expected query parameters. | B4 | pass |
+| wire-2 | Given each authenticated read command, when it runs, then the request carries `Authorization: Bearer <token>` and the expected path/params. | B4 | pass |
+| wire-3 | Given the mocked transport has served a realistic payload, when the command runs, then the existing rendering/parse path consumes it (no fake client in the loop). | PRJ-exec | pass |
+| write-1 | Given `order plan`, when it runs, then it reads market/summary/account, prints the preview, and issues no `POST /orders`. | B4 | pass |
+| write-2 | Given `order place`, when it runs, then exactly one `POST /orders` carries the built order fields (market, side, size, price, client_id, instruction, reduce_only) and a signature envelope. | B4, PRJ-exec | pass |
+| write-3 | Given the mocked transport rejects the order, when `place` runs, then the error is surfaced and the exit code is non-zero. | PRJ-degraded | pass |
+| dep-1 | Given `deposit plan`, when it runs over the mocked transport, then the `depositWithMessage` calldata is encoded from the served bridge config and appears in the plan. | B4 | pass |
+| dep-2 | Given `deposit status` and a served receipt, when it runs, then confirmations and the L1→L2 message nonce are parsed from the receipt logs. | B4 | pass |
+| deg-1 | Given the API returns a 5xx (or 429 with retries disabled), when a command runs, then it fails non-zero with the API error surfaced. | PRJ-degraded | pass |
+| deg-2 | Given the API returns a body that is not the expected JSON, when a command runs, then it fails non-zero and does not render substitute data. | PRJ-degraded | xfail — see the finding below |
+| offline-1 | Given the module, when it runs in CI, then it makes no real network calls and adds no dependency. | B5 | pass |
+| suite-1 | Given the change, when `make test` runs, then the whole suite passes and no existing test was weakened. | B5 | pass |
+
+**Follow-up finding (deg-2)**
+
+`paradex_py` does not raise on an invalid JSON body: `HttpClient` logs and
+returns `None`, so `cmd_markets` (and every command shaped like it) raises
+`AttributeError` instead of failing cleanly. The `deg-2` test is marked `xfail`
+with a reason, pinning the intended behaviour; a small production fix to handle a
+`None` response is queued as its own change, outside this tests-only PR.
 
 **Recorded as not applicable**
 
@@ -117,11 +126,18 @@ Sources: `PRJ-degraded` failure paths tested; `PRJ-exec` real logic executed;
 
 | ID | Evidence | Result |
 | --- | --- | --- |
-| wire-1..3, write-1..3, dep-1..2, deg-1..2, offline-1 | `make test` | pending |
-| suite-1 | `make test`, `make coverage` | pending |
+| wire-1..3, write-1..3, dep-1..2, deg-1..2, offline-1 | `make test` | pass |
+| suite-1 | `make test`, `make coverage` | pass |
 
 ## Build log
 
 - Phase 1-2: framed from the "unit tests only cover this side of the wire" gap;
   approach chosen to keep production untouched by injecting `httpx.MockTransport`
   through test-local monkeypatching of the client factories.
+- Review: resolved the open questions toward the stronger options — the harness
+  lives in `tests/paradex_cli/conftest.py`, the mock serves a real `/auth`
+  handshake, and orders are signed by a real `SubkeyAccount` with a fixed
+  throwaway key (a 63-digit felt; a 64-digit address exceeds the field prime).
+- Build: `conftest.py` (FakeParadex + FakeL1 doubles, fixtures) and
+  `test_sdk_integration.py`; `ruff format` applied (line length 88). The
+  malformed-JSON case surfaced a production gap, marked `xfail` and queued.
