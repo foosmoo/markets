@@ -8,9 +8,9 @@ answer to the old name.
 
 import pytest
 
-import paradex_cli as cli
-import paradex_credentials as creds
-from paradex_credentials import Credential, CredentialError, DEFAULT_ENV, VALID_ENVIRONMENTS
+from paradex_cli import cli
+from paradex_cli import credentials as creds
+from paradex_cli.credentials import Credential, CredentialError, DEFAULT_ENV, VALID_ENVIRONMENTS
 
 
 def test_mainnet_is_the_environment_name(monkeypatch):

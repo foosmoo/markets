@@ -15,7 +15,7 @@ from paradex_py.account.utils import private_to_stark_key
 from paradex_py.api.api_client import ParadexApiClient
 from paradex_py.environment import Environment
 
-from paradex_credentials import Credential
+from paradex_cli.credentials import Credential
 
 DEFAULT_TIMEOUT: float = 30.0
 

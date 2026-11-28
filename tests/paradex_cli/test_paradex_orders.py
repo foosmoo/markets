@@ -9,7 +9,7 @@ from decimal import Decimal
 
 import pytest
 
-import paradex_orders as orders
+from paradex_cli import orders
 
 
 def spec(**overrides):

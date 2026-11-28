@@ -1,26 +1,26 @@
-# CLI wrappers around paradex_cli.py.
+# Paradex CLI targets. Run from the repository root:
+#     make -C src/paradex_cli <target>
 #
-# Environment management (venv, pip, pytest) lives in the Makefile; this file
-# only invokes the tool. Each target echoes the command it runs, so `make`
-# doubles as a CLI cheatsheet.
-#
-# Usage: make <target> [PARADEX_ENV=testnet|mainnet] [VAR=value]
-#        make -f commands.mk <target>            (works on its own too)
-#
-# Run without -n to invoke the command; -n only prints what would run.
+# The package lives in this directory; the virtualenv is the monorepo root's.
+# Every CLI target echoes the command it runs, so `make -C ...` doubles as a
+# cheatsheet; add -n to only print it.
 
-# When this file is included by the Makefile these are already set; when it is
-# used on its own (make -f commands.mk ...) they are needed here, or PYTHON
-# expands to nothing and the recipes lose their interpreter.
-VENV ?= .venv
-PYTHON ?= $(VENV)/bin/python
+# The package lives here; the virtualenv is the monorepo root's.
+ROOT ?= ../..
+VENV ?= $(ROOT)/.venv
+# Normalise the venv path. Python 3.14 warns when sys.prefix contains "..",
+# which is what a relative ../../.venv produces when this Makefile invokes it.
+VENV_ABS := $(abspath $(VENV))
+PYTHON ?= $(VENV_ABS)/bin/python
+PYTEST ?= $(VENV_ABS)/bin/pytest
+PYTEST_ABS := $(PYTEST)
 
 # Wrappers default to testnet: a mistake there cannot move real funds. Override
 # with PARADEX_ENV=mainnet. Named PARADEX_ENV rather than ENV because ENV is a POSIX
 # shell variable for startup files and can leak in from the environment.
 PARADEX_ENV ?= testnet
 ENVFLAG = $(if $(PARADEX_ENV),--env $(PARADEX_ENV))
-CLI = $(PYTHON) paradex_cli.py $(ENVFLAG)
+CLI = $(PYTHON) -m paradex_cli $(ENVFLAG)
 
 # The L1 address defaults from the credential store, per environment; L1=0x...
 # overrides it, which is what you want when checking a wallet you have not stored.
@@ -30,48 +30,73 @@ L1FLAG = $(if $(L1), --l1-address $(L1))
 # Fail with a clear message rather than "No such file or directory" when the
 # virtualenv has not been created.
 define run
-	@test -x "$(PYTHON)" || { echo "no $(PYTHON) — run 'make install' here first" >&2; exit 1; }
+	@test -x "$(PYTHON)" || { echo "no $(PYTHON) — run 'make install' at the repository root first" >&2; exit 1; }
 	@echo "  \$$ $(1)" >&2
 	@$(1)
 endef
 
-.PHONY: help-commands cli auth auth-check auth-migrate markets summary bbo orderbook klines system \
+.PHONY: help help-commands test coverage coverage-html run cli auth auth-check auth-migrate markets summary bbo orderbook klines system \
         account balances positions orders fills options option \
         order-plan order-place order-modify order-show order-cancel order-cancel-all \
         deposit-check deposit-plan deposit-page deposit-status deposit-watch
 
-help-commands:
-	@echo "CLI targets. PARADEX_ENV defaults to testnet; override with PARADEX_ENV=mainnet."
-	@echo "Each target echoes the command it runs, then runs it; add -n to only print it."
+help:
+	@echo "Paradex package targets. Run from the repository root:"
+	@echo "    make -C src/paradex_cli <target>"
 	@echo ""
-	@echo "  make cli ARGS=\"options list --underlying BTC\"      any invocation"
-	@echo "  make auth | auth-check                            credentials, optionally verified"
-	@echo "  make auth-migrate [DRY_RUN=1]                     rename a v1 store to mainnet"
-	@echo "  make markets [MARKET=SYM] [KIND=PERP] [BASE=BTC,ETH] [LIMIT=N]"
-	@echo "  make summary [MARKET=ALL] [KIND=PERP] [BASE=BTC] [LIMIT=N]"
-	@echo "  make bbo MARKET=SYM"
-	@echo "  make orderbook MARKET=SYM [DEPTH=N]"
-	@echo "  make klines MARKET=SYM [RESOLUTION=60] [DAYS=7]"
-	@echo "  make system [CONFIG=1]"
-	@echo "  make account | balances"
-	@echo "  make positions [MARKET=SYM] [ALL=1] | orders [MARKET=SYM] | fills [MARKET=SYM] [LIMIT=N]"
-	@echo "  make order-plan MARKET=SYM SIDE=buy|sell SIZE=N [PRICE=P|mark] [REDUCE_ONLY=1]"
-	@echo "  make order-place  (same) [ALLOW_MAINNET=1]"
-	@echo "  make order-modify ORDER_ID=... MARKET=SYM SIDE=buy|sell SIZE=N [DRY_RUN=1] [ALLOW_MAINNET=1]"
-	@echo "  make order-show ORDER_ID=... | order-cancel ORDER_ID=... [ALLOW_MAINNET=1]"
-	@echo "  make order-cancel-all [MARKET=SYM] [ALLOW_MAINNET=1]"
-	@echo "  make options [UNDERLYING=BTC,ETH] [TYPE=C,P] [EXPIRY=YYYY-MM-DD]"
-	@echo "               [MIN_DTE=N] [MAX_DTE=N] [STRIKE=MIN-MAX] [SORT=expiry] [LIMIT=N]"
-	@echo "  make option SYMBOL=BTC-USD-11DEC26-55000-C"
-	@echo "  make deposit-check [L1=0x...] [BLOCKS=N]"
-	@echo "  make deposit-plan AMOUNT=N [ASSET=eth] [ALLOWANCE=N] [L1=0x...]"
-	@echo "  make deposit-page AMOUNT=N [ASSET=eth] [ALLOWANCE=N] [PORT=N] [NO_OPEN=1] [ALLOW_MAINNET=1]"
-	@echo "  make deposit-status [L1=0x...] [LIMIT=N]"
-	@echo "  make deposit-watch [WATCH_TIMEOUT=S] [INTERVAL=S] [LIMIT=N]"
+	@echo "Build and engineering:"
+	@echo "  test            run tests/paradex_cli"
+	@echo "  coverage        line coverage for src/paradex_cli (missing lines shown)"
+	@echo "  coverage-html   write an HTML coverage report"
+	@echo "  run             show the CLI usage"
+	@echo ""
+	@echo "CLI targets (PARADEX_ENV defaults to testnet; override with PARADEX_ENV=mainnet):"
+	@echo "  cli ARGS=\"options list --underlying BTC\"      any invocation"
+	@echo "  auth | auth-check                              credentials, optionally verified"
+	@echo "  auth-migrate [DRY_RUN=1]                       rename a v1 store to mainnet"
+	@echo "  markets [MARKET=SYM] [KIND=PERP] [BASE=BTC,ETH] [LIMIT=N]"
+	@echo "  summary [MARKET=ALL] [KIND=PERP] [BASE=BTC] [LIMIT=N]"
+	@echo "  bbo MARKET=SYM"
+	@echo "  orderbook MARKET=SYM [DEPTH=N]"
+	@echo "  klines MARKET=SYM [RESOLUTION=60] [DAYS=7]"
+	@echo "  system [CONFIG=1]"
+	@echo "  account | balances"
+	@echo "  positions [MARKET=SYM] [ALL=1] | orders [MARKET=SYM] | fills [MARKET=SYM] [LIMIT=N]"
+	@echo "  order-plan MARKET=SYM SIDE=buy|sell SIZE=N [PRICE=P|mark] [REDUCE_ONLY=1]"
+	@echo "  order-place  (same) [ALLOW_MAINNET=1]"
+	@echo "  order-modify ORDER_ID=... MARKET=SYM SIDE=buy|sell SIZE=N [DRY_RUN=1] [ALLOW_MAINNET=1]"
+	@echo "  order-show ORDER_ID=... | order-cancel ORDER_ID=... [ALLOW_MAINNET=1]"
+	@echo "  order-cancel-all [MARKET=SYM] [ALLOW_MAINNET=1]"
+	@echo "  options [UNDERLYING=BTC,ETH] [TYPE=C,P] [EXPIRY=YYYY-MM-DD]"
+	@echo "          [MIN_DTE=N] [MAX_DTE=N] [STRIKE=MIN-MAX] [SORT=expiry] [LIMIT=N]"
+	@echo "  option SYMBOL=BTC-USD-11DEC26-55000-C"
+	@echo "  deposit-check [L1=0x...] [BLOCKS=N]"
+	@echo "  deposit-plan AMOUNT=N [ASSET=eth] [ALLOWANCE=N] [L1=0x...]"
+	@echo "  deposit-page AMOUNT=N [ASSET=eth] [ALLOWANCE=N] [PORT=N] [NO_OPEN=1] [ALLOW_MAINNET=1]"
+	@echo "  deposit-status [L1=0x...] [LIMIT=N]"
+	@echo "  deposit-watch [WATCH_TIMEOUT=S] [INTERVAL=S] [LIMIT=N]"
+	@echo ""
+	@echo "Each CLI target echoes the command it runs; add -n to only print it."
+
+help-commands: help
+
+test:
+	@test -x "$(PYTHON)" || { echo "no $(PYTHON) — run 'make install' at the repository root first" >&2; exit 1; }
+	@cd $(ROOT) && $(PYTEST_ABS) tests/paradex_cli -v
+
+coverage:
+	@test -x "$(PYTHON)" || { echo "no $(PYTHON) — run 'make install' at the repository root first" >&2; exit 1; }
+	@cd $(ROOT) && $(PYTEST_ABS) tests/paradex_cli --cov=src/paradex_cli --cov-report=term-missing
+
+coverage-html:
+	@cd $(ROOT) && $(PYTEST_ABS) tests/paradex_cli --cov=src/paradex_cli --cov-report=html
+
+run:
+	$(call run,$(PYTHON) -m paradex_cli --help)
 
 cli:
 	@test -n "$(ARGS)" || { echo 'usage: make cli ARGS="options list --underlying BTC"'; exit 1; }
-	$(call run,$(PYTHON) paradex_cli.py $(ENVFLAG) $(ARGS))
+	$(call run,$(CLI) $(ARGS))
 
 auth:
 	$(call run,$(CLI) auth status)

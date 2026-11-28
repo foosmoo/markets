@@ -1,6 +1,6 @@
 # markets
 
-Three standalone Python 3.14 projects. Each project has its own virtualenv; create it with `make install` inside that directory.
+Three Python 3.14 tools. `paradex-cli` now lives at the repository root as a package (`src/paradex_cli`, tests under `tests/paradex_cli`) and shares the root `.venv`; `rebalance-arb/` and `ibp/` are still standalone projects with their own virtualenvs and Makefiles, pending the same move in follow-up PRs.
 
 ## rebalance-arb
 
@@ -69,28 +69,30 @@ Only NYSE sessions appear in the daily table: holidays are skipped, 13:00 early 
 Command-line client for the [Paradex](https://app.paradex.trade) REST API, built on the official `paradex-py` SDK. It covers public market data and the account data behind an L2 key, and — since the order lifecycle landed — places and cancels **limit** orders. Writes refuse mainnet without `--allow-mainnet`.
 
 ```bash
-cd paradex-cli
+# from the repository root
 make install
 make test
 ```
 
-`make help` covers the environment: `install`, `test`, `coverage` (term report with missing lines), `coverage-html`, `run`, `freeze`. Coverage discovers the sources from `.coveragerc`, so a new module needs no entry. `make help-commands` lists the CLI wrappers, which live in `commands.mk` to keep that concern separate. They default to `PARADEX_ENV=testnet` (override with `PARADEX_ENV=mainnet`) and echo the command they run, so `make` doubles as a cheatsheet:
+The package lives in `src/paradex_cli/` and its tests in `tests/paradex_cli/`, so functional and test code are no longer side by side. The package owns its make targets in `src/paradex_cli/Makefile` (tests, coverage, run, and the CLI wrappers); the root `Makefile` only creates the shared venv and aggregates. Coverage is configured in `pyproject.toml` (`source = src`, tests excluded), so a new module needs no entry. The CLI wrappers default to `PARADEX_ENV=testnet` (override with `PARADEX_ENV=mainnet`) and echo the command they run, so `make -C ...` doubles as a cheatsheet:
 
 ```bash
-make account
-make options UNDERLYING=BTC MAX_DTE=30
-make option SYMBOL=BTC-USD-11DEC26-55000-C
-make order-plan MARKET=BTC-USD-PERP SIDE=buy SIZE=0.001 PRICE=mark
-make order-place MARKET=BTC-USD-PERP SIDE=buy SIZE=0.001 PRICE=mark
-make order-show ORDER_ID=...
-make deposit-status
-make cli ARGS="system --config"          # any invocation
+make -C src/paradex_cli account
+make -C src/paradex_cli options UNDERLYING=BTC MAX_DTE=30
+make -C src/paradex_cli option SYMBOL=BTC-USD-11DEC26-55000-C
+make -C src/paradex_cli order-plan MARKET=BTC-USD-PERP SIDE=buy SIZE=0.001 PRICE=mark
+make -C src/paradex_cli order-place MARKET=BTC-USD-PERP SIDE=buy SIZE=0.001 PRICE=mark
+make -C src/paradex_cli order-show ORDER_ID=...
+make -C src/paradex_cli deposit-status
+make -C src/paradex_cli cli ARGS="system --config"   # any invocation
 ```
+
+`make -C src/paradex_cli help` (or `make help-commands` at the root) lists the build and CLI targets.
 
 Store the L2 credentials once. The private key is prompted for and hidden, and the file is written atomically with mode `0600`:
 
 ```bash
-.venv/bin/python paradex_cli.py auth set --address 0x...
+.venv/bin/paradex-cli auth set --address 0x...   # or: python -m paradex_cli auth set ...
 ```
 
 Credentials live in `$XDG_CONFIG_HOME/paradex/credentials.json` (`~/.config/paradex/credentials.json` by default), one entry per environment holding the L2 key and both addresses:
@@ -108,8 +110,8 @@ Paradex is an API, where `prod` reads naturally; its L1 is Ethereum, where the s
 The store format moved from version 1 (which keyed the live environment as `prod`) to version 2 (`mainnet`). A version 1 store is **not** rewritten silently: every command refuses it with a message naming the fix. Run the migration once:
 
 ```bash
-.venv/bin/python paradex_cli.py auth migrate --dry-run   # report only
-.venv/bin/python paradex_cli.py auth migrate             # rename in place, mode 0600 preserved
+.venv/bin/paradex-cli auth migrate --dry-run   # report only
+.venv/bin/paradex-cli auth migrate             # rename in place, mode 0600 preserved
 ```
 
 `--env prod` no longer works; it fails with a pointer to `mainnet` rather than aliasing, so the rename cannot go unnoticed. `testnet` and `nightly` are unchanged.

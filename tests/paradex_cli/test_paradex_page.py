@@ -7,8 +7,8 @@ from http.server import ThreadingHTTPServer
 
 import pytest
 
-import paradex_page as page
-from paradex_page import PageError, render_page, serve_page
+from paradex_cli import page
+from paradex_cli.page import PageError, render_page, serve_page
 
 PLAN = {
     "l1_address": "0x1111111111111111111111111111111111111111",

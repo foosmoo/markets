@@ -8,10 +8,10 @@ from types import SimpleNamespace
 
 import pytest
 
-import paradex_cli as cli
-import paradex_credentials as creds
-import paradex_orders as orders
-from paradex_credentials import Credential, CredentialError
+from paradex_cli import cli
+from paradex_cli import credentials as creds
+from paradex_cli import orders
+from paradex_cli.credentials import Credential, CredentialError
 from paradex_py.api.models import AccountSummary
 
 
@@ -515,7 +515,7 @@ class FakeEthRpc:
         return 100_000
 
     def fee_data(self):
-        from paradex_l1 import FeeData, GWEI
+        from paradex_cli.l1 import FeeData, GWEI
 
         return FeeData(10 * GWEI, GWEI, 21 * GWEI, 11 * GWEI)
 
@@ -878,7 +878,7 @@ def test_deposit_page_fails_when_a_hash_is_not_on_chain(monkeypatch, ctx):
 
 
 def _health(symbol, *, honest=True):
-    from paradex_bridge import BridgeHealth
+    from paradex_cli.bridge import BridgeHealth
 
     return BridgeHealth(
         symbol=symbol,
@@ -1136,7 +1136,7 @@ def test_deposit_watch_gives_up_after_persistent_errors(monkeypatch, ctx):
 
 
 def test_deposit_status_reports_l1_confirmations_and_message_nonce(monkeypatch, ctx):
-    from paradex_l1 import TOPIC_LOG_MESSAGE_TO_L2
+    from paradex_cli.l1 import TOPIC_LOG_MESSAGE_TO_L2
 
     store_credentials(ctx)
 
@@ -1706,7 +1706,7 @@ def test_any_command_reports_a_v1_store_and_points_at_migrate(tmp_path, capsys):
 
 def test_readme_documents_naming_migration_and_guard():
     """doc-1: the vocabulary choice, the migration and the guard are documented."""
-    readme = (Path(__file__).resolve().parent.parent / "README.md").read_text(encoding="utf-8")
+    readme = (Path(__file__).resolve().parent.parent.parent / "README.md").read_text(encoding="utf-8")
 
     assert "mainnet" in readme
     # the choice is explained, including why Paradex and Ethereum disagree
@@ -2001,7 +2001,7 @@ def test_subkey_reports_no_warning(monkeypatch, ctx):
 
 def test_readme_documents_the_order_commands():
     """doc-1: the order commands, the plan/place split and the key warning are documented."""
-    readme = (Path(__file__).resolve().parent.parent / "README.md").read_text(encoding="utf-8")
+    readme = (Path(__file__).resolve().parent.parent.parent / "README.md").read_text(encoding="utf-8")
 
     assert "order plan" in readme and "order place" in readme
     assert "limit-only" in readme or "limit" in readme.lower()
@@ -2096,7 +2096,7 @@ def test_deposit_status_marks_a_pruned_receipt(monkeypatch, ctx):
 
 def test_readme_explains_l1_gating_and_receipts():
     """doc-1."""
-    readme = (Path(__file__).resolve().parent.parent / "README.md").read_text(encoding="utf-8")
+    readme = (Path(__file__).resolve().parent.parent.parent / "README.md").read_text(encoding="utf-8")
 
     assert "receipt" in readme.lower()
     assert "L1 address" in readme or "--l1-address" in readme
@@ -2233,7 +2233,20 @@ def test_modify_carries_a_client_id(monkeypatch, ctx):
 
 def test_readme_documents_modify_and_wrappers():
     """doc-1."""
-    readme = (Path(__file__).resolve().parent.parent / "README.md").read_text(encoding="utf-8")
+    readme = (Path(__file__).resolve().parent.parent.parent / "README.md").read_text(encoding="utf-8")
 
     assert "order modify" in readme
     assert "make order-plan" in readme or "order-plan" in readme
+
+
+def test_python_m_entry_point_runs_the_cli(monkeypatch, capsys):
+    """The package's __main__ shim is exercised, not just the cli module."""
+    import runpy
+    import sys
+
+    monkeypatch.setattr(sys, "argv", ["paradex_cli", "--help"])
+    with pytest.raises(SystemExit) as exit_info:
+        runpy.run_module("paradex_cli", run_name="__main__")
+
+    assert exit_info.value.code == 0
+    assert "usage:" in capsys.readouterr().out

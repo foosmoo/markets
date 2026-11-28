@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from paradex_l1 import (
+from paradex_cli.l1 import (
     FeeData,
     encode_allowance,
     encode_approve,

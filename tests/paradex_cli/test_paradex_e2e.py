@@ -17,9 +17,9 @@ from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 
 import pytest
 
-import paradex_client as pc
-import paradex_credentials as creds
-import paradex_orders as orders
+from paradex_cli import client as pc
+from paradex_cli import credentials as creds
+from paradex_cli import orders
 
 MARKET = "BTC-USD-PERP"
 

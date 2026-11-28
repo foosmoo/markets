@@ -12,8 +12,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from paradex_deposit import DEFAULT_MSG_FEE_ETH, BridgeToken, deposit_calls, parse_eth
-from paradex_l1 import encode_allowance, encode_balance_of
+from paradex_cli.deposit import DEFAULT_MSG_FEE_ETH, BridgeToken, deposit_calls, parse_eth
+from paradex_cli.l1 import encode_allowance, encode_balance_of
 
 # keccak selectors, computed once so this module needs no hashing dependency.
 SELECTOR_MAX_TOTAL_BALANCE = "0x195340751674d780ae5d73ce3af60d7db520303c961a43c646d8567b5a9a1d00"

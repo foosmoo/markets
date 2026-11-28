@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from paradex_deposit import (
+from paradex_cli.deposit import (
     DepositError,
     bridge_tokens,
     build_plan,
@@ -12,7 +12,7 @@ from paradex_deposit import (
     parse_eth,
     plan_to_dict,
 )
-from paradex_l1 import FeeData, GWEI
+from paradex_cli.l1 import FeeData, GWEI
 
 L1 = "0x1111111111111111111111111111111111111111"
 L2 = "0x" + "ab" * 31 + "c"  # synthetic Starknet address, same width as a felt
@@ -308,7 +308,7 @@ def test_falls_back_to_the_legacy_encoding_when_the_multitoken_one_rejects():
 
 
 def test_deposit_calls_include_both_encodings_and_the_right_value():
-    from paradex_deposit import BridgeToken, deposit_calls
+    from paradex_cli.deposit import BridgeToken, deposit_calls
 
     usdc_token = BridgeToken("USDC", 6, USDC.l1_bridge_address, USDC.l1_token_address)
     eth_token = BridgeToken("ETH", 18, ETH.l1_bridge_address, ETH.l1_token_address)
@@ -359,7 +359,7 @@ def test_usdc_plan_reproduces_the_paradex_ui_calldata():
 
 
 def test_deposit_calls_prefer_with_message_when_paraclear_is_known():
-    from paradex_deposit import BridgeToken, deposit_calls
+    from paradex_cli.deposit import BridgeToken, deposit_calls
 
     token = BridgeToken("USDC", 6, USDC.l1_bridge_address, USDC.l1_token_address)
 
@@ -372,14 +372,14 @@ def test_deposit_calls_prefer_with_message_when_paraclear_is_known():
 
 
 def test_default_msg_fee_tracks_gas_price_with_a_floor():
-    from paradex_deposit import MIN_MSG_FEE_WEI, default_msg_fee_wei
+    from paradex_cli.deposit import MIN_MSG_FEE_WEI, default_msg_fee_wei
 
     assert default_msg_fee_wei(1_160_011_480) == 20_000 * 1_160_011_480
     assert default_msg_fee_wei(1) == MIN_MSG_FEE_WEI
 
 
 def test_native_eth_is_routed_through_paraclear_by_placeholder():
-    from paradex_deposit import BridgeToken, deposit_calls
+    from paradex_cli.deposit import BridgeToken, deposit_calls
 
     token = BridgeToken("ETH", 18, ETH.l1_bridge_address, ETH.l1_token_address)
 
