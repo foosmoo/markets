@@ -35,6 +35,10 @@ merges it), then open a PR from `develop` into `main` to release.
 - **Merging is a human step.** Agents open pull requests but never merge them; a
   person reviews and merges. This keeps a human in the loop even though no
   approval is required.
+- **After a `develop` → `main` PR merges, fast-forward `develop` back onto
+  `main`** (`git checkout develop && git merge --ff-only main && git push origin
+  develop`) so the two branches stay identical and the next feature branch starts
+  even.
 - Branch protection is not configured (this is a private repo on a plan without
   it), so the rules above are convention, not enforced. Always target `develop`
   for feature PRs explicitly. Because `develop` is the default branch, tooling
