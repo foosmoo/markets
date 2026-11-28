@@ -18,14 +18,20 @@ PROJECT = HERE / "src" / "paradex_cli"
 def make_echo(target: str, *, project: Path = PROJECT, **variables: str) -> str:
     command = ["make", "-C", str(project), "-n", target]
     command.extend(f"{name}={value}" for name, value in variables.items())
-    result = subprocess.run(command, cwd=HERE, capture_output=True, text=True, check=True)
+    result = subprocess.run(
+        command, cwd=HERE, capture_output=True, text=True, check=True
+    )
     return result.stdout + result.stderr
 
 
 def make_default(project: Path = PROJECT) -> str:
     """`make` with no target prints the default one."""
     result = subprocess.run(
-        ["make", "-C", str(project), "-n"], cwd=HERE, capture_output=True, text=True, check=True
+        ["make", "-C", str(project), "-n"],
+        cwd=HERE,
+        capture_output=True,
+        text=True,
+        check=True,
     )
     return result.stdout + result.stderr
 
@@ -53,7 +59,14 @@ def test_make_order_place_passes_allow_mainnet():
 def test_make_order_wrappers_all_exist():
     printed = make_echo("help-commands")
 
-    for target in ("order-plan", "order-place", "order-show", "order-cancel", "order-cancel-all", "order-modify"):
+    for target in (
+        "order-plan",
+        "order-place",
+        "order-show",
+        "order-cancel",
+        "order-cancel-all",
+        "order-modify",
+    ):
         assert target in printed
 
 

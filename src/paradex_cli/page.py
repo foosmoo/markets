@@ -378,7 +378,9 @@ def render_page(
     # the two should not be able to describe a testnet plan as mainnet.
     chain_id = int(chain)
     is_testnet = chain_id != 1
-    label = NETWORK_LABELS.get(chain_id) or (f"{env.upper()} \u00b7 CHAIN {chain_id}" if env else f"CHAIN {chain_id}")
+    label = NETWORK_LABELS.get(chain_id) or (
+        f"{env.upper()} \u00b7 CHAIN {chain_id}" if env else f"CHAIN {chain_id}"
+    )
     badge = f"{label} \u2014 no real funds" if is_testnet else label
     return (
         _PAGE_TEMPLATE.replace("__PLAN_JSON__", plan_json)
@@ -389,7 +391,9 @@ def render_page(
     )
 
 
-def _handler_for(html: bytes, result: dict[str, Any], on_result: Any) -> type[BaseHTTPRequestHandler]:
+def _handler_for(
+    html: bytes, result: dict[str, Any], on_result: Any
+) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *_args: Any) -> None:  # keep the CLI output clean
             return

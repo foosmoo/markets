@@ -1,4 +1,3 @@
-
 from paradex_cli import bridge
 from paradex_cli.bridge import (
     DEFAULT_PROBE_AMOUNT_ETH,
@@ -24,7 +23,12 @@ ETH = BridgeToken(symbol="ETH", decimals=18, bridge=ETH_BRIDGE, token=NATIVE)
 def encode_string(text):
     raw = text.encode()
     padding = b"\x00" * ((32 - len(raw) % 32) % 32)
-    return "0x" + (32).to_bytes(32, "big").hex() + len(raw).to_bytes(32, "big").hex() + (raw + padding).hex()
+    return (
+        "0x"
+        + (32).to_bytes(32, "big").hex()
+        + len(raw).to_bytes(32, "big").hex()
+        + (raw + padding).hex()
+    )
 
 
 class FakeRpc:
@@ -65,7 +69,11 @@ class FakeRpc:
         return self.head
 
     def get_balance(self, address):
-        return self.bridge_eth if int(address, 16) == int(ETH_BRIDGE, 16) else self.sender_eth
+        return (
+            self.bridge_eth
+            if int(address, 16) == int(ETH_BRIDGE, 16)
+            else self.sender_eth
+        )
 
     def call_uint(self, to, data):
         assert to.lower() == USDC_TOKEN.lower()
@@ -107,13 +115,17 @@ class FakeRpc:
 
 
 def test_eth_bridge_reports_open_when_the_probe_succeeds():
-    health = bridge_health(FakeRpc(), ETH, amount=DEFAULT_PROBE_AMOUNT_ETH, sender=SENDER)
+    health = bridge_health(
+        FakeRpc(), ETH, amount=DEFAULT_PROBE_AMOUNT_ETH, sender=SENDER
+    )
 
     assert health.simulation == "ok"
     assert health.verdict == "open"
     assert health.usable is True
     assert health.cap_display == "1,000,000,000,000.0000 ETH"
-    assert health.notes == ("no deposit events in the last 5,000 blocks (may just be quiet)",)
+    assert health.notes == (
+        "no deposit events in the last 5,000 blocks (may just be quiet)",
+    )
 
 
 def test_erc20_bridge_is_blocked_when_the_probe_reverts_with_an_allowance():
@@ -213,7 +225,9 @@ def test_health_to_dict_is_json_friendly():
     assert data["symbol"] == "ETH"
     assert data["verdict"] == "open"
     assert data["usable"] is True
-    assert data["notes"] == ["no deposit events in the last 5,000 blocks (may just be quiet)"]
+    assert data["notes"] == [
+        "no deposit events in the last 5,000 blocks (may just be quiet)"
+    ]
 
 
 def test_identity_decoder_tolerates_junk():

@@ -36,7 +36,9 @@ def test_make_public_client_builds_for_the_environment(monkeypatch):
 
 def test_make_public_client_defaults_to_the_module_timeout(monkeypatch):
     captured = {}
-    monkeypatch.setattr(pc, "ParadexApiClient", lambda **kwargs: captured.update(kwargs))
+    monkeypatch.setattr(
+        pc, "ParadexApiClient", lambda **kwargs: captured.update(kwargs)
+    )
 
     pc.make_public_client("mainnet")
     try:
@@ -46,7 +48,9 @@ def test_make_public_client_defaults_to_the_module_timeout(monkeypatch):
         captured["http_client"].close()
 
 
-def test_make_authenticated_client_disables_websockets_and_forwards_the_key(monkeypatch):
+def test_make_authenticated_client_disables_websockets_and_forwards_the_key(
+    monkeypatch,
+):
     captured = {}
 
     class Recorder:

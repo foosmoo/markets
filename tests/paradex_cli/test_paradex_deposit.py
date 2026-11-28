@@ -99,7 +99,12 @@ def test_bridge_tokens_reads_dataclasses_and_dicts():
     tokens = bridge_tokens(
         SimpleNamespace(
             bridged_tokens=[
-                {"symbol": "USDC", "decimals": 6, "l1_bridge_address": "0x1", "l1_token_address": "0x2"},
+                {
+                    "symbol": "USDC",
+                    "decimals": 6,
+                    "l1_bridge_address": "0x1",
+                    "l1_token_address": "0x2",
+                },
                 USDC,
                 {"name": "BROKEN"},
             ]
@@ -247,6 +252,7 @@ def test_plan_to_dict_exposes_wallet_ready_transactions():
     assert data["max_cost_eth"] == "0.0044"
     assert data["steps"][1]["gas"] == 100_000
 
+
 class RevertingDepositRpc(FakeRpc):
     """Simulates the revert a pending approve causes on the deposit simulation."""
 
@@ -270,7 +276,9 @@ def test_pending_approve_falls_back_to_a_conservative_gas_limit():
 def test_failed_simulation_without_a_pending_approve_is_fatal():
     rpc = RevertingDepositRpc(usdc_balance=1_000_000_000, allowance=1_000_000_000)
 
-    with pytest.raises(DepositError, match="cannot estimate gas for deposit USDC") as excinfo:
+    with pytest.raises(
+        DepositError, match="cannot estimate gas for deposit USDC"
+    ) as excinfo:
         plan(rpc)
     assert "deposit cap" in str(excinfo.value)
 
@@ -366,7 +374,9 @@ def test_deposit_calls_prefer_with_message_when_paraclear_is_known():
     without = deposit_calls(token, 1_000_000, L2, MSG_FEE)
     assert without[0].data.startswith("0x0efe6a8b")
 
-    with_paraclear = deposit_calls(token, 1_000_000, REAL_L2, MSG_FEE, paraclear=PARACLEAR)
+    with_paraclear = deposit_calls(
+        token, 1_000_000, REAL_L2, MSG_FEE, paraclear=PARACLEAR
+    )
     assert with_paraclear[0].data == UI_CALLDATA_1_USDC
     assert with_paraclear[1].data.startswith("0x0efe6a8b")
 
@@ -386,7 +396,9 @@ def test_native_eth_is_routed_through_paraclear_by_placeholder():
     calls = deposit_calls(token, 10**15, L2, MSG_FEE, paraclear=PARACLEAR)
 
     assert calls[0].data.startswith("0xbe58b18e")  # depositWithMessage, first
-    assert ETH.l1_token_address.lower()[2:] in calls[0].data.lower()  # placeholder token
+    assert (
+        ETH.l1_token_address.lower()[2:] in calls[0].data.lower()
+    )  # placeholder token
     assert all(call.value_wei == 10**15 + MSG_FEE for call in calls)
 
 

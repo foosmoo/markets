@@ -74,7 +74,9 @@ def test_price_must_be_a_multiple_of_the_tick():
 
 def test_price_mark_uses_the_mark():
     """ord-5: --price mark takes the mark and the preview says so."""
-    prepared = orders.prepare(request(price="mark"), spec=spec(), mark=Decimal("52000.0"))
+    prepared = orders.prepare(
+        request(price="mark"), spec=spec(), mark=Decimal("52000.0")
+    )
 
     assert prepared.price == Decimal("52000.0")
     assert prepared.price_source == "mark"
@@ -93,7 +95,10 @@ def test_client_id_is_generated_or_honoured():
     assert generated and generated != orders.resolve_client_id(None)
 
     assert orders.resolve_client_id("my-retry-id") == "my-retry-id"
-    assert orders.prepare(request(client_id="my-retry-id"), spec=spec()).client_id == "my-retry-id"
+    assert (
+        orders.prepare(request(client_id="my-retry-id"), spec=spec()).client_id
+        == "my-retry-id"
+    )
 
 
 def test_reduce_only_reaches_the_order():
@@ -118,7 +123,11 @@ def test_preview_reports_notional_and_collateral():
 def test_find_market_reads_the_spec_and_rejects_an_unknown_one():
     """cli-5 support: the market spec comes from /markets, unknown markets raise."""
     results = [
-        {"symbol": "ETH-USD-PERP", "order_size_increment": "0.01", "price_tick_size": "0.1"},
+        {
+            "symbol": "ETH-USD-PERP",
+            "order_size_increment": "0.01",
+            "price_tick_size": "0.1",
+        },
         {
             "symbol": "BTC-USD-PERP",
             "order_size_increment": "0.00001",
@@ -143,7 +152,9 @@ def test_side_is_validated():
 
 def test_price_mark_is_snapped_to_the_tick():
     """ord-5: a mark that is off-tick is rounded to a valid price, not rejected."""
-    prepared = orders.prepare(request(price="mark"), spec=spec(), mark=Decimal("52000.123456"))
+    prepared = orders.prepare(
+        request(price="mark"), spec=spec(), mark=Decimal("52000.123456")
+    )
 
     assert prepared.price == Decimal("52000.1")
     assert prepared.price_source == "mark"
