@@ -118,6 +118,11 @@ def validate_size(spec: MarketSpec, size: Any) -> Decimal:
         raise ValueError(
             f"size {value} is not a multiple of {spec.symbol}'s order size increment {spec.size_increment}"
         )
+    # Price-independent, so this one is safe to check locally. The minimum
+    # notional is not: it is defined against the mark (or spot), not the limit
+    # price, and guessing would reject valid resting orders.
+    if spec.max_order_size is not None and value > spec.max_order_size:
+        raise ValueError(f"size {value} exceeds {spec.symbol}'s maximum order size {spec.max_order_size}")
     return value
 
 

@@ -1059,6 +1059,37 @@ def cmd_order_place(ctx: Context, args: argparse.Namespace) -> Output:
     return Output(data=data, message=message)
 
 
+def cmd_order_modify(ctx: Context, args: argparse.Namespace) -> Output:
+    api, prepared, free_collateral, kind = _build_order_context(ctx, args)
+    data = orders.preview(prepared, free_collateral=free_collateral)
+    data["key_kind"] = kind
+    data["order_id"] = args.order_id
+
+    if args.dry_run:
+        message = "dry run: no modification is submitted\n\n" + _render_order_preview(data)
+        if kind == "main":
+            message += "\n\n" + MAIN_KEY_WARNING
+        return Output(data=data, message=message)
+
+    result = api.modify_order(args.order_id, prepared.order)
+    result = result if isinstance(result, dict) else jsonable(result)
+    data["result"] = result
+
+    message = "\n".join(
+        [
+            "order modified",
+            f"order id       {args.order_id}",
+            f"status         {result.get('status') or '-'}",
+            f"client id      {data['client_id']}",
+            "",
+            _render_order_preview(data),
+        ]
+    )
+    if kind == "main":
+        message += "\n\n" + MAIN_KEY_WARNING
+    return Output(data=data, message=message)
+
+
 def cmd_order_show(ctx: Context, args: argparse.Namespace) -> Output:
     credential = _load_credential(ctx)
     client = make_authenticated_client(ctx.env, credential, ctx.timeout)
@@ -2140,6 +2171,20 @@ def build_parser() -> argparse.ArgumentParser:
     _add_order_arguments(order_place)
     _add_write_arguments(order_place)
     order_place.set_defaults(func=cmd_order_place)
+
+    order_modify = order_sub.add_parser(
+        "modify",
+        help="replace an open limit order (use --dry-run to preview)",
+        description=(
+            "Builds the replacement with the same checks as `place`, then submits it against an "
+            "existing order id. It replaces the whole order, not a partial patch; --dry-run previews."
+        ),
+    )
+    order_modify.add_argument("order_id", help="order id to modify")
+    _add_order_arguments(order_modify)
+    order_modify.add_argument("--dry-run", action="store_true", help="validate and preview without submitting")
+    _add_write_arguments(order_modify)
+    order_modify.set_defaults(func=cmd_order_modify)
 
     order_show = order_sub.add_parser("show", help="show one order by id")
     order_show.add_argument("order_id", help="order id")

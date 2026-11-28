@@ -37,6 +37,7 @@ endef
 
 .PHONY: help-commands cli auth auth-check auth-migrate markets summary bbo orderbook klines system \
         account balances positions orders fills options option \
+        order-plan order-place order-modify order-show order-cancel order-cancel-all \
         deposit-check deposit-plan deposit-page deposit-status deposit-watch
 
 help-commands:
@@ -54,6 +55,11 @@ help-commands:
 	@echo "  make system [CONFIG=1]"
 	@echo "  make account | balances"
 	@echo "  make positions [MARKET=SYM] [ALL=1] | orders [MARKET=SYM] | fills [MARKET=SYM] [LIMIT=N]"
+	@echo "  make order-plan MARKET=SYM SIDE=buy|sell SIZE=N [PRICE=P|mark] [REDUCE_ONLY=1]"
+	@echo "  make order-place  (same) [ALLOW_MAINNET=1]"
+	@echo "  make order-modify ORDER_ID=... MARKET=SYM SIDE=buy|sell SIZE=N [DRY_RUN=1] [ALLOW_MAINNET=1]"
+	@echo "  make order-show ORDER_ID=... | order-cancel ORDER_ID=... [ALLOW_MAINNET=1]"
+	@echo "  make order-cancel-all [MARKET=SYM] [ALLOW_MAINNET=1]"
 	@echo "  make options [UNDERLYING=BTC,ETH] [TYPE=C,P] [EXPIRY=YYYY-MM-DD]"
 	@echo "               [MIN_DTE=N] [MAX_DTE=N] [STRIKE=MIN-MAX] [SORT=expiry] [LIMIT=N]"
 	@echo "  make option SYMBOL=BTC-USD-11DEC26-55000-C"
@@ -108,6 +114,29 @@ positions:
 
 orders:
 	$(call run,$(CLI) orders$(if $(MARKET), --market $(MARKET)))
+
+order-plan:
+	@[ -n "$(MARKET)" ] && [ -n "$(SIDE)" ] && [ -n "$(SIZE)" ] || { echo 'usage: make order-plan MARKET=SYM SIDE=buy|sell SIZE=N [PRICE=P|mark] [REDUCE_ONLY=1]'; exit 1; }
+	$(call run,$(CLI) order plan --market $(MARKET) --side $(SIDE) --size $(SIZE)$(if $(PRICE), --price $(PRICE))$(if $(REDUCE_ONLY), --reduce-only))
+
+order-place:
+	@[ -n "$(MARKET)" ] && [ -n "$(SIDE)" ] && [ -n "$(SIZE)" ] || { echo 'usage: make order-place MARKET=SYM SIDE=buy|sell SIZE=N [PRICE=P|mark] [REDUCE_ONLY=1] [ALLOW_MAINNET=1]'; exit 1; }
+	$(call run,$(CLI) order place --market $(MARKET) --side $(SIDE) --size $(SIZE)$(if $(PRICE), --price $(PRICE))$(if $(REDUCE_ONLY), --reduce-only)$(if $(ALLOW_MAINNET), --allow-mainnet))
+
+order-modify:
+	@[ -n "$(ORDER_ID)" ] && [ -n "$(MARKET)" ] && [ -n "$(SIDE)" ] && [ -n "$(SIZE)" ] || { echo 'usage: make order-modify ORDER_ID=... MARKET=SYM SIDE=buy|sell SIZE=N [PRICE=P|mark] [DRY_RUN=1] [ALLOW_MAINNET=1]'; exit 1; }
+	$(call run,$(CLI) order modify $(ORDER_ID) --market $(MARKET) --side $(SIDE) --size $(SIZE)$(if $(PRICE), --price $(PRICE))$(if $(REDUCE_ONLY), --reduce-only)$(if $(DRY_RUN), --dry-run)$(if $(ALLOW_MAINNET), --allow-mainnet))
+
+order-show:
+	@[ -n "$(ORDER_ID)" ] || { echo 'usage: make order-show ORDER_ID=...'; exit 1; }
+	$(call run,$(CLI) order show $(ORDER_ID))
+
+order-cancel:
+	@[ -n "$(ORDER_ID)" ] || { echo 'usage: make order-cancel ORDER_ID=... [ALLOW_MAINNET=1]'; exit 1; }
+	$(call run,$(CLI) order cancel $(ORDER_ID)$(if $(ALLOW_MAINNET), --allow-mainnet))
+
+order-cancel-all:
+	$(call run,$(CLI) order cancel-all$(if $(MARKET), --market $(MARKET))$(if $(ALLOW_MAINNET), --allow-mainnet))
 
 fills:
 	$(call run,$(CLI) fills$(if $(MARKET), --market $(MARKET))$(if $(LIMIT), --limit $(LIMIT)))
