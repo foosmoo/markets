@@ -38,9 +38,9 @@ def test_make_public_client_defaults_to_the_module_timeout(monkeypatch):
     captured = {}
     monkeypatch.setattr(pc, "ParadexApiClient", lambda **kwargs: captured.update(kwargs))
 
-    pc.make_public_client("prod")
+    pc.make_public_client("mainnet")
     try:
-        assert captured["env"] == "prod"
+        assert captured["env"] == "prod"  # sdk-2: our mainnet, the SDK's literal
         assert captured["http_client"].timeout == httpx.Timeout(pc.DEFAULT_TIMEOUT)
     finally:
         captured["http_client"].close()
@@ -56,16 +56,23 @@ def test_make_authenticated_client_disables_websockets_and_forwards_the_key(monk
     monkeypatch.setattr(pc, "ParadexL2", Recorder)
     credential = Credential(l2_address="0xabc", l2_private_key="0xdef")
 
-    result = pc.make_authenticated_client("prod", credential, timeout=9.0)
+    result = pc.make_authenticated_client("mainnet", credential, timeout=9.0)
     try:
         assert isinstance(result, Recorder)
-        assert captured["env"] == "prod"
+        assert captured["env"] == "prod"  # sdk-2
         assert captured["l2_address"] == "0xabc"
         assert captured["l2_private_key"] == "0xdef"
         assert captured["ws_enabled"] is False
         assert captured["http_client"].timeout == httpx.Timeout(9.0)
     finally:
         captured["http_client"].close()
+
+
+def test_sdk_env_maps_mainnet_to_prod():
+    """sdk-1: the SDK only accepts prod/testnet/nightly, so mainnet must translate."""
+    assert pc.sdk_env("mainnet") == "prod"
+    assert pc.sdk_env("testnet") == "testnet"
+    assert pc.sdk_env("nightly") == "nightly"
 
 
 @dataclass

@@ -34,7 +34,7 @@ _PAGE_TEMPLATE = """<!doctype html>
             border-radius: 6px; background: #8881; font-weight: 600; }
   .envbar { color: #fff; padding: .45rem .8rem; border-radius: 6px;
             font-weight: 700; letter-spacing: .06em; display: inline-block; }
-  body.env-prod .envbar { background: #1d4ed8; }
+  body.env-mainnet .envbar { background: #1d4ed8; }
   body.env-testnet .envbar { background: #b45309; }
   body.env-testnet #status { border-color: #b45309; }
   body.env-testnet dl { border-left: 4px solid #b45309; padding-left: .75rem; }
@@ -384,7 +384,7 @@ def render_page(
         _PAGE_TEMPLATE.replace("__PLAN_JSON__", plan_json)
         .replace("__CHAIN_ID__", json.dumps(hex(int(chain))))
         .replace("__ETHERSCAN__", json.dumps(etherscan_base or ""))
-        .replace("__BODY_CLASS__", "env-testnet" if is_testnet else "env-prod")
+        .replace("__BODY_CLASS__", "env-testnet" if is_testnet else "env-mainnet")
         .replace("__ENV_BADGE__", badge)
     )
 
