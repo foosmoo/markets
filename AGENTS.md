@@ -8,7 +8,7 @@ Three standalone Python 3.14 projects, each with its own virtualenv:
 
 - `rebalance-arb/` — NDX rebalance flow scanner.
 - `ibp/` — Binance BTCUSDT 5-minute session slicer.
-- `paradex-cli/` — read-only Paradex REST client.
+- `paradex-cli/` — Paradex REST client, deposit planner and limit-order CLI.
 
 Each has `make install`, `make test`, and (where applicable) `make run`. Coverage
 settings live in that project's `.coveragerc`. Run commands from inside the
