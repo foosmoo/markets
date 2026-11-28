@@ -171,8 +171,8 @@ def summarize_window(slice_df: pd.DataFrame, hours: float) -> dict[str, float]:
         }
     o = float(slice_df["open"].iloc[0])
     c = float(slice_df["close"].iloc[-1])
-    h = float(slice_df["high"].max())
-    l = float(slice_df["low"].min())
+    high = float(slice_df["high"].max())
+    low = float(slice_df["low"].min())
     q_vol = float(slice_df["quote_vol"].sum())
     tb_vol = float(slice_df["taker_buy_quote"].sum())
 
@@ -180,7 +180,7 @@ def summarize_window(slice_df: pd.DataFrame, hours: float) -> dict[str, float]:
         "open": o,
         "close": c,
         "ret_pct": ((c - o) / o) * 100.0,
-        "range_pct": ((h - l) / o) * 100.0,
+        "range_pct": ((high - low) / o) * 100.0,
         "vol_m_per_hr": (q_vol / 1e6) / max(hours, 0.0833),
         "taker_buy_pct": (tb_vol / q_vol * 100.0) if q_vol > 0 else np.nan,
     }
@@ -476,5 +476,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-
-

@@ -68,9 +68,6 @@ class FakeApi:
     def fetch_transfers(self, params=None):
         return self._get("transfers", params)
 
-    def fetch_system_config(self):
-        return self._get("config")
-
     def fetch_onboarding(self, params=None):
         return self._get("onboarding", params)
 
