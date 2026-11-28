@@ -25,26 +25,7 @@ updates:
           - "minor"
           - "patch"
 
-  # rebalance-arb — NDX rebalance flow scanner
-  - package-ecosystem: "pip"
-    directory: "/rebalance-arb"
-    target-branch: "develop"
-    schedule:
-      interval: "weekly"
-    commit-message:
-      prefix: "chore"
-      include: "scope"
-    labels:
-      - "dependencies"
-    groups:
-      rebalance-arb-minor-patch:
-        patterns:
-          - "*"
-        update-types:
-          - "minor"
-          - "patch"
-
-  # paradex-cli — root package under src/paradex_cli, pinned in /requirements.txt
+  # root Python deps for the src/ packages, pinned in /requirements.txt
   - package-ecosystem: "pip"
     directory: "/"
     target-branch: "develop"
@@ -56,7 +37,7 @@ updates:
     labels:
       - "dependencies"
     groups:
-      paradex-cli-minor-patch:
+      root-python-minor-patch:
         patterns:
           - "*"
         update-types:

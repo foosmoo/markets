@@ -3,8 +3,8 @@
 - **Slug:** src-tests-restructure
 - **Project:** monorepo (`paradex-cli` first)
 - **Date:** 2026-11-28
-- **Status:** PR 1 built and verified; PRs 2-3 pending (see Delivery).
-- **PRs:** 1 of 3 — `paradex-cli`; then `rebalance-arb`, then `ibp`.
+- **Status:** PRs 1-2 built and verified; PR 3 (`ibp`) pending.
+- **PRs:** `paradex-cli` (done), `rebalance-arb` (done), `ibp` (pending).
 
 ## Request
 
@@ -70,8 +70,10 @@ Prefixes: `layout-*`, `pkg-*`, `tool-*`, `doc-*`, `suite-1`.
 
 **Subsequent PRs (tracked here, not built)**
 
-- `rebalance-arb`: `src/rebalance_arb/`, `tests/rebalance_arb/`, console script
-  `rebalance-arb`, deps merged into root.
+- `rebalance-arb`: **done** — `src/rebalance_arb/`, `tests/rebalance_arb/`,
+  `Makefile` (`help` default, `test`, `coverage`, `coverage-html`, `run`),
+  console script `rebalance-arb`, deps folded into the root set; the old
+  `rebalance-arb/` directory is gone.
 - `ibp`: `src/ibp/`, `tests/ibp/`, console script `ibp`, data dir at the repo
   root with an env override.
 - Final AGENTS.md/README state: three packages, one venv, no per-project dirs.
@@ -105,6 +107,7 @@ Prefixes: `layout-*`, `pkg-*`, `tool-*`, `doc-*`, `suite-1`.
 | --- | --- | --- |
 | layout-1, layout-2, pkg-1, pkg-2, tool-1, tool-2, tool-3, doc-1, doc-2 | make test / manual | pass |
 | suite-1 | `make test`, `make coverage` | pass — 281 passed, 1 skipped; 94%; `paradex_l1` and `page` 100% |
+| PR 2 (rebalance-arb) | `make test`, `make -C src/rebalance_arb help`, console script | pass — 28 passed; console script and `python -m` run; coverage 78% (existing code, surfaced for the first time) |
 
 ## Build log
 
@@ -112,13 +115,19 @@ Prefixes: `layout-*`, `pkg-*`, `tool-*`, `doc-*`, `suite-1`.
   PRs after confirming the three projects' imports and path assumptions.
 - PR 1: moved with `git mv`; rewrote imports; added `__init__`/`__main__`; root
   `pyproject.toml`, root `Makefile` and `requirements.txt`, plus
-  `src/paradex_cli/Makefile` for the project targets; moved specs
+  `src/<pkg>/Makefile` for the project targets; moved specs
   to `docs/specs/`; updated README/AGENTS/Dependabot; removed the old dir.
 - A first import rewrite dropped line endings and concatenated adjacent
   imports; restored from the index and redid it newline-safely before running
   the suite.
 - Verified: console script and `python -m` both run; `make test`, `make
   coverage`, `make run` and a wrapper all work; `__main__` is covered by a test.
+- PR 2: moved rebalance-arb the same way; added its `Makefile` (`help`
+  default) and console script; folded its deps into `requirements.txt`. The
+  root `coverage` loop caught a missing `coverage` target in the new project
+  Makefile, which was fixed. Two test files sharing the basename
+  `test_make_targets.py` collided under pytest's default import mode; the test
+  directories are now packages (`tests/__init__.py` etc.), so names are unique.
 - Revised after review: the CLI wrappers moved from a root `commands.mk`
   (included by the root Makefile) into `src/paradex_cli/Makefile`, owned by the
   package. The root Makefile now only aggregates, and the wrappers run as
