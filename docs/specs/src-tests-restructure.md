@@ -3,8 +3,8 @@
 - **Slug:** src-tests-restructure
 - **Project:** monorepo (`paradex-cli` first)
 - **Date:** 2026-11-28
-- **Status:** PRs 1-2 built and verified; PR 3 (`ibp`) pending.
-- **PRs:** `paradex-cli` (done), `rebalance-arb` (done), `ibp` (pending).
+- **Status:** all three staged PRs built and verified.
+- **PRs:** `paradex-cli`, `rebalance-arb`, `ibp` (all done).
 
 ## Request
 
@@ -74,8 +74,10 @@ Prefixes: `layout-*`, `pkg-*`, `tool-*`, `doc-*`, `suite-1`.
   `Makefile` (`help` default, `test`, `coverage`, `coverage-html`, `run`),
   console script `rebalance-arb`, deps folded into the root set; the old
   `rebalance-arb/` directory is gone.
-- `ibp`: `src/ibp/`, `tests/ibp/`, console script `ibp`, data dir at the repo
-  root with an env override.
+- `ibp`: **done** — `src/ibp/`, `tests/ibp/`, `Makefile`, console script `ibp`;
+  runtime data moves to the repo-root `data/` (override `IBP_DATA_DIR`), and the
+  existing local kline cache was carried over. Its dependencies were already in
+  the shared root set.
 - Final AGENTS.md/README state: three packages, one venv, no per-project dirs.
 
 ## Test plan
@@ -91,8 +93,8 @@ Prefixes: `layout-*`, `pkg-*`, `tool-*`, `doc-*`, `suite-1`.
 
 ## Risks and deferred work
 
-- **One venv replaces three.** PR 1 installs only the paradex deps; PRs 2-3 grow
-  the same venv. Until then, the other two projects still use their own.
+- **One venv replaced three.** All runtime dependencies now live in the root
+  `requirements.txt`; the old project venvs are gone.
 - **The old `paradex-cli/.venv` was removed.** Anyone with a shell/script
   pointing into it must use the root `.venv`.
 - **`paradex-cli/` no longer exists.** The specs moved to `docs/specs/`.
@@ -108,6 +110,7 @@ Prefixes: `layout-*`, `pkg-*`, `tool-*`, `doc-*`, `suite-1`.
 | layout-1, layout-2, pkg-1, pkg-2, tool-1, tool-2, tool-3, doc-1, doc-2 | make test / manual | pass |
 | suite-1 | `make test`, `make coverage` | pass — 281 passed, 1 skipped; 94%; `paradex_l1` and `page` 100% |
 | PR 2 (rebalance-arb) | `make test`, `make -C src/rebalance_arb help`, console script | pass — 28 passed; console script and `python -m` run; coverage 78% (existing code, surfaced for the first time) |
+| PR 3 (ibp) | `make test`, `make -C src/ibp help`, console script | pass — 8 passed; console script runs the slicer; coverage 69% (existing code, surfaced for the first time) |
 
 ## Build log
 
@@ -128,6 +131,12 @@ Prefixes: `layout-*`, `pkg-*`, `tool-*`, `doc-*`, `suite-1`.
   Makefile, which was fixed. Two test files sharing the basename
   `test_make_targets.py` collided under pytest's default import mode; the test
   directories are now packages (`tests/__init__.py` etc.), so names are unique.
+- PR 3: moved ibp the same way. `DATA_DIR` now resolves to `<repo>/data`
+  (override `IBP_DATA_DIR`), and the local kline cache in `ibp/data` was moved
+  there. `ibp`'s `main()` takes no arguments and has no `--help`; that is
+  pre-existing behaviour and the move preserves it. The final suite is 319
+  passed, 1 skipped; per-project coverage is paradex 94%, rebalance 78%, ibp 69%
+  (the latter two are existing code, surfaced for the first time).
 - Revised after review: the CLI wrappers moved from a root `commands.mk`
   (included by the root Makefile) into `src/paradex_cli/Makefile`, owned by the
   package. The root Makefile now only aggregates, and the wrappers run as

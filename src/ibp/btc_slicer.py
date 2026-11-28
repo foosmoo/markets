@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import time
 from datetime import date, datetime, timedelta, timezone
 from functools import cache
@@ -26,7 +27,10 @@ import requests
 BINANCE_KLINES_URL: Final[str] = "https://data-api.binance.vision/api/v3/klines"
 NY_TZ: Final[str] = "America/New_York"
 NY_ZONE: Final[ZoneInfo] = ZoneInfo(NY_TZ)
-DATA_DIR: Final[Path] = Path(__file__).resolve().parent / "data"
+# Data lives at the repository root (gitignored); override with IBP_DATA_DIR.
+DATA_DIR: Final[Path] = Path(
+    os.environ.get("IBP_DATA_DIR", Path(__file__).resolve().parents[2] / "data")
+)
 RTH_OPEN_MINS: Final[int] = 9 * 60 + 30
 RTH_CLOSE_MINS: Final[int] = 16 * 60
 

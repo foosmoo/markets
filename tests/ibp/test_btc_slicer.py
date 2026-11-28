@@ -5,8 +5,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-import btc_slicer
-from btc_slicer import NY_TZ, assign_sessions, build_daily_session_table, persist_run, print_live_tracker
+from ibp import btc_slicer
+from ibp.btc_slicer import NY_TZ, assign_sessions, build_daily_session_table, persist_run, print_live_tracker
 
 
 def make_klines(start_et: str, end_et: str) -> pd.DataFrame:
