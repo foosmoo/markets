@@ -27,11 +27,14 @@ Long-lived branches:
 - `develop` — the default and integration branch. All feature PRs target it.
 - `feat/*`, `fix/*`, `chore/*` — short-lived branches cut from `develop`.
 
-Flow: cut a short-lived branch from `develop`, open a PR into `develop`, merge it,
-then open a PR from `develop` into `main` to release.
+Flow: cut a short-lived branch from `develop`, open a PR into `develop` (a person
+merges it), then open a PR from `develop` into `main` to release.
 
 - Feature → `develop` and `develop` → `main` are both pull requests. A PR is
   required; approvals are not required at this stage.
+- **Merging is a human step.** Agents open pull requests but never merge them; a
+  person reviews and merges. This keeps a human in the loop even though no
+  approval is required.
 - Branch protection is not configured (this is a private repo on a plan without
   it), so the rules above are convention, not enforced. Always target `develop`
   for feature PRs explicitly. Because `develop` is the default branch, tooling
