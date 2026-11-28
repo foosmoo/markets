@@ -11,6 +11,7 @@ from typing import Any, cast
 
 import httpx
 from paradex_py import ParadexL2
+from paradex_py.account.utils import private_to_stark_key
 from paradex_py.api.api_client import ParadexApiClient
 from paradex_py.environment import Environment
 
@@ -54,6 +55,27 @@ def make_authenticated_client(
         ws_enabled=False,
         http_client=_http_client(timeout),
     )
+
+
+def key_kind(client: Any, credential: Credential) -> str:
+    """Classify the stored L2 key against the account: ``main``, ``subkey`` or ``unknown``.
+
+    A main signer's public key resolves on ``GET /onboarding`` to the account's own
+    address; a registered subkey resolves elsewhere (see ``ParadexL2``: for a
+    subkey the address is the main account's, the key is not). Best-effort: a
+    lookup failure yields ``unknown`` rather than blocking a write, and no key
+    material is ever printed.
+    """
+    try:
+        public_key = private_to_stark_key(int(credential.l2_private_key, 16))
+        api = getattr(client, "api_client", client)
+        info = api.fetch_onboarding({"account_signer_type": "starknet", "public_key": hex(public_key)})
+        address = info.get("address") if isinstance(info, dict) else None
+        if not isinstance(address, str) or not address:
+            return "unknown"
+        return "main" if int(address, 16) == int(credential.l2_address, 16) else "subkey"
+    except Exception:
+        return "unknown"
 
 
 def jsonable(value: Any) -> Any:

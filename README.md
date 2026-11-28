@@ -66,7 +66,7 @@ Only NYSE sessions appear in the daily table: holidays are skipped, 13:00 early 
 
 ## paradex-cli
 
-Read-only command-line client for the [Paradex](https://app.paradex.trade) REST API, built on the official `paradex-py` SDK. It covers public market data plus the account data behind an L2 key; it cannot place, amend, or cancel orders and cannot move funds.
+Command-line client for the [Paradex](https://app.paradex.trade) REST API, built on the official `paradex-py` SDK. It covers public market data and the account data behind an L2 key, and — since the order lifecycle landed — places and cancels **limit** orders. Writes refuse mainnet without `--allow-mainnet`.
 
 ```bash
 cd paradex-cli
@@ -138,6 +138,11 @@ Writes refuse to run against mainnet unless `--allow-mainnet` is passed: a testn
 | `balances` | Token balances |
 | `positions [--market M] [--all]` | Open positions (closed only with `--all`) |
 | `orders [--market M]` | Open orders |
+| `order plan --market M --side buy\|sell --size N [--price P\|mark]` | Validate a limit order and print the preview; sends nothing |
+| `order place --market M --side buy\|sell --size N [--price P\|mark] [--client-id ID] [--reduce-only] [--allow-mainnet]` | Same checks, then submit the limit order |
+| `order show ORDER_ID` | One order's market, side, size, price and status |
+| `order cancel ORDER_ID [--allow-mainnet]` | Cancel one order |
+| `order cancel-all [--market M] [--allow-mainnet]` | Cancel every open order, optionally for one market |
 | `fills [--market M] [--limit N] [--start ...] [--end ...]` | Recent fills, newest pages first |
 | `system [--config]` | System status, server time, and optionally chain config |
 | `options list [--underlying BTC,ETH] [--type C,P] [--expiry DATE] [--min-dte N] [--max-dte N] [--strike MIN-MAX] [--sort expiry\|strike\|symbol] [--limit N]` | Filter the option chain (11k+ markets on testnet) |
@@ -149,6 +154,19 @@ Writes refuse to run against mainnet unless `--allow-mainnet` is passed: a testn
 | `deposit watch [--watch-timeout S] [--interval S]` | Poll until the deposit lands on L2 or the timeout expires |
 
 Every command prints a table (or key/value block) by default; add `--json` for the raw API payload. `auth status --check` makes one authenticated request and exits non-zero if the key is rejected.
+
+### Placing and cancelling orders
+
+`order` is the first write capability. It is **limit-only** on purpose: every testnet book is empty (marks and IVs but no bids or offers), so a market order would have nothing to hit. A `--type market` request is rejected with that reason.
+
+- `order plan` runs the same validation as `order place` and prints the preview — market, side, size, price, notional, the client id, and the account's free collateral — without sending anything. `order place` then submits exactly what the preview showed. There is no flag that skips the preview; the two-command split is the gate.
+- `--size` is in the market's own size units, checked against the market's `order_size_increment`; `--price` is checked against `price_tick_size`. `--price mark` uses the current mark price and the preview says the price came from the mark.
+- Every submit carries a `client_id`: generated and printed when omitted, or supply `--client-id` to reuse one across a retry. `--reduce-only` is passed through.
+- On mainnet, `order place`, `order cancel` and `order cancel-all` need `--allow-mainnet` (see the guard above); the reads — `order plan` and `order show` — never do.
+- Every order command reports the signing key kind. When the stored key is the account's **main signer**, it warns that the key can also withdraw and transfer, and continues. It never blocks, and no key material is printed. A registered subkey reports no warning.
+- `order modify` is not implemented; cancel and replace covers it for now. Market orders, stop/TP/SL and MMP are out of scope.
+
+`order place` does not calculate margin — the free-collateral figure is a report, not a guarantee. If Paradex rejects the order, the API error is printed and the exit code is non-zero. The live end-to-end test (`PARADEX_E2E=1`) places and cancels a real resting order on testnet.
 
 ### Funding the account
 

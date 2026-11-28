@@ -21,9 +21,11 @@ from typing import Any, Callable, Sequence
 
 import httpx
 
+import paradex_orders as orders
 from paradex_client import (
     DEFAULT_TIMEOUT,
     jsonable,
+    key_kind,
     make_authenticated_client,
     make_public_client,
 )
@@ -952,6 +954,157 @@ def cmd_orders(ctx: Context, args: argparse.Namespace) -> Output:
     )
 
 
+# ---------------------------------------------------------------------------
+# Order lifecycle (the first write capability)
+# ---------------------------------------------------------------------------
+
+MAIN_KEY_WARNING = (
+    "warning: this key is the account's main signer; it can withdraw and transfer, "
+    "not just trade. A registered subkey would be safer for trading."
+)
+
+
+def _order_request(args: argparse.Namespace) -> orders.OrderRequest:
+    return orders.OrderRequest(
+        market=args.market,
+        side=args.side,
+        size=args.size,
+        price=args.price,
+        type=getattr(args, "type", "limit"),
+        client_id=args.client_id,
+        reduce_only=args.reduce_only,
+    )
+
+
+def _build_order_context(
+    ctx: Context, args: argparse.Namespace
+) -> tuple[Any, orders.PreparedOrder, str | None, str]:
+    """Shared validation and preview for `order plan` and `order place`.
+
+    One path, so a preview cannot disagree with what is submitted: both build the
+    order here, and only `place` goes on to submit it. Returns the API client, the
+    prepared order, the account's free collateral and the signing key kind.
+    """
+    credential = _load_credential(ctx)
+    client = make_authenticated_client(ctx.env, credential, ctx.timeout)
+    api = _api(client)
+
+    markets = api.fetch_markets({"market": args.market})
+    spec = orders.find_market(markets.get("results") or [], args.market)
+
+    mark = None
+    if (args.price or "").strip().lower() == orders.PRICE_MARK:
+        summary = api.fetch_markets_summary({"market": args.market})
+        row = (summary.get("results") or [{}])[0]
+        mark = row.get("mark_price")
+        if mark in (None, ""):
+            raise ValueError(f"no mark price for {args.market}; pass --price explicitly")
+
+    account = api.fetch_account_summary()
+    free_collateral = str(getattr(account, "free_collateral", "") or "") or None
+
+    prepared = orders.prepare(_order_request(args), spec=spec, mark=mark)
+    return api, prepared, free_collateral, key_kind(client, credential)
+
+
+def _render_order_preview(data: dict) -> str:
+    price = data["price"] + ("  (from mark)" if data["price_source"] == "mark" else "")
+    return "\n".join(
+        [
+            f"market         {data['market']}",
+            f"side           {data['side']}",
+            f"type           {data['type']}  {data['instruction']}",
+            f"size           {data['size']}",
+            f"price          {price}",
+            f"notional       {data['notional']}",
+            f"client id      {data['client_id']}",
+            f"reduce only    {data['reduce_only']}",
+            f"free collat.   {data['free_collateral'] or '-'}",
+            f"key kind       {data['key_kind']}",
+        ]
+    )
+
+
+def cmd_order_plan(ctx: Context, args: argparse.Namespace) -> Output:
+    _, prepared, free_collateral, kind = _build_order_context(ctx, args)
+    data = orders.preview(prepared, free_collateral=free_collateral)
+    data["key_kind"] = kind
+    message = "plan only: no order is submitted\n\n" + _render_order_preview(data)
+    if kind == "main":
+        message += "\n\n" + MAIN_KEY_WARNING
+    return Output(data=data, message=message)
+
+
+def cmd_order_place(ctx: Context, args: argparse.Namespace) -> Output:
+    api, prepared, free_collateral, kind = _build_order_context(ctx, args)
+    result = api.submit_order(prepared.order)
+    result = result if isinstance(result, dict) else jsonable(result)
+
+    data = orders.preview(prepared, free_collateral=free_collateral)
+    data["key_kind"] = kind
+    data["result"] = result
+
+    message = "\n".join(
+        [
+            "order submitted",
+            f"order id       {result.get('id') or '-'}",
+            f"status         {result.get('status') or '-'}",
+            f"client id      {data['client_id']}",
+            "",
+            _render_order_preview(data),
+        ]
+    )
+    if kind == "main":
+        message += "\n\n" + MAIN_KEY_WARNING
+    return Output(data=data, message=message)
+
+
+def cmd_order_show(ctx: Context, args: argparse.Namespace) -> Output:
+    credential = _load_credential(ctx)
+    client = make_authenticated_client(ctx.env, credential, ctx.timeout)
+    order = _api(client).fetch_order(args.order_id)
+    order = order if isinstance(order, dict) else jsonable(order)
+    rows = [
+        (
+            order.get("market", "-"),
+            order.get("side", "-"),
+            order.get("type", "-"),
+            fmt_num(order.get("size")),
+            fmt_num(order.get("remaining_size")),
+            fmt_num(order.get("price")),
+            order.get("status", "-"),
+            order.get("instruction", "-"),
+        )
+    ]
+    return Output(
+        data={"order": order},
+        headers=("MARKET", "SIDE", "TYPE", "SIZE", "REMAINING", "PRICE", "STATUS", "INSTRUCTION"),
+        rows=tuple(rows),
+        right=(3, 4, 5),
+    )
+
+
+def cmd_order_cancel(ctx: Context, args: argparse.Namespace) -> Output:
+    credential = _load_credential(ctx)
+    client = make_authenticated_client(ctx.env, credential, ctx.timeout)
+    _api(client).cancel_order(args.order_id)
+    return Output(
+        data={"order_id": args.order_id, "cancelled": True},
+        message=f"cancel submitted for order {args.order_id}",
+    )
+
+
+def cmd_order_cancel_all(ctx: Context, args: argparse.Namespace) -> Output:
+    credential = _load_credential(ctx)
+    client = make_authenticated_client(ctx.env, credential, ctx.timeout)
+    params = {"market": args.market} if args.market else None
+    _api(client).cancel_all_orders(params)
+    return Output(
+        data={"market": args.market, "cancelled": True},
+        message=f"cancel-all submitted for {args.market or 'all markets'}",
+    )
+
+
 def cmd_fills(ctx: Context, args: argparse.Namespace) -> Output:
     credential = _load_credential(ctx)
     client = make_authenticated_client(ctx.env, credential, ctx.timeout)
@@ -1715,6 +1868,17 @@ def _add_write_arguments(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def _add_order_arguments(parser: argparse.ArgumentParser) -> None:
+    """The shared arguments of `order plan` and `order place`."""
+    parser.add_argument("--market", required=True, help="market symbol, e.g. BTC-USD-PERP")
+    parser.add_argument("--side", required=True, choices=("buy", "sell"), help="order side")
+    parser.add_argument("--size", required=True, help="size in the market's own units (not notional)")
+    parser.add_argument("--price", help="limit price, or the word 'mark' to use the mark price")
+    parser.add_argument("--type", default="limit", help="order type (only limit is supported)")
+    parser.add_argument("--client-id", help="client order id (generated when omitted; reuse it to retry safely)")
+    parser.add_argument("--reduce-only", action="store_true", help="only reduce an existing position")
+
+
 def _add_plan_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--l1-address",
@@ -1941,9 +2105,45 @@ def build_parser() -> argparse.ArgumentParser:
     positions.add_argument("--all", action="store_true", help="include closed positions")
     positions.set_defaults(func=cmd_positions)
 
-    orders = subparsers.add_parser("orders", help="list open orders (requires credentials)")
-    orders.add_argument("--market", help="filter by market symbol")
-    orders.set_defaults(func=cmd_orders)
+    orders_cmd = subparsers.add_parser("orders", help="list open orders (requires credentials)")
+    orders_cmd.add_argument("--market", help="filter by market symbol")
+    orders_cmd.set_defaults(func=cmd_orders)
+
+    order = subparsers.add_parser("order", help="place, inspect and cancel orders (requires credentials)")
+    order_sub = order.add_subparsers(dest="order_command", required=True)
+
+    order_plan = order_sub.add_parser(
+        "plan",
+        help="validate an order and print the preview without submitting it",
+        description="Builds the same order `order place` would send, checks it against the market, and prints it.",
+    )
+    _add_order_arguments(order_plan)
+    order_plan.set_defaults(func=cmd_order_plan)
+
+    order_place = order_sub.add_parser(
+        "place",
+        help="validate and submit a limit order",
+        description="Runs the same checks as `order plan`, then submits the order.",
+    )
+    _add_order_arguments(order_place)
+    _add_write_arguments(order_place)
+    order_place.set_defaults(func=cmd_order_place)
+
+    order_show = order_sub.add_parser("show", help="show one order by id")
+    order_show.add_argument("order_id", help="order id")
+    order_show.set_defaults(func=cmd_order_show)
+
+    order_cancel = order_sub.add_parser("cancel", help="cancel one order by id")
+    order_cancel.add_argument("order_id", help="order id")
+    _add_write_arguments(order_cancel)
+    order_cancel.set_defaults(func=cmd_order_cancel)
+
+    order_cancel_all = order_sub.add_parser(
+        "cancel-all", help="cancel all open orders, optionally for one market"
+    )
+    order_cancel_all.add_argument("--market", help="limit the cancel to this market")
+    _add_write_arguments(order_cancel_all)
+    order_cancel_all.set_defaults(func=cmd_order_cancel_all)
 
     fills = subparsers.add_parser("fills", help="list fills (requires credentials)")
     fills.add_argument("--market", help="filter by market symbol")

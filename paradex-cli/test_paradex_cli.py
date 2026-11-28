@@ -70,6 +70,31 @@ class FakeApi:
     def fetch_system_config(self):
         return self._get("config")
 
+    def fetch_onboarding(self, params=None):
+        return self._get("onboarding", params)
+
+    def submit_order(self, order):
+        self.calls.append(("submit_order", order))
+        result = self.responses.get("submit_order")
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    def fetch_order(self, order_id):
+        return self._get("order", order_id)
+
+    def cancel_order(self, order_id):
+        self.calls.append(("cancel_order", order_id))
+        result = self.responses.get("cancel_order")
+        if isinstance(result, Exception):
+            raise result
+
+    def cancel_all_orders(self, params=None):
+        self.calls.append(("cancel_all_orders", params))
+        result = self.responses.get("cancel_all_orders")
+        if isinstance(result, Exception):
+            raise result
+
 
 class FakeClient:
     def __init__(self, api):
@@ -1679,4 +1704,298 @@ def test_readme_documents_naming_migration_and_guard():
     # the choice is explained, including why Paradex and Ethereum disagree
     assert "prod" in readme and "Ethereum" in readme
     assert "auth migrate" in readme
+    assert "--allow-mainnet" in readme
+
+
+# ---------------------------------------------------------------------------
+# Order lifecycle — the first write capability
+# ---------------------------------------------------------------------------
+
+
+ORDER_ACCOUNT = AccountSummary(
+    account="0xabc",
+    initial_margin_requirement="0",
+    maintenance_margin_requirement="0",
+    account_value="1000",
+    total_collateral="1000",
+    free_collateral="900",
+    margin_cushion="0",
+    settlement_asset="USDC",
+    updated_at=0,
+    status="ACTIVE",
+    seq_no=1,
+)
+
+
+def order_market(symbol="BTC-USD-PERP", **overrides):
+    values = dict(symbol=symbol, order_size_increment="0.001", price_tick_size="0.1", min_notional="10")
+    values.update(overrides)
+    return values
+
+
+def order_api(**overrides):
+    responses = dict(
+        markets={"results": [order_market()]},
+        markets_summary={"results": [{"symbol": "BTC-USD-PERP", "mark_price": "50000.0"}]},
+        account=ORDER_ACCOUNT,
+        submit_order={"id": "ord-1", "status": "OPEN"},
+        order={
+            "id": "ord-1",
+            "market": "BTC-USD-PERP",
+            "side": "BUY",
+            "type": "LIMIT",
+            "size": "0.01",
+            "remaining_size": "0.01",
+            "price": "50000",
+            "status": "OPEN",
+            "instruction": "GTC",
+        },
+        onboarding={"address": "0xabc"},  # the key resolves to the account -> main signer
+    )
+    responses.update(overrides)
+    return FakeApi(**responses)
+
+
+def order_args(**overrides):
+    values = dict(
+        market="BTC-USD-PERP",
+        side="buy",
+        size="0.01",
+        price="50000",
+        type="limit",
+        client_id=None,
+        reduce_only=False,
+    )
+    values.update(overrides)
+    return SimpleNamespace(**values)
+
+
+def install_order_client(monkeypatch, api):
+    monkeypatch.setattr(cli, "make_authenticated_client", lambda env, credential, timeout: FakeClient(api))
+
+
+def order_argv(ctx, *args, env=None, allow_mainnet=False):
+    argv = ["--env", env or ctx.env, "--credentials", str(ctx.credentials_path), "order", *args]
+    if allow_mainnet:
+        argv.append("--allow-mainnet")
+    return argv
+
+
+def test_plan_never_submits(monkeypatch, ctx):
+    """cli-1: plan prints the preview and never submits."""
+    store_credentials(ctx)
+    api = order_api()
+    install_order_client(monkeypatch, api)
+
+    out = cli.cmd_order_plan(ctx, order_args())
+
+    assert out.exit_code == 0
+    assert "plan only" in out.message
+    assert "0.01" in out.message and "50000" in out.message
+    assert all(call[0] != "submit_order" for call in api.calls)
+    assert out.data["notional"] == "500.00"
+
+
+def test_place_submits_once_and_reports_the_result(monkeypatch, ctx):
+    """cli-2: exactly one submit, with id, status and client id reported."""
+    store_credentials(ctx)
+    api = order_api()
+    install_order_client(monkeypatch, api)
+
+    out = cli.cmd_order_place(ctx, order_args())
+
+    submits = [call for call in api.calls if call[0] == "submit_order"]
+    assert len(submits) == 1
+    assert "ord-1" in out.message and "OPEN" in out.message
+    assert out.data["client_id"] in out.message
+    assert submits[0][1].client_id == out.data["client_id"]
+
+
+def test_plan_and_place_validate_identically(monkeypatch, ctx):
+    """cli-3: the same bad request fails the same way on both paths, and place submits nothing."""
+    store_credentials(ctx)
+    api = order_api()
+    install_order_client(monkeypatch, api)
+    bad = order_args(size="0.0015")
+
+    with pytest.raises(ValueError) as plan_exc:
+        cli.cmd_order_plan(ctx, bad)
+    with pytest.raises(ValueError) as place_exc:
+        cli.cmd_order_place(ctx, bad)
+
+    assert str(plan_exc.value) == str(place_exc.value)
+    assert all(call[0] != "submit_order" for call in api.calls)
+
+
+def test_place_surfaces_api_errors(monkeypatch, ctx, capsys):
+    """cli-4: the API error is surfaced verbatim and the exit code is non-zero."""
+    store_credentials(ctx)
+    api = order_api(submit_order=httpx.HTTPError("Paradex rejected the order: ORDER_REJECTED"))
+    install_order_client(monkeypatch, api)
+
+    rc = cli.main(
+        order_argv(
+            ctx,
+            "place",
+            "--market",
+            "BTC-USD-PERP",
+            "--side",
+            "buy",
+            "--size",
+            "0.01",
+            "--price",
+            "50000",
+            allow_mainnet=True,
+        )
+    )
+
+    assert rc == 1
+    assert "ORDER_REJECTED" in capsys.readouterr().err
+
+
+def test_place_rejects_an_unknown_market(monkeypatch, ctx):
+    """cli-5: an unknown market is rejected before any submit."""
+    store_credentials(ctx)
+    api = order_api(markets={"results": [order_market("ETH-USD-PERP")]})
+    install_order_client(monkeypatch, api)
+
+    with pytest.raises(ValueError, match="no market 'BTC-USD-PERP'"):
+        cli.cmd_order_place(ctx, order_args())
+
+    assert all(call[0] != "submit_order" for call in api.calls)
+
+
+def test_show_renders_an_order_and_json_is_raw(monkeypatch, ctx, capsys):
+    """cli-6: show renders the order; --json emits the raw payload."""
+    store_credentials(ctx)
+    api = order_api()
+    install_order_client(monkeypatch, api)
+
+    out = cli.cmd_order_show(ctx, SimpleNamespace(order_id="ord-1"))
+    cli.print_output(out, False)
+    rendered = capsys.readouterr().out
+    for token in ("BTC-USD-PERP", "BUY", "0.01", "50,000.00", "OPEN"):
+        assert token in rendered, token
+
+    cli.print_output(out, True)
+    assert json.loads(capsys.readouterr().out)["order"]["id"] == "ord-1"
+
+
+def test_cancel_submits_and_surfaces_errors(monkeypatch, ctx, capsys):
+    """cli-7: one cancel; on failure the error is surfaced and the exit code is non-zero."""
+    store_credentials(ctx)
+    api = order_api()
+    install_order_client(monkeypatch, api)
+    cli.cmd_order_cancel(ctx, SimpleNamespace(order_id="ord-1"))
+    assert ("cancel_order", "ord-1") in api.calls
+
+    api2 = order_api(cancel_order=httpx.HTTPError("cancel failed: NOT_FOUND"))
+    install_order_client(monkeypatch, api2)
+    rc = cli.main(order_argv(ctx, "cancel", "ord-9", allow_mainnet=True))
+    assert rc == 1
+    assert "cancel failed: NOT_FOUND" in capsys.readouterr().err
+
+
+def test_cancel_all_is_scoped_to_the_market(monkeypatch, ctx):
+    """cli-8: cancel-all is scoped to the market when given, and is unscoped otherwise."""
+    store_credentials(ctx)
+    api = order_api()
+    install_order_client(monkeypatch, api)
+
+    cli.cmd_order_cancel_all(ctx, SimpleNamespace(market="BTC-USD-PERP"))
+    cli.cmd_order_cancel_all(ctx, SimpleNamespace(market=None))
+
+    assert ("cancel_all_orders", {"market": "BTC-USD-PERP"}) in api.calls
+    assert ("cancel_all_orders", None) in api.calls
+
+
+def test_plan_and_place_json_are_machine_readable(monkeypatch, ctx, capsys):
+    """cli-9: --json on plan and place emits the preview and the submit result."""
+    store_credentials(ctx)
+    api = order_api()
+    install_order_client(monkeypatch, api)
+
+    rc = cli.main(
+        order_argv(
+            ctx, "plan", "--market", "BTC-USD-PERP", "--side", "buy", "--size", "0.01", "--price", "50000", "--json"
+        )
+    )
+    assert rc == 0
+    plan_payload = json.loads(capsys.readouterr().out)
+    assert plan_payload["notional"] == "500.00"
+    assert plan_payload["free_collateral"] == "900"
+
+    rc = cli.main(
+        order_argv(
+            ctx,
+            "place",
+            "--market",
+            "BTC-USD-PERP",
+            "--side",
+            "buy",
+            "--size",
+            "0.01",
+            "--price",
+            "50000",
+            "--json",
+            allow_mainnet=True,
+        )
+    )
+    assert rc == 0
+    place_payload = json.loads(capsys.readouterr().out)
+    assert place_payload["result"]["id"] == "ord-1"
+
+
+def test_place_is_guarded_on_mainnet(monkeypatch, ctx, capsys):
+    """cli-10: PR 1's guard refuses a mainnet place before anything is submitted."""
+    store_credentials(ctx)
+
+    def forbidden(*_args, **_kwargs):
+        raise AssertionError("the guard must refuse before the API is touched")
+
+    monkeypatch.setattr(cli, "make_authenticated_client", forbidden)
+
+    rc = cli.main(
+        order_argv(
+            ctx, "place", "--market", "BTC-USD-PERP", "--side", "buy", "--size", "0.01", "--price", "50000", env="mainnet"
+        )
+    )
+
+    assert rc == 1
+    assert "allow-mainnet" in capsys.readouterr().err
+
+
+def test_main_key_warning_is_reported_and_does_not_block(monkeypatch, ctx):
+    """key-1: a main-signer key warns once and continues."""
+    store_credentials(ctx)  # l2_address 0xabc
+    api = order_api(onboarding={"address": "0xabc"})
+    install_order_client(monkeypatch, api)
+
+    out = cli.cmd_order_plan(ctx, order_args())
+
+    assert out.exit_code == 0
+    assert "main signer" in out.message and "withdraw" in out.message
+    assert out.data["key_kind"] == "main"
+    assert out.message.count("main signer") == 1
+
+
+def test_subkey_reports_no_warning(monkeypatch, ctx):
+    """key-2: a key that does not resolve to the account warns not, and --json reports the kind."""
+    store_credentials(ctx)
+    api = order_api(onboarding={"address": "0xdef"})
+    install_order_client(monkeypatch, api)
+
+    out = cli.cmd_order_plan(ctx, order_args())
+
+    assert "main signer" not in out.message
+    assert out.data["key_kind"] == "subkey"
+
+
+def test_readme_documents_the_order_commands():
+    """doc-1: the order commands, the plan/place split and the key warning are documented."""
+    readme = (Path(__file__).resolve().parent.parent / "README.md").read_text(encoding="utf-8")
+
+    assert "order plan" in readme and "order place" in readme
+    assert "limit-only" in readme or "limit" in readme.lower()
+    assert "main signer" in readme
     assert "--allow-mainnet" in readme
