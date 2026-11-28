@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from ndx_methodology import (
+from rebalance_arb.ndx_methodology import (
     apply_company_constraints,
     apply_security_constraints,
     cap_and_redistribute,

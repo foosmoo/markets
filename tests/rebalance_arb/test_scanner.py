@@ -4,9 +4,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
-import scanner
-from ndx_methodology import schedule_for
-from scanner import (
+from rebalance_arb import scanner
+from rebalance_arb.ndx_methodology import schedule_for
+from rebalance_arb.scanner import (
     ArbCandidate,
     NDXScanner,
     annualized_volatility,

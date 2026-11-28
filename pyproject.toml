@@ -10,10 +10,11 @@ requires-python = ">=3.14"
 
 [project.scripts]
 paradex-cli = "paradex_cli.cli:main"
+rebalance-arb = "rebalance_arb.scanner:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["paradex_cli*"]
+include = ["paradex_cli*", "rebalance_arb*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

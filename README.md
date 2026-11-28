@@ -1,19 +1,19 @@
 # markets
 
-Three Python 3.14 tools. `paradex-cli` now lives at the repository root as a package (`src/paradex_cli`, tests under `tests/paradex_cli`) and shares the root `.venv`; `rebalance-arb/` and `ibp/` are still standalone projects with their own virtualenvs and Makefiles, pending the same move in follow-up PRs.
+Three Python 3.14 tools. `paradex-cli` and `rebalance-arb` are packages at the repository root (`src/<project>`, tests under `tests/<project>`) sharing the root `.venv`; `ibp/` is still a standalone project with its own virtualenv and Makefile, pending the same move.
 
 ## rebalance-arb
 
-Projects Nasdaq-100 weights at the next quarterly rebalance and flags names with large expected index flows, plus earnings collisions around the trade date.
+Projects Nasdaq-100 weights at the next quarterly rebalance and flags names with large expected index flows, plus earnings collisions around the trade date. The package lives in `src/rebalance_arb/` and its tests in `tests/rebalance_arb/`.
 
 ```bash
-cd rebalance-arb
+# from the repository root
 make install
-make test
-make run
+make -C src/rebalance_arb test
+make -C src/rebalance_arb run
 ```
 
-`scanner.py` options (pass via `.venv/bin/python scanner.py ...`):
+`scanner.py` options (pass via `.venv/bin/rebalance-arb ...` or `python -m rebalance_arb ...`):
 
 - `--as-of YYYY-MM-DD` scans the first rebalance trading on or after this date (default: today)
 - `--min-change 0.10` sets the minimum projected weight change, in percentage points

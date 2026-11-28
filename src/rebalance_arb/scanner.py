@@ -11,7 +11,7 @@ import pandas as pd
 import requests
 import yfinance as yf
 
-from ndx_methodology import (
+from rebalance_arb.ndx_methodology import (
     RebalanceSchedule,
     WeightProjection,
     aggregate_by_company,
