@@ -1720,11 +1720,23 @@ def _l1_transfer_details(
 
 
 def _confirmations(detail: dict[str, Any] | None) -> str:
+    """Render confirmations without turning missing data into a wrong answer."""
     if not detail:
         return "-"
-    if not detail.get("mined"):
-        return "not mined"
-    return str(detail.get("confirmations") if detail.get("confirmations") is not None else "-")
+    state = detail.get("state")
+    if state == "mined":
+        confirmations = detail.get("confirmations")
+        return str(confirmations) if confirmations is not None else "-"
+    if state == "receipt-unavailable":
+        confirmations = detail.get("confirmations")
+        if confirmations is None:
+            return "receipt unavailable"
+        return f"{confirmations} (receipt unavailable)"
+    if state == "pending":
+        return "pending"
+    if state == "not-found":
+        return "not found"
+    return "-"
 
 
 def _message_nonce(detail: dict[str, Any] | None) -> str:
@@ -1748,8 +1760,8 @@ def cmd_deposit_status(ctx: Context, args: argparse.Namespace) -> Output:
         f"status         {summary.status}",
         f"account_value  {fmt_num(summary.account_value)} {summary.settlement_asset}",
     ]
-    # L1 work is opt-in via --l1-address, so a bare status check makes no
-    # Ethereum calls at all: no RPC credits, no hash disclosure, no stall.
+    # L1 work runs only when an L1 address is known: --l1-address, or the one
+    # stored for this environment. Without either, no Ethereum calls are made.
     details: dict[str, dict[str, Any]] = {}
     extra_l1: list[tuple[str, str]] = []
     l1_address = _resolve_l1_address(ctx, getattr(args, "l1_address", None))

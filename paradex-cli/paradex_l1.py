@@ -121,15 +121,50 @@ def encode_token_deposit(token: str, amount: int, l2_recipient: str | int) -> st
 
 
 def transaction_detail(rpc: EthRpc, tx_hash: str, head: int) -> dict[str, Any]:
-    """Confirmations and L1->L2 message nonce for a transaction, if it mined.
+    """Where a transaction is, as far as this node can tell.
 
-    ``confirmations`` is None when the transaction is not on chain, which is how
-    a dropped broadcast shows up. ``message_nonce`` is None when the
-    transaction emitted no L1->L2 message.
+    The receipt is the source of truth for the outcome and the L1->L2 message
+    nonce, but RPC providers prune old receipts. When the receipt is gone the
+    transaction itself still answers "did it mine": a block number is on chain, a
+    null one is in the mempool. Raising on an RPC error is deliberate — a node
+    that cannot answer must not look like a dropped transaction.
+
+    ``state`` is one of:
+
+    - ``mined``: receipt present; outcome and nonce known.
+    - ``receipt-unavailable``: on chain per the tx, but this node no longer keeps
+      the receipt, so the outcome and nonce are unknown.
+    - ``pending``: known to the node, not in a block yet.
+    - ``not-found``: neither a receipt nor a transaction.
     """
     receipt = rpc.call("eth_getTransactionReceipt", [tx_hash])
     if not receipt:
-        return {"mined": False, "block": None, "confirmations": None, "message_nonce": None}
+        transaction = rpc.call("eth_getTransactionByHash", [tx_hash])
+        if not transaction:
+            return {
+                "state": "not-found",
+                "mined": False,
+                "block": None,
+                "confirmations": None,
+                "message_nonce": None,
+            }
+        block_hex = transaction.get("blockNumber")
+        if block_hex is None:
+            return {
+                "state": "pending",
+                "mined": False,
+                "block": None,
+                "confirmations": None,
+                "message_nonce": None,
+            }
+        block = int(block_hex, 16)
+        return {
+            "state": "receipt-unavailable",
+            "mined": True,
+            "block": block,
+            "confirmations": head - block + 1 if head >= block else 0,
+            "message_nonce": None,
+        }
 
     block = int(receipt["blockNumber"], 16)
     nonce: int | None = None
@@ -144,6 +179,7 @@ def transaction_detail(rpc: EthRpc, tx_hash: str, head: int) -> dict[str, Any]:
             break
 
     return {
+        "state": "mined",
         "mined": True,
         "block": block,
         "confirmations": head - block + 1 if head >= block else 0,

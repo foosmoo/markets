@@ -291,9 +291,98 @@ def test_fee_data_floors_a_negligible_fallback_priority_fee():
     assert fees.priority_fee_wei == l1.MIN_PRIORITY_FEE_WEI
 
 
-def test_transaction_detail_reports_an_unmined_transaction():
-    rpc = EthRpc("http://rpc.invalid", http_client=RoutedHttp({"eth_getTransactionReceipt": None}))
+def _word(value):
+    return f"{value:064x}"
+
+
+def test_transaction_detail_reads_a_receipt():
+    """tx-1: the normal path — block, confirmations and message nonce."""
+    receipt = {
+        "blockNumber": hex(988),
+        "logs": [
+            {
+                "topics": [l1.TOPIC_LOG_MESSAGE_TO_L2],
+                "data": "0x" + _word(0x60) + _word(34474) + _word(1) + _word(0),
+            }
+        ],
+    }
+    rpc = EthRpc(
+        "http://rpc.invalid",
+        http_client=RoutedHttp(
+            {"eth_getTransactionReceipt": receipt, "eth_getTransactionByHash": None}
+        ),
+    )
+
+    detail = l1.transaction_detail(rpc, "0xabc", head=1000)
+
+    assert detail["state"] == "mined"
+    assert detail["mined"] is True
+    assert detail["block"] == 988
+    assert detail["confirmations"] == 13
+    assert detail["message_nonce"] == 34474
+
+
+def test_transaction_detail_reports_a_pruned_receipt_as_on_chain():
+    """tx-2: no receipt, but the node can still see the tx mined."""
+    rpc = EthRpc(
+        "http://rpc.invalid",
+        http_client=RoutedHttp(
+            {
+                "eth_getTransactionReceipt": None,
+                "eth_getTransactionByHash": {"hash": "0xabc", "blockNumber": hex(80)},
+            }
+        ),
+    )
+
+    detail = l1.transaction_detail(rpc, "0xabc", head=100)
+
+    assert detail["state"] == "receipt-unavailable"
+    assert detail["mined"] is True
+    assert detail["block"] == 80
+    assert detail["confirmations"] == 21
+    assert detail["message_nonce"] is None
+
+
+def test_transaction_detail_reports_a_mempool_transaction_as_pending():
+    """tx-3: no receipt, tx known but not in a block."""
+    rpc = EthRpc(
+        "http://rpc.invalid",
+        http_client=RoutedHttp(
+            {
+                "eth_getTransactionReceipt": None,
+                "eth_getTransactionByHash": {"hash": "0xabc", "blockNumber": None},
+            }
+        ),
+    )
+
+    detail = l1.transaction_detail(rpc, "0xabc", head=100)
+
+    assert detail["state"] == "pending"
+    assert detail["mined"] is False
+    assert detail["block"] is None
+
+
+def test_transaction_detail_reports_a_missing_transaction():
+    """tx-4: neither a receipt nor a transaction."""
+    rpc = EthRpc(
+        "http://rpc.invalid",
+        http_client=RoutedHttp({"eth_getTransactionReceipt": None, "eth_getTransactionByHash": None}),
+    )
 
     detail = l1.transaction_detail(rpc, "0xdead", head=100)
 
-    assert detail == {"mined": False, "block": None, "confirmations": None, "message_nonce": None}
+    assert detail["state"] == "not-found"
+    assert detail["mined"] is False
+    assert detail["confirmations"] is None
+
+
+def test_transaction_detail_does_not_look_up_a_mined_tx_twice():
+    """tx-5: the tx-by-hash fallback is only used when the receipt is absent."""
+    http = RoutedHttp(
+        {"eth_getTransactionReceipt": {"blockNumber": hex(1)}, "eth_getTransactionByHash": None}
+    )
+    rpc = EthRpc("http://rpc.invalid", http_client=http)
+
+    l1.transaction_detail(rpc, "0xabc", head=2)
+
+    assert [payload["method"] for payload in http.payloads] == ["eth_getTransactionReceipt"]

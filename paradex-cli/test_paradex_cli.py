@@ -1999,3 +1999,96 @@ def test_readme_documents_the_order_commands():
     assert "limit-only" in readme or "limit" in readme.lower()
     assert "main signer" in readme
     assert "--allow-mainnet" in readme
+
+
+# ---------------------------------------------------------------------------
+# L1 confirmations when the node has pruned a receipt
+# ---------------------------------------------------------------------------
+
+
+def test_confirmations_renders_a_mined_number():
+    """conf-1."""
+    assert cli._confirmations({"state": "mined", "mined": True, "confirmations": 13}) == "13"
+
+
+def test_confirmations_names_a_missing_receipt():
+    """conf-2: never call a missing receipt 'not mined'."""
+    rendered = cli._confirmations(
+        {"state": "receipt-unavailable", "mined": True, "confirmations": 13, "message_nonce": None}
+    )
+
+    assert "13" in rendered and "receipt unavailable" in rendered
+    assert "not mined" not in rendered
+
+
+def test_confirmations_renders_pending_and_not_found():
+    """conf-3."""
+    assert cli._confirmations({"state": "pending", "mined": False, "confirmations": None}) == "pending"
+    assert cli._confirmations({"state": "not-found", "mined": False, "confirmations": None}) == "not found"
+
+
+class FakePrunedEthRpc(FakeEthRpc):
+    """A node that keeps recent receipts only: the receipt is null, the tx is not."""
+
+    def call(self, method, params):
+        if method == "eth_getTransactionReceipt":
+            return None
+        if method == "eth_getTransactionByHash":
+            return {"hash": params[0], "blockNumber": hex(self.head - 10)}
+        return super().call(method, params)
+
+
+def test_deposit_status_marks_a_pruned_receipt(monkeypatch, ctx):
+    """cli-1: a credited-but-pruned deposit is on chain, not 'not mined'."""
+    store_credentials(ctx)
+    summary = AccountSummary(
+        account="0xabc",
+        initial_margin_requirement="0",
+        maintenance_margin_requirement="0",
+        account_value="0",
+        total_collateral="0",
+        free_collateral="0",
+        margin_cushion="0",
+        settlement_asset="USDC",
+        updated_at=0,
+        status="UNSPECIFIED",
+        seq_no=1,
+    )
+    api = FakeApi(
+        account=summary,
+        balances={"results": []},
+        transfers={
+            "results": [
+                {
+                    "id": "t1",
+                    "kind": "DEPOSIT",
+                    "status": "AVAILABLE",
+                    "token": "USDC",
+                    "amount": "10",
+                    "external_txn_hash": "0xl1tx",
+                }
+            ]
+        },
+    )
+    monkeypatch.setattr(cli, "make_authenticated_client", lambda env, cred, timeout: FakeClient(api))
+    monkeypatch.setattr(
+        cli, "make_public_client", lambda env, timeout: FakeClient(FakeApi(config=deposit_config()))
+    )
+    monkeypatch.setattr(
+        cli, "EthRpc", lambda url, timeout: FakeEthRpcContext(FakePrunedEthRpc(head=1000))
+    )
+
+    out = cli.cmd_deposit_status(ctx, SimpleNamespace(limit=5, l1_address=L1_WALLET, rpc_url=None))
+
+    assert "not mined" not in out.message
+    assert "receipt unavailable" in out.message
+    assert out.data["l1_transfers"]["0xl1tx"]["state"] == "receipt-unavailable"
+    assert out.data["l1_transfers"]["0xl1tx"]["block"] == 990
+
+
+def test_readme_explains_l1_gating_and_receipts():
+    """doc-1."""
+    readme = (Path(__file__).resolve().parent.parent / "README.md").read_text(encoding="utf-8")
+
+    assert "receipt" in readme.lower()
+    assert "L1 address" in readme or "--l1-address" in readme
