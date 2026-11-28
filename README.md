@@ -1,6 +1,6 @@
 # markets
 
-Three Python 3.14 tools. `paradex-cli` and `rebalance-arb` are packages at the repository root (`src/<project>`, tests under `tests/<project>`) sharing the root `.venv`; `ibp/` is still a standalone project with its own virtualenv and Makefile, pending the same move.
+Three Python 3.14 tools, all packages at the repository root (`src/<project>`, tests under `tests/<project>`) sharing one `.venv`.
 
 ## rebalance-arb
 
@@ -53,13 +53,13 @@ Concrete findings worth keeping:
 
 ## ibp
 
-Slices Binance BTCUSDT 5-minute klines into US, APAC, London, and CME fixing sessions. Downloaded klines (monthly gzipped CSVs) and run snapshots land in `data/`, which is gitignored.
+Slices Binance BTCUSDT 5-minute klines into US, APAC, London, and CME fixing sessions. The package lives in `src/ibp/` and its tests in `tests/ibp/`. Downloaded klines (monthly gzipped CSVs) and run snapshots land in the repository-root `data/`, which is gitignored; override with `IBP_DATA_DIR`.
 
 ```bash
-cd ibp
+# from the repository root
 make install
-make test
-make run
+make -C src/ibp test
+make -C src/ibp run
 ```
 
 Only NYSE sessions appear in the daily table: holidays are skipped, 13:00 early closes shorten US_RTH, and each overnight gap runs from the previous NYSE session's close. If that session's klines are incomplete the gap is left blank.

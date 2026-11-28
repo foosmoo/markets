@@ -4,22 +4,20 @@ Guidance for agents working in the `markets` monorepo.
 
 ## Layout
 
-A Python 3.14 monorepo. `paradex-cli` and `rebalance-arb` are packages at the
-repository root sharing the root `.venv`; `ibp/` is still standalone, pending
-the same move.
+A Python 3.14 monorepo. All three tools are packages at the repository root
+(`src/<project>`, tests under `tests/<project>`) sharing the root `.venv`.
 
 - `src/paradex_cli/` — Paradex REST client, deposit planner and limit-order CLI.
 - `src/rebalance_arb/` — NDX rebalance flow scanner.
-- `tests/paradex_cli/`, `tests/rebalance_arb/` — their tests (kept separate).
-- `ibp/` — Binance BTCUSDT 5-minute session slicer (standalone, own `.venv`).
+- `src/ibp/` — Binance BTCUSDT 5-minute session slicer.
+- `tests/paradex_cli/`, `tests/rebalance_arb/`, `tests/ibp/` — their tests.
 
 At the root, `make install` creates `.venv` and installs the packages;
 `make test`, `make coverage` and `make run` aggregate the project targets. Each
 package owns its own targets in `src/<project>/Makefile`; `make -C src/<project>
 help` lists them (`test`, `coverage`, `run`, plus the CLI wrappers for Paradex).
-`ibp` keeps its own `make install|test|run` until its move.
-Coverage for both packages lives in `pyproject.toml`; `ibp` keeps its
-`.coveragerc` until its move. Run project commands from the repository root with `make -C`.
+Coverage lives in `pyproject.toml`. Run project commands from the repository
+root with `make -C`.
 
 ## Branching and merging
 
