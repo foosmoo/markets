@@ -47,7 +47,9 @@ def test_next_and_previous_rebalance():
 
 
 def test_cap_and_redistribute_shares_one_adjustment_factor():
-    out = cap_and_redistribute({"a": 0.5, "b": 0.3, "c": 0.2}, {"a": 0.4, "b": 0.4, "c": 0.4})
+    out = cap_and_redistribute(
+        {"a": 0.5, "b": 0.3, "c": 0.2}, {"a": 0.4, "b": 0.4, "c": 0.4}
+    )
     assert out == pytest.approx({"a": 0.4, "b": 0.36, "c": 0.24})
 
 
@@ -67,7 +69,10 @@ def test_company_stage1_caps_at_20_percent():
 
 
 def test_company_stage2_scales_cohort_to_40_percent():
-    weights = {**{f"big{i}": 0.055 for i in range(10)}, **{f"c{i}": 0.01 for i in range(45)}}
+    weights = {
+        **{f"big{i}": 0.055 for i in range(10)},
+        **{f"c{i}": 0.01 for i in range(45)},
+    }
     out, applied = apply_company_constraints(weights)
     assert sum(out[f"big{i}"] for i in range(10)) == pytest.approx(0.40)
     assert out["big0"] == pytest.approx(0.04)
@@ -77,7 +82,11 @@ def test_company_stage2_scales_cohort_to_40_percent():
 
 
 def test_company_stage2_preserves_rank_order_for_names_just_below_threshold():
-    weights = {**{f"big{i}": 0.06 for i in range(8)}, "near": 0.044, **{f"c{i}": 0.476 / 40 for i in range(40)}}
+    weights = {
+        **{f"big{i}": 0.06 for i in range(8)},
+        "near": 0.044,
+        **{f"c{i}": 0.476 / 40 for i in range(40)},
+    }
     out, _ = apply_company_constraints(weights)
     smallest_cohort = min(out[f"big{i}"] for i in range(8))
     assert out["near"] <= smallest_cohort + 1e-12
@@ -93,7 +102,11 @@ def test_security_stage1_caps_at_14_percent():
 
 
 def test_security_stage2_scales_top5_and_caps_the_rest():
-    weights = {**{f"top{i}": 0.09 for i in range(5)}, "sixth": 0.05, **{f"s{i}": 0.50 / 50 for i in range(50)}}
+    weights = {
+        **{f"top{i}": 0.09 for i in range(5)},
+        "sixth": 0.05,
+        **{f"s{i}": 0.50 / 50 for i in range(50)},
+    }
     out, applied = apply_security_constraints(weights)
     assert sum(out[f"top{i}"] for i in range(5)) == pytest.approx(0.385)
     assert out["sixth"] == pytest.approx(0.044)
@@ -113,7 +126,10 @@ def test_project_weights_combines_share_classes_for_company_constraints():
 
 
 def test_project_weights_applies_security_constraints_only_in_december():
-    mmc = {**{f"top{i}": 9.0 for i in range(5)}, **{f"s{i}": 55.0 / 55 for i in range(55)}}
+    mmc = {
+        **{f"top{i}": 9.0 for i in range(5)},
+        **{f"s{i}": 55.0 / 55 for i in range(55)},
+    }
     quarterly = project_weights(mmc, {}, annual=False)
     annual = project_weights(mmc, {}, annual=True)
 
@@ -122,8 +138,11 @@ def test_project_weights_applies_security_constraints_only_in_december():
 
 
 def test_special_rebalance_breaches():
-    assert special_rebalance_breaches({"a": 0.10, **{f"c{i}": 0.03 for i in range(30)}}) == []
+    assert (
+        special_rebalance_breaches({"a": 0.10, **{f"c{i}": 0.03 for i in range(30)}})
+        == []
+    )
     assert len(special_rebalance_breaches({"a": 0.25, "b": 0.75})) == 2
-    assert special_rebalance_breaches({**{f"c{i}": 0.05 for i in range(10)}, "rest": 0.0}) == [
-        "Companies above 4.5% sum to 50.00%, exceeding 48%"
-    ]
+    assert special_rebalance_breaches(
+        {**{f"c{i}": 0.05 for i in range(10)}, "rest": 0.0}
+    ) == ["Companies above 4.5% sum to 50.00%, exceeding 48%"]

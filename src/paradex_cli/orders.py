@@ -47,7 +47,7 @@ def _decimal(value: Any, field: str) -> Decimal:
         return value
     try:
         return Decimal(str(value))
-    except (InvalidOperation, TypeError, ValueError):
+    except InvalidOperation, TypeError, ValueError:
         raise ValueError(f"{field} is not a number: {value!r}") from None
 
 
@@ -122,7 +122,9 @@ def validate_size(spec: MarketSpec, size: Any) -> Decimal:
     # notional is not: it is defined against the mark (or spot), not the limit
     # price, and guessing would reject valid resting orders.
     if spec.max_order_size is not None and value > spec.max_order_size:
-        raise ValueError(f"size {value} exceeds {spec.symbol}'s maximum order size {spec.max_order_size}")
+        raise ValueError(
+            f"size {value} exceeds {spec.symbol}'s maximum order size {spec.max_order_size}"
+        )
     return value
 
 
@@ -138,7 +140,9 @@ def validate_price(spec: MarketSpec, price: Any) -> Decimal:
     if value <= 0:
         raise ValueError("price must be positive")
     if spec.price_tick and value % spec.price_tick != 0:
-        raise ValueError(f"price {value} is not a multiple of {spec.symbol}'s price tick {spec.price_tick}")
+        raise ValueError(
+            f"price {value} is not a multiple of {spec.symbol}'s price tick {spec.price_tick}"
+        )
     return value
 
 
@@ -187,19 +191,28 @@ def build_order(
     )
 
 
-def prepare(request: OrderRequest, *, spec: MarketSpec, mark: Decimal | None = None) -> PreparedOrder:
+def prepare(
+    request: OrderRequest, *, spec: MarketSpec, mark: Decimal | None = None
+) -> PreparedOrder:
     """Validate *request* against *spec* and build the order plus its preview data."""
     resolve_order_type(request.type)
     size = validate_size(spec, request.size)
 
     raw_price = (request.price or "").strip()
     if not raw_price:
-        raise ValueError("a limit order needs --price (a number, or 'mark'); no default price is invented")
+        raise ValueError(
+            "a limit order needs --price (a number, or 'mark'); no default price is invented"
+        )
     if raw_price.lower() == PRICE_MARK:
         if mark is None:
-            raise ValueError("--price mark was given but no mark is available for this market")
+            raise ValueError(
+                "--price mark was given but no mark is available for this market"
+            )
         # A mark rarely sits on the tick, so round it rather than reject it.
-        price, source = validate_price(spec, snap_to_tick(_decimal(mark, "mark"), spec.price_tick)), "mark"
+        price, source = (
+            validate_price(spec, snap_to_tick(_decimal(mark, "mark"), spec.price_tick)),
+            "mark",
+        )
     else:
         price, source = validate_price(spec, raw_price), "given"
 
@@ -237,6 +250,10 @@ def preview(prepared: PreparedOrder, *, free_collateral: str | None = None) -> d
         "client_id": prepared.client_id,
         "reduce_only": order.reduce_only,
         "free_collateral": free_collateral,
-        "size_increment": None if prepared.spec.size_increment is None else str(prepared.spec.size_increment),
-        "price_tick": None if prepared.spec.price_tick is None else str(prepared.spec.price_tick),
+        "size_increment": None
+        if prepared.spec.size_increment is None
+        else str(prepared.spec.size_increment),
+        "price_tick": None
+        if prepared.spec.price_tick is None
+        else str(prepared.spec.price_tick),
     }

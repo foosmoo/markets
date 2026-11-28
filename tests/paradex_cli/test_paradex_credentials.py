@@ -121,7 +121,10 @@ def test_written_document_shape(tmp_path):
 
     document = json.loads(path.read_text(encoding="utf-8"))
     assert document["version"] == creds.CREDENTIALS_VERSION
-    assert document["environments"]["mainnet"] == {"l2_address": "0x1", "l2_private_key": "0x2"}
+    assert document["environments"]["mainnet"] == {
+        "l2_address": "0x1",
+        "l2_private_key": "0x2",
+    }
 
 
 def test_clear_all(tmp_path):
@@ -155,7 +158,11 @@ def test_l1_address_is_optional_and_validated(tmp_path):
 
 def test_updating_a_key_preserves_the_stored_l1_address(tmp_path):
     path = tmp_path / "credentials.json"
-    creds.save_credential(path, "testnet", Credential("0x1", "0x2", "0x0F2598F9Ba9a44A5782cA23B6b15A2535C9Cb218"))
+    creds.save_credential(
+        path,
+        "testnet",
+        Credential("0x1", "0x2", "0x0F2598F9Ba9a44A5782cA23B6b15A2535C9Cb218"),
+    )
 
     creds.save_credential(path, "testnet", Credential("0x1", "0x999"))
 
@@ -166,7 +173,9 @@ def test_updating_a_key_preserves_the_stored_l1_address(tmp_path):
 
 def test_env_file_parser_accepts_both_conventions(tmp_path):
     mainnet = tmp_path / ".env"
-    mainnet.write_text("L1_metamask_eth_address=0x0e0D537566d706353Dcb98Ce9E8706f25A7bd24b\n")
+    mainnet.write_text(
+        "L1_metamask_eth_address=0x0e0D537566d706353Dcb98Ce9E8706f25A7bd24b\n"
+    )
     fields = creds.parse_env_file(mainnet)
     assert fields == {"l1_address": "0x0e0D537566d706353Dcb98Ce9E8706f25A7bd24b"}
 
@@ -208,7 +217,10 @@ def test_non_string_credential_fields_are_rejected():
 def test_read_document_rejects_malformed_files(tmp_path):
     blank = tmp_path / "blank.json"
     blank.write_text("   \n", encoding="utf-8")
-    assert creds._read_document(blank) == {"version": creds.CREDENTIALS_VERSION, "environments": {}}
+    assert creds._read_document(blank) == {
+        "version": creds.CREDENTIALS_VERSION,
+        "environments": {},
+    }
 
     not_object = tmp_path / "array.json"
     not_object.write_text("[1, 2]", encoding="utf-8")
@@ -216,12 +228,17 @@ def test_read_document_rejects_malformed_files(tmp_path):
         creds._read_document(not_object)
 
     wrong_version = tmp_path / "version.json"
-    wrong_version.write_text(json.dumps({"version": 99, "environments": {}}), encoding="utf-8")
+    wrong_version.write_text(
+        json.dumps({"version": 99, "environments": {}}), encoding="utf-8"
+    )
     with pytest.raises(CredentialError, match="format version"):
         creds._read_document(wrong_version)
 
     bad_envs = tmp_path / "envs.json"
-    bad_envs.write_text(json.dumps({"version": creds.CREDENTIALS_VERSION, "environments": []}), encoding="utf-8")
+    bad_envs.write_text(
+        json.dumps({"version": creds.CREDENTIALS_VERSION, "environments": []}),
+        encoding="utf-8",
+    )
     with pytest.raises(CredentialError, match="'environments' must be a JSON object"):
         creds._read_document(bad_envs)
 
@@ -241,12 +258,22 @@ def test_read_document_wraps_read_errors(tmp_path, monkeypatch):
 def test_load_credential_rejects_bad_entries(tmp_path):
     path = tmp_path / "credentials.json"
 
-    path.write_text(json.dumps({"version": creds.CREDENTIALS_VERSION, "environments": {"mainnet": []}}), encoding="utf-8")
+    path.write_text(
+        json.dumps(
+            {"version": creds.CREDENTIALS_VERSION, "environments": {"mainnet": []}}
+        ),
+        encoding="utf-8",
+    )
     with pytest.raises(CredentialError, match="entry must be a JSON object"):
         creds.load_credential(path, "mainnet")
 
     path.write_text(
-        json.dumps({"version": creds.CREDENTIALS_VERSION, "environments": {"mainnet": {"l2_address": "0x1"}}}),
+        json.dumps(
+            {
+                "version": creds.CREDENTIALS_VERSION,
+                "environments": {"mainnet": {"l2_address": "0x1"}},
+            }
+        ),
         encoding="utf-8",
     )
     with pytest.raises(CredentialError, match="missing l2_private_key"):
@@ -255,7 +282,9 @@ def test_load_credential_rejects_bad_entries(tmp_path):
 
 def test_save_credential_rejects_an_unknown_environment(tmp_path):
     with pytest.raises(CredentialError, match="unknown environment"):
-        creds.save_credential(tmp_path / "credentials.json", "dev", Credential("0x1", "0x2"))
+        creds.save_credential(
+            tmp_path / "credentials.json", "dev", Credential("0x1", "0x2")
+        )
 
 
 def test_parse_env_file_absent_read_error_and_export_prefix(tmp_path, monkeypatch):
@@ -293,7 +322,9 @@ def test_write_document_wraps_directory_creation_failures(tmp_path, monkeypatch)
         creds.save_credential(path, "mainnet", Credential("0x1", "0x2"))
 
 
-def test_write_document_cleans_up_a_temporary_file_on_write_failure(tmp_path, monkeypatch):
+def test_write_document_cleans_up_a_temporary_file_on_write_failure(
+    tmp_path, monkeypatch
+):
     path = tmp_path / "credentials.json"
 
     def boom(*_args, **_kwargs):
@@ -330,7 +361,9 @@ def test_clear_credential_tolerates_the_file_already_being_gone(tmp_path, monkey
     assert creds.clear_credential(path, "mainnet") is True
 
 
-def test_write_document_tolerates_the_temp_file_already_being_gone(tmp_path, monkeypatch):
+def test_write_document_tolerates_the_temp_file_already_being_gone(
+    tmp_path, monkeypatch
+):
     path = tmp_path / "credentials.json"
 
     def fail_fsync(*_args, **_kwargs):
@@ -411,7 +444,10 @@ def test_migrate_renames_in_place_and_preserves_the_rest(tmp_path):
     assert document["version"] == creds.CREDENTIALS_VERSION
     assert set(document["environments"]) == {"mainnet", "testnet"}
     assert document["environments"]["mainnet"]["l1_address"] == l1
-    assert document["environments"]["testnet"] == {"l2_address": "0x3", "l2_private_key": "0x4"}
+    assert document["environments"]["testnet"] == {
+        "l2_address": "0x3",
+        "l2_private_key": "0x4",
+    }
     assert path.stat().st_mode & 0o777 == 0o600
     assert creds.load_credential(path, "mainnet").l2_address == "0x1"
 

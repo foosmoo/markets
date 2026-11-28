@@ -5,28 +5,44 @@ import pandas as pd
 import pytest
 
 from ibp import btc_slicer
-from ibp.btc_slicer import NY_TZ, assign_sessions, build_daily_session_table, persist_run, print_live_tracker
+from ibp.btc_slicer import (
+    NY_TZ,
+    assign_sessions,
+    build_daily_session_table,
+    persist_run,
+    print_live_tracker,
+)
 
 
 def make_klines(start_et: str, end_et: str) -> pd.DataFrame:
     """Synthetic closed 5m klines with a strictly rising price (open of candle i = 100 + 0.01 * i)."""
-    idx = pd.date_range(pd.Timestamp(start_et, tz=NY_TZ), pd.Timestamp(end_et, tz=NY_TZ), freq="5min", inclusive="left")
+    idx = pd.date_range(
+        pd.Timestamp(start_et, tz=NY_TZ),
+        pd.Timestamp(end_et, tz=NY_TZ),
+        freq="5min",
+        inclusive="left",
+    )
     n = len(idx)
-    open_ms = ((idx.tz_convert("UTC") - pd.Timestamp("1970-01-01", tz="UTC")) // pd.Timedelta(milliseconds=1)).astype("int64")
+    open_ms = (
+        (idx.tz_convert("UTC") - pd.Timestamp("1970-01-01", tz="UTC"))
+        // pd.Timedelta(milliseconds=1)
+    ).astype("int64")
     opens = 100.0 + 0.01 * np.arange(n)
-    df = pd.DataFrame({
-        "open_ms": open_ms,
-        "open": opens,
-        "high": opens + 0.02,
-        "low": opens - 0.02,
-        "close": opens + 0.01,
-        "base_vol": 1.0,
-        "close_ms": open_ms + 299_999,
-        "quote_vol": 1_000_000.0,
-        "trades": 10,
-        "taker_buy_base": 0.5,
-        "taker_buy_quote": 500_000.0,
-    })
+    df = pd.DataFrame(
+        {
+            "open_ms": open_ms,
+            "open": opens,
+            "high": opens + 0.02,
+            "low": opens - 0.02,
+            "close": opens + 0.01,
+            "base_vol": 1.0,
+            "close_ms": open_ms + 299_999,
+            "quote_vol": 1_000_000.0,
+            "trades": 10,
+            "taker_buy_base": 0.5,
+            "taker_buy_quote": 500_000.0,
+        }
+    )
     df["dt_utc"] = pd.to_datetime(df["open_ms"], unit="ms", utc=True)
     df["dt_et"] = df["dt_utc"].dt.tz_convert(NY_TZ)
     return df
@@ -72,13 +88,19 @@ def test_gap_spans_holiday_using_previous_session_close():
     tagged = assign_sessions(make_klines("2026-11-23 16:00", "2026-11-28 00:00"))
     table = build_daily_session_table(tagged).set_index("date")
 
-    assert list(table.index) == [date(2026, 11, 24), date(2026, 11, 25), date(2026, 11, 27)]
+    assert list(table.index) == [
+        date(2026, 11, 24),
+        date(2026, 11, 25),
+        date(2026, 11, 27),
+    ]
     fri = table.loc[date(2026, 11, 27)]
     assert fri["prev_date"] == date(2026, 11, 25)
 
     prev_close = rth_close_price(tagged, date(2026, 11, 25))
     rth_open = float(row_at(tagged, "2026-11-27 09:30")["open"])
-    assert fri["ibit_ovn_gap%"] == pytest.approx((rth_open - prev_close) / prev_close * 100.0)
+    assert fri["ibit_ovn_gap%"] == pytest.approx(
+        (rth_open - prev_close) / prev_close * 100.0
+    )
 
 
 def test_early_close_day_is_complete_with_42_candles():
@@ -118,7 +140,9 @@ def test_live_tracker_anchors_on_last_trading_session_not_holiday():
     state = print_live_tracker(tagged)
 
     assert state["anchor_rth_date"] == "2026-11-25"
-    assert state["anchor_rth_close"] == pytest.approx(rth_close_price(tagged, date(2026, 11, 25)))
+    assert state["anchor_rth_close"] == pytest.approx(
+        rth_close_price(tagged, date(2026, 11, 25))
+    )
 
 
 def test_persist_run_merges_and_dedupes_monthly_csv(tmp_path, monkeypatch):

@@ -77,7 +77,12 @@ def test_estimate_current_weights_uses_reported_then_spreads_remainder():
 
 
 def test_estimate_current_weights_scales_share_class_from_reported_sibling():
-    uncapped = {"GOOGL": 0.05, "GOOG": 0.04, "BIG": 0.20, **{f"S{i}": 0.71 / 71 for i in range(71)}}
+    uncapped = {
+        "GOOGL": 0.05,
+        "GOOG": 0.04,
+        "BIG": 0.20,
+        **{f"S{i}": 0.71 / 71 for i in range(71)},
+    }
     company_of = {"GOOGL": "Alphabet Inc.", "GOOG": "Alphabet Inc."}
     out = estimate_current_weights({"GOOGL": 0.03, "BIG": 0.10}, uncapped, company_of)
 
@@ -86,7 +91,12 @@ def test_estimate_current_weights_scales_share_class_from_reported_sibling():
 
 
 def test_estimated_weights_never_exceed_smallest_reported_weight():
-    uncapped = {"A": 0.30, "B": 0.10, "C": 0.09, **{f"S{i}": 0.51 / 51 for i in range(51)}}
+    uncapped = {
+        "A": 0.30,
+        "B": 0.10,
+        "C": 0.09,
+        **{f"S{i}": 0.51 / 51 for i in range(51)},
+    }
     out = estimate_current_weights({"A": 0.25, "B": 0.05}, uncapped)
 
     assert out["C"] == (pytest.approx(0.05), True)
@@ -124,24 +134,36 @@ def test_constituents_strip_footnotes_and_share_class_suffix(monkeypatch):
     df = NDXScanner(DEC_2026, LAST_REBALANCE).get_ndx_constituents()
 
     assert df["ticker"].tolist() == ["AAPL", "GOOG", "GOOGL"]
-    assert set(df.loc[df["ticker"].str.startswith("GOOG"), "company"]) == {"Alphabet Inc."}
+    assert set(df.loc[df["ticker"].str.startswith("GOOG"), "company"]) == {
+        "Alphabet Inc."
+    }
 
 
 def test_mock_catalysts_only_when_requested():
     assert NDXScanner(DEC_2026, LAST_REBALANCE).fetch_roadmap_catalysts("MU") == []
-    mocked = NDXScanner(DEC_2026, LAST_REBALANCE, mock_catalysts=True).fetch_roadmap_catalysts("MU")
+    mocked = NDXScanner(
+        DEC_2026, LAST_REBALANCE, mock_catalysts=True
+    ).fetch_roadmap_catalysts("MU")
     assert mocked and all(c.startswith("[MOCK]") for c in mocked)
 
 
 # Uncapped weights for the end-to-end scan; prices are 100 so shares = weight * 1e10
-WEIGHTS = {"AAA": 0.08, "BBB": 0.07, "CCC": 0.06, "GOOGL": 0.03, "GOOG": 0.03,
-           **{f"S{i:02d}": 0.73 / 20 for i in range(20)}}
+WEIGHTS = {
+    "AAA": 0.08,
+    "BBB": 0.07,
+    "CCC": 0.06,
+    "GOOGL": 0.03,
+    "GOOG": 0.03,
+    **{f"S{i:02d}": 0.73 / 20 for i in range(20)},
+}
 
 
 class FakeScanner(NDXScanner):
     def get_ndx_constituents(self):
         tickers = list(WEIGHTS) + ["BAD"]
-        companies = ["Alphabet Inc." if t.startswith("GOOG") else f"{t} Corp" for t in tickers]
+        companies = [
+            "Alphabet Inc." if t.startswith("GOOG") else f"{t} Corp" for t in tickers
+        ]
         return pd.DataFrame({"ticker": tickers, "company": companies})
 
     def get_daily_prices(self, tickers, start):
@@ -153,7 +175,9 @@ class FakeScanner(NDXScanner):
 
     def get_share_data(self, ticker):
         if ticker == "BAD":
-            self.health.record_failure(f"get_share_data({ticker})", "sharesOutstanding missing")
+            self.health.record_failure(
+                f"get_share_data({ticker})", "sharesOutstanding missing"
+            )
             return None
         return WEIGHTS[ticker] * 1e10, None
 
@@ -168,7 +192,9 @@ class FakeScanner(NDXScanner):
 
 
 def test_scan_market_end_to_end_with_partial_data():
-    result = FakeScanner(DEC_2026, LAST_REBALANCE, as_of=date(2026, 11, 21)).scan_market()
+    result = FakeScanner(
+        DEC_2026, LAST_REBALANCE, as_of=date(2026, 11, 21)
+    ).scan_market()
 
     assert result.health.degraded
     assert result.constituents_total == 26 and result.constituents_priced == 25
@@ -184,7 +210,10 @@ def test_scan_market_end_to_end_with_partial_data():
     aaa = by_ticker["AAA"]
     assert aaa.weight_change == pytest.approx(-1.0) and aaa.expected_flow == "SELL"
     assert aaa.has_collision
-    assert aaa.volatility_since_rebalance is not None and aaa.volatility_since_rebalance > 0
+    assert (
+        aaa.volatility_since_rebalance is not None
+        and aaa.volatility_since_rebalance > 0
+    )
     assert aaa.catalysts == []
 
     ccc = by_ticker["CCC"]

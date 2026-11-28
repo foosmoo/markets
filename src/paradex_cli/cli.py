@@ -174,7 +174,7 @@ def fmt_num(value: Any, digits: int = 4) -> str:
         return "-"
     try:
         return f"{float(value):,.{digits}f}"
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return str(value)
 
 
@@ -183,7 +183,7 @@ def fmt_pct(value: Any, digits: int = 2) -> str:
         return "-"
     try:
         return f"{float(value) * 100:.{digits}f}%"
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return str(value)
 
 
@@ -192,7 +192,7 @@ def fmt_ts(milliseconds: Any) -> str:
         return "-"
     try:
         stamp = int(milliseconds) / 1000
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return str(milliseconds)
     return datetime.fromtimestamp(stamp, tz=timezone.utc).strftime("%Y-%m-%d %H:%M:%SZ")
 
@@ -207,7 +207,9 @@ def parse_time(value: str | None, default: int) -> int:
     try:
         parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
     except ValueError as exc:
-        raise ValueError(f"invalid time {value!r}; use ISO 8601 or unix milliseconds") from exc
+        raise ValueError(
+            f"invalid time {value!r}; use ISO 8601 or unix milliseconds"
+        ) from exc
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=timezone.utc)
     return int(parsed.timestamp() * 1000)
@@ -283,7 +285,9 @@ def cmd_auth_set(ctx: Context, args: argparse.Namespace) -> Output:
         try:
             private_key = getpass.getpass("L2 private key (input hidden): ")
         except EOFError as exc:
-            raise CredentialError("no private key provided and stdin is not interactive") from exc
+            raise CredentialError(
+                "no private key provided and stdin is not interactive"
+            ) from exc
     if not private_key.strip():
         raise CredentialError("no private key provided")
 
@@ -475,10 +479,14 @@ def cmd_options_list(ctx: Context, args: argparse.Namespace) -> Output:
     total = len(selected)
     shown = selected[: args.limit]
 
-    lines = [f"environment    {ctx.env}   ({total:,} matching of {len(rows):,} option markets)"]
+    lines = [
+        f"environment    {ctx.env}   ({total:,} matching of {len(rows):,} option markets)"
+    ]
     if not shown:
         lines.append("")
-        lines.append("No options matched; widen the filters (try --underlying BTC --max-dte 30).")
+        lines.append(
+            "No options matched; widen the filters (try --underlying BTC --max-dte 30)."
+        )
         return Output(data={"results": [], "total": total}, message="\n".join(lines))
 
     table_rows = [
@@ -498,7 +506,16 @@ def cmd_options_list(ctx: Context, args: argparse.Namespace) -> Output:
         [
             "",
             format_table(
-                ("SYMBOL", "TYPE", "EXPIRY", "STRIKE", "DTE", "TICK", "SIZE INC", "MIN NOTIONAL"),
+                (
+                    "SYMBOL",
+                    "TYPE",
+                    "EXPIRY",
+                    "STRIKE",
+                    "DTE",
+                    "TICK",
+                    "SIZE INC",
+                    "MIN NOTIONAL",
+                ),
                 table_rows,
                 right=(3, 4, 5, 6, 7),
             ),
@@ -507,11 +524,19 @@ def cmd_options_list(ctx: Context, args: argparse.Namespace) -> Output:
     if total > len(shown):
         lines.append(f"showing {len(shown):,} of {total:,}; raise --limit to see more")
     lines.append("")
-    lines.append("Quote one with: paradex-cli " + ("" if ctx.env == DEFAULT_ENV else f"--env {ctx.env} ")
-                 + "options show SYMBOL")
+    lines.append(
+        "Quote one with: paradex-cli "
+        + ("" if ctx.env == DEFAULT_ENV else f"--env {ctx.env} ")
+        + "options show SYMBOL"
+    )
     return Output(
-        data={"results": [row.__dict__ | {"expiry_date": row.expiry_date.isoformat()} for row in shown],
-              "total": total},
+        data={
+            "results": [
+                row.__dict__ | {"expiry_date": row.expiry_date.isoformat()}
+                for row in shown
+            ],
+            "total": total,
+        },
         message="\n".join(lines),
     )
 
@@ -528,10 +553,14 @@ def cmd_options_show(ctx: Context, args: argparse.Namespace) -> Output:
         )
 
     market = (api.fetch_markets({"market": row.symbol}).get("results") or [{}])[0]
-    quoted = (api.fetch_markets_summary({"market": row.symbol}).get("results") or [{}])[0]
+    quoted = (api.fetch_markets_summary({"market": row.symbol}).get("results") or [{}])[
+        0
+    ]
     greeks = quoted.get("greeks") or {}
     bid, ask = quoted.get("bid"), quoted.get("ask")
-    book = f"{fmt_num(bid)} / {fmt_num(ask)}" if (bid or ask) else "no book (mark/IV only)"
+    book = (
+        f"{fmt_num(bid)} / {fmt_num(ask)}" if (bid or ask) else "no book (mark/IV only)"
+    )
 
     items: list[tuple[str, Any]] = [
         ("environment", ctx.env),
@@ -585,7 +614,11 @@ def cmd_auth_clear(ctx: Context, args: argparse.Namespace) -> Output:
             else f"No credential file at {ctx.credentials_path}"
         )
         return Output(
-            data={"credentials_path": str(ctx.credentials_path), "cleared": removed, "all": True},
+            data={
+                "credentials_path": str(ctx.credentials_path),
+                "cleared": removed,
+                "all": True,
+            },
             message=message,
         )
 
@@ -612,14 +645,24 @@ def cmd_auth_migrate(ctx: Context, args: argparse.Namespace) -> Output:
     path = ctx.credentials_path
 
     if status == "absent":
-        return Output(data=report, message=f"No credential file at {path}; nothing to migrate")
+        return Output(
+            data=report, message=f"No credential file at {path}; nothing to migrate"
+        )
     if status == "current":
-        return Output(data=report, message=f"{path} is already in the current format; nothing to migrate")
+        return Output(
+            data=report,
+            message=f"{path} is already in the current format; nothing to migrate",
+        )
 
-    renamed = ", ".join(f"{change['from']} -> {change['to']}" for change in report["changes"])
+    renamed = ", ".join(
+        f"{change['from']} -> {change['to']}" for change in report["changes"]
+    )
     renamed = renamed or "no environment keys to rename"
     if status == "would-migrate":
-        return Output(data=report, message=f"Would rewrite {path}: {renamed} (dry run; nothing written)")
+        return Output(
+            data=report,
+            message=f"Would rewrite {path}: {renamed} (dry run; nothing written)",
+        )
     return Output(data=report, message=f"Rewrote {path}: {renamed}")
 
 
@@ -639,7 +682,9 @@ def cmd_markets(ctx: Context, args: argparse.Namespace) -> Output:
     if kinds:
         results = [m for m in results if str(m.get("asset_kind", "")).upper() in kinds]
     if bases:
-        results = [m for m in results if str(m.get("base_currency", "")).upper() in bases]
+        results = [
+            m for m in results if str(m.get("base_currency", "")).upper() in bases
+        ]
 
     results = _sort_by(results, "symbol")
     if args.limit is not None:
@@ -765,7 +810,9 @@ def cmd_klines(ctx: Context, args: argparse.Namespace) -> Output:
     if start_at >= end_at:
         raise ValueError("--start must be earlier than --end")
 
-    response = _api(client).fetch_klines(args.market, str(args.resolution), start_at, end_at)
+    response = _api(client).fetch_klines(
+        args.market, str(args.resolution), start_at, end_at
+    )
     results = response.get("results") or []
     rows = [
         (
@@ -859,7 +906,15 @@ def cmd_balances(ctx: Context, args: argparse.Namespace) -> Output:
     ]
     return Output(
         data={"results": results},
-        headers=("TOKEN", "SIZE", "COST", "COST USD", "AVG ENTRY", "AVG ENTRY USD", "UPDATED"),
+        headers=(
+            "TOKEN",
+            "SIZE",
+            "COST",
+            "COST USD",
+            "AVG ENTRY",
+            "AVG ENTRY USD",
+            "UPDATED",
+        ),
         rows=tuple(rows),
         right=(1, 2, 3, 4, 5),
     )
@@ -996,7 +1051,9 @@ def _build_order_context(
         row = (summary.get("results") or [{}])[0]
         mark = row.get("mark_price")
         if mark in (None, ""):
-            raise ValueError(f"no mark price for {args.market}; pass --price explicitly")
+            raise ValueError(
+                f"no mark price for {args.market}; pass --price explicitly"
+            )
 
     account = api.fetch_account_summary()
     free_collateral = str(getattr(account, "free_collateral", "") or "") or None
@@ -1064,7 +1121,9 @@ def cmd_order_modify(ctx: Context, args: argparse.Namespace) -> Output:
     data["order_id"] = args.order_id
 
     if args.dry_run:
-        message = "dry run: no modification is submitted\n\n" + _render_order_preview(data)
+        message = "dry run: no modification is submitted\n\n" + _render_order_preview(
+            data
+        )
         if kind == "main":
             message += "\n\n" + MAIN_KEY_WARNING
         return Output(data=data, message=message)
@@ -1107,7 +1166,16 @@ def cmd_order_show(ctx: Context, args: argparse.Namespace) -> Output:
     ]
     return Output(
         data={"order": order},
-        headers=("MARKET", "SIDE", "TYPE", "SIZE", "REMAINING", "PRICE", "STATUS", "INSTRUCTION"),
+        headers=(
+            "MARKET",
+            "SIDE",
+            "TYPE",
+            "SIZE",
+            "REMAINING",
+            "PRICE",
+            "STATUS",
+            "INSTRUCTION",
+        ),
         rows=tuple(rows),
         right=(3, 4, 5),
     )
@@ -1232,7 +1300,11 @@ def render_plan(plan: Plan, rpc_url: str) -> str:
             " (stands for later deposits)"
         )
     if plan.overhead_usd is not None:
-        pct = f" ({plan.overhead_pct:.1f}% of the deposit)" if plan.overhead_pct is not None else ""
+        pct = (
+            f" ({plan.overhead_pct:.1f}% of the deposit)"
+            if plan.overhead_pct is not None
+            else ""
+        )
         lines.append(
             f"est. overhead  ${plan.overhead_usd:,.2f}{pct}  "
             f"(gas {_eth_display(plan.gas_total_wei)} + fee {_eth_display(plan.msg_fee_wei)} ETH)"
@@ -1267,14 +1339,21 @@ def render_plan(plan: Plan, rpc_url: str) -> str:
     for warning in plan.warnings:
         lines.append(f"warning: {warning}")
     lines.append("")
-    lines.append("Sign these transactions in a wallet you control; this tool holds no Ethereum key.")
+    lines.append(
+        "Sign these transactions in a wallet you control; this tool holds no Ethereum key."
+    )
     return "\n".join(lines)
 
 
 def _eth_price_usd(client: Any) -> float | None:
     """Fetch the ETH mark price from Paradex; None when unavailable."""
     try:
-        results = _api(client).fetch_markets_summary({"market": ETH_PRICE_MARKET}).get("results") or []
+        results = (
+            _api(client)
+            .fetch_markets_summary({"market": ETH_PRICE_MARKET})
+            .get("results")
+            or []
+        )
         if results:
             return float(results[0]["mark_price"])
     except Exception:  # noqa: BLE001 - a missing price only skips the overhead checks
@@ -1282,7 +1361,9 @@ def _eth_price_usd(client: Any) -> float | None:
     return None
 
 
-def _build_deposit_plan(ctx: Context, args: argparse.Namespace) -> tuple[Plan, str, list[str]]:
+def _build_deposit_plan(
+    ctx: Context, args: argparse.Namespace
+) -> tuple[Plan, str, list[str]]:
     """Shared planning path for `deposit plan` and `deposit page`."""
     l1_address = _resolve_l1_address(ctx, args.l1_address)
     if not l1_address:
@@ -1344,7 +1425,9 @@ def cmd_deposit_plan(ctx: Context, args: argparse.Namespace) -> Output:
     if not plan.blocked and plan.steps:
         message = f"{message}\n\nplan only: nothing is signed. Sign it with:\n  {_page_hint(ctx, args)}"
     if warnings:
-        message = "\n".join(f"warning: {warning}" for warning in warnings) + "\n" + message
+        message = (
+            "\n".join(f"warning: {warning}" for warning in warnings) + "\n" + message
+        )
 
     data = plan_to_dict(plan)
     data["warnings"] = warnings + data["warnings"]
@@ -1378,7 +1461,10 @@ def verify_hashes(
                 receipt = _receipt(client, h)
                 if receipt is not None:
                     pending[h] = receipt
-            if all(value is not None for value in pending.values()) or _time() >= deadline:
+            if (
+                all(value is not None for value in pending.values())
+                or _time() >= deadline
+            ):
                 break
             _sleep(interval)
         for h in hashes:
@@ -1445,11 +1531,17 @@ def cmd_deposit_page(ctx: Context, args: argparse.Namespace) -> Output:
             exit_code=1,
         )
     if "error" in payload:
-        return Output(data={"page": payload}, message=f"page error: {payload['error']}", exit_code=1)
+        return Output(
+            data={"page": payload},
+            message=f"page error: {payload['error']}",
+            exit_code=1,
+        )
 
     txs = payload.get("txs") or []
     hashes = [tx.get("hash") for tx in txs if tx.get("hash")]
-    checks = verify_hashes(rpc_url, hashes, timeout=args.verify_timeout) if hashes else []
+    checks = (
+        verify_hashes(rpc_url, hashes, timeout=args.verify_timeout) if hashes else []
+    )
     by_hash = {check["hash"]: check for check in checks}
 
     rows = []
@@ -1459,7 +1551,9 @@ def cmd_deposit_page(ctx: Context, args: argparse.Namespace) -> Output:
         status = check.get("status", "unknown")
         if status != "mined":
             failed = True
-        rows.append((tx.get("label", "-"), tx.get("hash", "-"), status, check.get("block", "-")))
+        rows.append(
+            (tx.get("label", "-"), tx.get("hash", "-"), status, check.get("block", "-"))
+        )
 
     message_lines = [
         f"l2 recipient   {plan.l2_address}",
@@ -1602,7 +1696,10 @@ def cmd_deposit_watch(ctx: Context, args: argparse.Namespace) -> Output:
     }
 
     if not landed:
-        seen = ", ".join(f"{k}:{v}" for k, v in sorted(latest_statuses.items())) or "no deposit record seen"
+        seen = (
+            ", ".join(f"{k}:{v}" for k, v in sorted(latest_statuses.items()))
+            or "no deposit record seen"
+        )
         data["observed"] = latest_statuses
         return Output(
             data=data,
@@ -1681,7 +1778,16 @@ def cmd_deposit_check(ctx: Context, args: argparse.Namespace) -> Output:
         f"probing        {args.usdc_amount} USDC and {args.eth_amount} ETH, {args.blocks:,} blocks back",
         "",
         format_table(
-            ("BRIDGE", "CONTRACT", "IDENTITY", "HELD", "CAP", "SIMULATED", "DEPOSITS", "VERDICT"),
+            (
+                "BRIDGE",
+                "CONTRACT",
+                "IDENTITY",
+                "HELD",
+                "CAP",
+                "SIMULATED",
+                "DEPOSITS",
+                "VERDICT",
+            ),
             rows,
         ),
     ]
@@ -1702,12 +1808,20 @@ def cmd_deposit_check(ctx: Context, args: argparse.Namespace) -> Output:
     else:
         ok = usable("USDC")
 
-    lines.extend(["", "verdict: " + ", ".join(f"{c.symbol} {c.verdict}" for c in checks)])
+    lines.extend(
+        ["", "verdict: " + ", ".join(f"{c.symbol} {c.verdict}" for c in checks)]
+    )
     if not ok:
-        lines.append("no usable bridge for the selected asset; do not approve an allowance yet")
+        lines.append(
+            "no usable bridge for the selected asset; do not approve an allowance yet"
+        )
 
     return Output(
-        data={"chain_id": chain_id, "checks": [health_to_dict(c) for c in checks], "usable": ok},
+        data={
+            "chain_id": chain_id,
+            "checks": [health_to_dict(c) for c in checks],
+            "usable": ok,
+        },
         message="\n".join(lines),
         exit_code=0 if ok else 1,
     )
@@ -1717,7 +1831,9 @@ def _l1_wallet_lines(rpc: Any, wallet: str, ctx: Context) -> list[tuple[str, str
     """Read the L1 wallet and bridge allowance for an explicit address."""
     if not wallet:
         return []
-    tokens = bridge_tokens(_api(make_public_client(ctx.env, ctx.timeout)).fetch_system_config())
+    tokens = bridge_tokens(
+        _api(make_public_client(ctx.env, ctx.timeout)).fetch_system_config()
+    )
     usdc = tokens.get("USDC")
     if usdc is None:
         return []
@@ -1728,7 +1844,10 @@ def _l1_wallet_lines(rpc: Any, wallet: str, ctx: Context) -> list[tuple[str, str
         ("l1 wallet", wallet),
         ("l1 eth", f"{format_eth(eth_balance)} ETH"),
         ("l1 usdc", f"{format_units(usdc_balance, usdc.decimals)} USDC"),
-        ("l1 allowance", f"{format_units(allowance, usdc.decimals)} USDC to the bridge"),
+        (
+            "l1 allowance",
+            f"{format_units(allowance, usdc.decimals)} USDC to the bridge",
+        ),
     ]
 
 
@@ -1911,13 +2030,28 @@ def _add_write_arguments(parser: argparse.ArgumentParser) -> None:
 
 def _add_order_arguments(parser: argparse.ArgumentParser) -> None:
     """The shared arguments of `order plan` and `order place`."""
-    parser.add_argument("--market", required=True, help="market symbol, e.g. BTC-USD-PERP")
-    parser.add_argument("--side", required=True, choices=("buy", "sell"), help="order side")
-    parser.add_argument("--size", required=True, help="size in the market's own units (not notional)")
-    parser.add_argument("--price", help="limit price, or the word 'mark' to use the mark price")
-    parser.add_argument("--type", default="limit", help="order type (only limit is supported)")
-    parser.add_argument("--client-id", help="client order id (generated when omitted; reuse it to retry safely)")
-    parser.add_argument("--reduce-only", action="store_true", help="only reduce an existing position")
+    parser.add_argument(
+        "--market", required=True, help="market symbol, e.g. BTC-USD-PERP"
+    )
+    parser.add_argument(
+        "--side", required=True, choices=("buy", "sell"), help="order side"
+    )
+    parser.add_argument(
+        "--size", required=True, help="size in the market's own units (not notional)"
+    )
+    parser.add_argument(
+        "--price", help="limit price, or the word 'mark' to use the mark price"
+    )
+    parser.add_argument(
+        "--type", default="limit", help="order type (only limit is supported)"
+    )
+    parser.add_argument(
+        "--client-id",
+        help="client order id (generated when omitted; reuse it to retry safely)",
+    )
+    parser.add_argument(
+        "--reduce-only", action="store_true", help="only reduce an existing position"
+    )
 
 
 def _add_plan_arguments(parser: argparse.ArgumentParser) -> None:
@@ -1925,14 +2059,18 @@ def _add_plan_arguments(parser: argparse.ArgumentParser) -> None:
         "--l1-address",
         help="Ethereum wallet holding the funds (default: the address stored for this environment)",
     )
-    parser.add_argument("--amount", required=True, help="amount to deposit, e.g. 500 or 0.25")
+    parser.add_argument(
+        "--amount", required=True, help="amount to deposit, e.g. 500 or 0.25"
+    )
     parser.add_argument(
         "--asset",
         choices=("auto", "usdc", "eth"),
         default="auto",
         help="auto uses USDC when the wallet has enough (default: %(default)s)",
     )
-    parser.add_argument("--l2-address", help="Paradex account (default: the stored credential)")
+    parser.add_argument(
+        "--l2-address", help="Paradex account (default: the stored credential)"
+    )
     parser.add_argument(
         "--rpc-url",
         help="Ethereum JSON-RPC (default: $ETH_RPC_URL, else the endpoint for --env)",
@@ -1975,7 +2113,9 @@ def _add_plan_arguments(parser: argparse.ArgumentParser) -> None:
     )
 
 
-def _add_global_options(parser: argparse.ArgumentParser, *, in_subcommand: bool = False) -> None:
+def _add_global_options(
+    parser: argparse.ArgumentParser, *, in_subcommand: bool = False
+) -> None:
     """Add --env/--credentials/--json/--timeout.
 
     In a subcommand they default to SUPPRESS, so an option given globally is not
@@ -1987,7 +2127,11 @@ def _add_global_options(parser: argparse.ArgumentParser, *, in_subcommand: bool 
     env_help = (
         f"Paradex environment; {', '.join(VALID_ENVIRONMENTS)} (env: PARADEX_ENV)"
     )
-    timeout_help = "HTTP timeout in seconds" if in_subcommand else "HTTP timeout (default: %(default)s)"
+    timeout_help = (
+        "HTTP timeout in seconds"
+        if in_subcommand
+        else "HTTP timeout (default: %(default)s)"
+    )
 
     parser.add_argument(
         "--env",
@@ -2059,18 +2203,28 @@ def build_parser() -> argparse.ArgumentParser:
             "shell history and process listings."
         ),
     )
-    auth_set.add_argument("--address", required=True, help="L2 address (main account address for a subkey)")
+    auth_set.add_argument(
+        "--address",
+        required=True,
+        help="L2 address (main account address for a subkey)",
+    )
     auth_set.add_argument("--private-key", help="L2 private key (omit to be prompted)")
     auth_set.add_argument(
         "--l1-address",
         help="Ethereum address for this environment (public; used as the default for L1 commands)",
     )
-    auth_set.add_argument("--force", action="store_true", help="overwrite the file even if it is invalid")
-    auth_set.add_argument("--check", action="store_true", help="verify the credentials against the API")
+    auth_set.add_argument(
+        "--force", action="store_true", help="overwrite the file even if it is invalid"
+    )
+    auth_set.add_argument(
+        "--check", action="store_true", help="verify the credentials against the API"
+    )
     auth_set.set_defaults(func=cmd_auth_set)
 
     auth_status = auth_sub.add_parser("status", help="show the stored credentials")
-    auth_status.add_argument("--check", action="store_true", help="verify the credentials against the API")
+    auth_status.add_argument(
+        "--check", action="store_true", help="verify the credentials against the API"
+    )
     auth_status.set_defaults(func=cmd_auth_status)
 
     auth_import = auth_sub.add_parser(
@@ -2078,12 +2232,22 @@ def build_parser() -> argparse.ArgumentParser:
         help="import credentials from a dotenv file into the store",
         description="Read a .env-style file (L1/L2 addresses and the L2 key) into the credential store.",
     )
-    auth_import.add_argument("--from", dest="source", required=True, metavar="PATH", help="dotenv file to read")
-    auth_import.add_argument("--force", action="store_true", help="overwrite the whole store file")
+    auth_import.add_argument(
+        "--from",
+        dest="source",
+        required=True,
+        metavar="PATH",
+        help="dotenv file to read",
+    )
+    auth_import.add_argument(
+        "--force", action="store_true", help="overwrite the whole store file"
+    )
     auth_import.set_defaults(func=cmd_auth_import)
 
     auth_clear = auth_sub.add_parser("clear", help="remove stored credentials")
-    auth_clear.add_argument("--all", action="store_true", help="delete the whole credential file")
+    auth_clear.add_argument(
+        "--all", action="store_true", help="delete the whole credential file"
+    )
     auth_clear.set_defaults(func=cmd_auth_clear)
 
     auth_migrate = auth_sub.add_parser(
@@ -2095,7 +2259,9 @@ def build_parser() -> argparse.ArgumentParser:
             "the current version is left untouched."
         ),
     )
-    auth_migrate.add_argument("--dry-run", action="store_true", help="report the change without writing")
+    auth_migrate.add_argument(
+        "--dry-run", action="store_true", help="report the change without writing"
+    )
     auth_migrate.set_defaults(func=cmd_auth_migrate)
 
     markets = subparsers.add_parser("markets", help="list markets")
@@ -2106,9 +2272,15 @@ def build_parser() -> argparse.ArgumentParser:
     markets.set_defaults(func=cmd_markets)
 
     summary = subparsers.add_parser("summary", help="show market summaries")
-    summary.add_argument("--market", default="ALL", help="market symbol or ALL (default: %(default)s)")
-    summary.add_argument("--kind", help="with --market ALL: comma-separated asset kinds")
-    summary.add_argument("--base", help="with --market ALL: comma-separated base assets")
+    summary.add_argument(
+        "--market", default="ALL", help="market symbol or ALL (default: %(default)s)"
+    )
+    summary.add_argument(
+        "--kind", help="with --market ALL: comma-separated asset kinds"
+    )
+    summary.add_argument(
+        "--base", help="with --market ALL: comma-separated base assets"
+    )
     summary.add_argument("--limit", type=int, help="cap the number of rows")
     summary.set_defaults(func=cmd_summary)
 
@@ -2118,7 +2290,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     orderbook = subparsers.add_parser("orderbook", help="show an order-book snapshot")
     orderbook.add_argument("market", help="market symbol, e.g. BTC-USD-PERP")
-    orderbook.add_argument("--depth", type=int, default=20, help="number of levels (default: %(default)s)")
+    orderbook.add_argument(
+        "--depth", type=int, default=20, help="number of levels (default: %(default)s)"
+    )
     orderbook.set_defaults(func=cmd_orderbook)
 
     klines = subparsers.add_parser("klines", help="show OHLCV candles")
@@ -2132,25 +2306,42 @@ def build_parser() -> argparse.ArgumentParser:
     )
     klines.add_argument("--start", help="start time (ISO 8601 or unix milliseconds)")
     klines.add_argument("--end", help="end time (ISO 8601 or unix milliseconds)")
-    klines.add_argument("--days", type=float, default=7, help="lookback when --start is omitted (default: %(default)s)")
+    klines.add_argument(
+        "--days",
+        type=float,
+        default=7,
+        help="lookback when --start is omitted (default: %(default)s)",
+    )
     klines.set_defaults(func=cmd_klines)
 
-    account = subparsers.add_parser("account", help="show the account summary (requires credentials)")
+    account = subparsers.add_parser(
+        "account", help="show the account summary (requires credentials)"
+    )
     account.set_defaults(func=cmd_account)
 
-    balances = subparsers.add_parser("balances", help="list balances (requires credentials)")
+    balances = subparsers.add_parser(
+        "balances", help="list balances (requires credentials)"
+    )
     balances.set_defaults(func=cmd_balances)
 
-    positions = subparsers.add_parser("positions", help="list positions (requires credentials)")
+    positions = subparsers.add_parser(
+        "positions", help="list positions (requires credentials)"
+    )
     positions.add_argument("--market", help="filter by market symbol")
-    positions.add_argument("--all", action="store_true", help="include closed positions")
+    positions.add_argument(
+        "--all", action="store_true", help="include closed positions"
+    )
     positions.set_defaults(func=cmd_positions)
 
-    orders_cmd = subparsers.add_parser("orders", help="list open orders (requires credentials)")
+    orders_cmd = subparsers.add_parser(
+        "orders", help="list open orders (requires credentials)"
+    )
     orders_cmd.add_argument("--market", help="filter by market symbol")
     orders_cmd.set_defaults(func=cmd_orders)
 
-    order = subparsers.add_parser("order", help="place, inspect and cancel orders (requires credentials)")
+    order = subparsers.add_parser(
+        "order", help="place, inspect and cancel orders (requires credentials)"
+    )
     order_sub = order.add_subparsers(dest="order_command", required=True)
 
     order_plan = order_sub.add_parser(
@@ -2180,7 +2371,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     order_modify.add_argument("order_id", help="order id to modify")
     _add_order_arguments(order_modify)
-    order_modify.add_argument("--dry-run", action="store_true", help="validate and preview without submitting")
+    order_modify.add_argument(
+        "--dry-run", action="store_true", help="validate and preview without submitting"
+    )
     _add_write_arguments(order_modify)
     order_modify.set_defaults(func=cmd_order_modify)
 
@@ -2202,12 +2395,19 @@ def build_parser() -> argparse.ArgumentParser:
 
     fills = subparsers.add_parser("fills", help="list fills (requires credentials)")
     fills.add_argument("--market", help="filter by market symbol")
-    fills.add_argument("--limit", type=int, default=50, help="number of fills to fetch (default: %(default)s)")
+    fills.add_argument(
+        "--limit",
+        type=int,
+        default=50,
+        help="number of fills to fetch (default: %(default)s)",
+    )
     fills.add_argument("--start", help="start time (ISO 8601 or unix milliseconds)")
     fills.add_argument("--end", help="end time (ISO 8601 or unix milliseconds)")
     fills.set_defaults(func=cmd_fills)
 
-    options = subparsers.add_parser("options", help="discover option markets (no collateral needed)")
+    options = subparsers.add_parser(
+        "options", help="discover option markets (no collateral needed)"
+    )
     options_sub = options.add_subparsers(dest="options_command", required=True)
 
     options_list = options_sub.add_parser(
@@ -2223,19 +2423,32 @@ def build_parser() -> argparse.ArgumentParser:
     options_list.add_argument("--expiry", help="expiry date, YYYY-MM-DD")
     options_list.add_argument("--min-dte", type=int, help="minimum days to expiry")
     options_list.add_argument("--max-dte", type=int, help="maximum days to expiry")
-    options_list.add_argument("--strike", help="strike or range, e.g. 55000 or 50000-60000")
     options_list.add_argument(
-        "--sort", choices=("expiry", "strike", "symbol"), default="expiry", help="sort order (default: %(default)s)"
+        "--strike", help="strike or range, e.g. 55000 or 50000-60000"
     )
-    options_list.add_argument("--limit", type=int, default=40, help="rows to show (default: %(default)s)")
+    options_list.add_argument(
+        "--sort",
+        choices=("expiry", "strike", "symbol"),
+        default="expiry",
+        help="sort order (default: %(default)s)",
+    )
+    options_list.add_argument(
+        "--limit", type=int, default=40, help="rows to show (default: %(default)s)"
+    )
     options_list.set_defaults(func=cmd_options_list)
 
-    options_show = options_sub.add_parser("show", help="quote one option: mark, IV, greeks, contract facts")
-    options_show.add_argument("symbol", help="market symbol, e.g. BTC-USD-11DEC26-55000-C")
+    options_show = options_sub.add_parser(
+        "show", help="quote one option: mark, IV, greeks, contract facts"
+    )
+    options_show.add_argument(
+        "symbol", help="market symbol, e.g. BTC-USD-11DEC26-55000-C"
+    )
     options_show.set_defaults(func=cmd_options_show)
 
     system = subparsers.add_parser("system", help="show system state and time")
-    system.add_argument("--config", action="store_true", help="include the system configuration")
+    system.add_argument(
+        "--config", action="store_true", help="include the system configuration"
+    )
     system.set_defaults(func=cmd_system)
 
     deposit = subparsers.add_parser(
@@ -2264,13 +2477,17 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     _add_plan_arguments(deposit_page)
-    deposit_page.add_argument("--out", metavar="PATH", help="also write the HTML to this path")
+    deposit_page.add_argument(
+        "--out", metavar="PATH", help="also write the HTML to this path"
+    )
     deposit_page.add_argument(
         "--port",
         type=int,
         help="local port (default: 8765 for mainnet, 8865 for testnet)",
     )
-    deposit_page.add_argument("--no-open", action="store_true", help="do not open a browser")
+    deposit_page.add_argument(
+        "--no-open", action="store_true", help="do not open a browser"
+    )
     deposit_page.add_argument(
         "--page-timeout",
         type=float,

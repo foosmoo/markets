@@ -16,8 +16,17 @@ from paradex_cli.options import (
 NOW = 1_700_000_000_000  # fixed ms for deterministic DTE
 
 
-def market(symbol, *, kind="OPTION", underlying="BTC", option_type="CALL",
-           strike=55000, dte=10, tick="0.01", inc="0.001"):
+def market(
+    symbol,
+    *,
+    kind="OPTION",
+    underlying="BTC",
+    option_type="CALL",
+    strike=55000,
+    dte=10,
+    tick="0.01",
+    inc="0.001",
+):
     return {
         "symbol": symbol,
         "asset_kind": kind,
@@ -35,7 +44,10 @@ def market(symbol, *, kind="OPTION", underlying="BTC", option_type="CALL",
 def test_parse_expiry_accepts_dates_and_milliseconds():
     assert parse_expiry("2026-12-11") == date(2026, 12, 11)
     assert parse_expiry("2026-12-11T08:00:00Z") == date(2026, 12, 11)
-    assert parse_expiry(str(NOW)) == datetime.fromtimestamp(NOW / 1000, tz=timezone.utc).date()
+    assert (
+        parse_expiry(str(NOW))
+        == datetime.fromtimestamp(NOW / 1000, tz=timezone.utc).date()
+    )
 
     with pytest.raises(ValueError, match="invalid expiry"):
         parse_expiry("11DEC26")
@@ -77,7 +89,9 @@ def test_build_rows_keeps_only_well_formed_options():
     assert rows[0].option_type == "CALL"
     assert rows[0].dte == 10
     assert rows[0].min_notional == "20"
-    expected = datetime.fromtimestamp((NOW + 10 * 86_400_000) / 1000, tz=timezone.utc).date()
+    expected = datetime.fromtimestamp(
+        (NOW + 10 * 86_400_000) / 1000, tz=timezone.utc
+    ).date()
     assert rows[0].expiry_date == expected
 
 
@@ -100,14 +114,24 @@ def test_filter_rows_combines_filters():
 
     assert len(filter_rows(rows)) == 5
     assert {r.symbol for r in filter_rows(rows, underlying="BTC")} == {
-        "BTC-C-55000", "BTC-P-55000", "BTC-C-60000", "BTC-C-55000-far"
+        "BTC-C-55000",
+        "BTC-P-55000",
+        "BTC-C-60000",
+        "BTC-C-55000-far",
     }
     assert {r.symbol for r in filter_rows(rows, underlying="btc,eth")} == {
-        "BTC-C-55000", "BTC-P-55000", "BTC-C-60000", "BTC-C-55000-far", "ETH-C-3000"
+        "BTC-C-55000",
+        "BTC-P-55000",
+        "BTC-C-60000",
+        "BTC-C-55000-far",
+        "ETH-C-3000",
     }
     assert {r.symbol for r in filter_rows(rows, types={"PUT"})} == {"BTC-P-55000"}
     assert {r.symbol for r in filter_rows(rows, max_dte=10)} == {
-        "BTC-C-55000", "BTC-P-55000", "BTC-C-60000", "ETH-C-3000"
+        "BTC-C-55000",
+        "BTC-P-55000",
+        "BTC-C-60000",
+        "ETH-C-3000",
     }
     assert {r.symbol for r in filter_rows(rows, min_dte=20)} == {"BTC-C-55000-far"}
     assert {r.symbol for r in filter_rows(rows, strike_low=56000)} == {"BTC-C-60000"}
@@ -132,13 +156,22 @@ def test_sort_rows_orders_by_expiry_strike_then_type():
         now_ms=NOW,
     )
 
-    assert [r.symbol for r in sort_rows(rows)] == ["EARLY-C-LOW", "EARLY-C", "EARLY-P", "LATE-C"]
+    assert [r.symbol for r in sort_rows(rows)] == [
+        "EARLY-C-LOW",
+        "EARLY-C",
+        "EARLY-P",
+        "LATE-C",
+    ]
     assert [r.symbol for r in sort_rows(rows, "strike")][0] == "EARLY-C-LOW"
     assert [r.symbol for r in sort_rows(rows, "symbol")][0] == "EARLY-C"
 
 
 def test_find_symbol_is_case_insensitive():
-    rows = [OptionRow("BTC-USD-A-1-C", "BTC", "USD", "CALL", 1.0, NOW, 0, "0.01", "0.001", "20")]
+    rows = [
+        OptionRow(
+            "BTC-USD-A-1-C", "BTC", "USD", "CALL", 1.0, NOW, 0, "0.01", "0.001", "20"
+        )
+    ]
 
     assert find_symbol(rows, "btc-usd-a-1-c") is rows[0]
     assert find_symbol(rows, "NOPE") is None

@@ -58,7 +58,9 @@ def test_place_and_cancel_a_resting_order_on_testnet():
     size = _round_to(min_size, spec.size_increment, ROUND_CEILING)
 
     prepared = orders.prepare(
-        orders.OrderRequest(market=MARKET, side="buy", size=str(size), price=str(price)),
+        orders.OrderRequest(
+            market=MARKET, side="buy", size=str(size), price=str(price)
+        ),
         spec=spec,
     )
     assert prepared.order.client_id  # every submit carries one
@@ -73,8 +75,12 @@ def test_place_and_cancel_a_resting_order_on_testnet():
         assert found.get("client_id") == prepared.client_id
         assert found.get("status") in {"OPEN", "NEW"}, found
     finally:
-        assert order_id is not None, "the order was never accepted, so there was nothing to cancel"
+        assert order_id is not None, (
+            "the order was never accepted, so there was nothing to cancel"
+        )
         api.cancel_order(order_id)
 
-    open_ids = {o.get("id") for o in (api.fetch_orders({"market": MARKET}).get("results") or [])}
+    open_ids = {
+        o.get("id") for o in (api.fetch_orders({"market": MARKET}).get("results") or [])
+    }
     assert order_id not in open_ids

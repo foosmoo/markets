@@ -17,7 +17,9 @@ def make_echo(target: str | None = None) -> str:
     command = ["make", "-C", str(PROJECT), "-n"]
     if target is not None:
         command.append(target)
-    result = subprocess.run(command, cwd=HERE, capture_output=True, text=True, check=True)
+    result = subprocess.run(
+        command, cwd=HERE, capture_output=True, text=True, check=True
+    )
     return result.stdout + result.stderr
 
 

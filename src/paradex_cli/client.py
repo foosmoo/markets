@@ -69,11 +69,15 @@ def key_kind(client: Any, credential: Credential) -> str:
     try:
         public_key = private_to_stark_key(int(credential.l2_private_key, 16))
         api = getattr(client, "api_client", client)
-        info = api.fetch_onboarding({"account_signer_type": "starknet", "public_key": hex(public_key)})
+        info = api.fetch_onboarding(
+            {"account_signer_type": "starknet", "public_key": hex(public_key)}
+        )
         address = info.get("address") if isinstance(info, dict) else None
         if not isinstance(address, str) or not address:
             return "unknown"
-        return "main" if int(address, 16) == int(credential.l2_address, 16) else "subkey"
+        return (
+            "main" if int(address, 16) == int(credential.l2_address, 16) else "subkey"
+        )
     except Exception:
         return "unknown"
 

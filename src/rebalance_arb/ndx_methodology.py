@@ -44,15 +44,21 @@ def third_friday(year: int, month: int) -> date:
 
 def last_trading_day_of_month(year: int, month: int) -> date:
     month_end = date(year + month // 12, month % 12 + 1, 1) - timedelta(days=1)
-    return nyse_calendar().date_to_session(pd.Timestamp(month_end), direction="previous").date()
+    return (
+        nyse_calendar()
+        .date_to_session(pd.Timestamp(month_end), direction="previous")
+        .date()
+    )
 
 
 @dataclass(frozen=True)
 class RebalanceSchedule:
-    reference_date: date     # last trading day of Feb/May/Aug/Nov; weights are set from this day's data
-    announcement_date: date  # after the close, six trading days before the effective date
-    trade_date: date         # last close before the effective date (normally the third Friday)
-    effective_date: date     # market open on the first trading day after the third Friday
+    reference_date: date  # last trading day of Feb/May/Aug/Nov; weights are set from this day's data
+    announcement_date: (
+        date  # after the close, six trading days before the effective date
+    )
+    trade_date: date  # last close before the effective date (normally the third Friday)
+    effective_date: date  # market open on the first trading day after the third Friday
 
     @property
     def is_annual(self) -> bool:
@@ -62,9 +68,13 @@ class RebalanceSchedule:
 
 def schedule_for(year: int, month: int) -> RebalanceSchedule:
     if month not in REBALANCE_MONTHS:
-        raise ValueError(f"Nasdaq-100 rebalances in months {REBALANCE_MONTHS}, not {month}")
+        raise ValueError(
+            f"Nasdaq-100 rebalances in months {REBALANCE_MONTHS}, not {month}"
+        )
     cal = nyse_calendar()
-    effective = cal.date_to_session(pd.Timestamp(third_friday(year, month) + timedelta(days=1)), direction="next")
+    effective = cal.date_to_session(
+        pd.Timestamp(third_friday(year, month) + timedelta(days=1)), direction="next"
+    )
     return RebalanceSchedule(
         reference_date=last_trading_day_of_month(year, month - 1),
         announcement_date=cal.session_offset(effective, -6).date(),
@@ -111,7 +121,8 @@ def cap_and_redistribute(
         free_sum = sum(free.values())
         factor = (target - sum(capped.values())) / free_sum if free_sum > 0 else 0.0
         newly_capped = {
-            k: caps[k] for k, w in free.items()
+            k: caps[k]
+            for k, w in free.items()
             if k in caps and w * factor > caps[k] + EPS
         }
         if not newly_capped:
@@ -134,11 +145,15 @@ def _scale_group_and_cap_rest(
     group_sum = sum(weights[k] for k in group)
     scaled = {k: weights[k] * group_target / group_sum for k in group}
     rest = {k: w for k, w in weights.items() if k not in group}
-    rest = cap_and_redistribute(rest, {k: rest_cap for k in rest}, total=1.0 - group_target)
+    rest = cap_and_redistribute(
+        rest, {k: rest_cap for k in rest}, total=1.0 - group_target
+    )
     return {**scaled, **rest}
 
 
-def apply_company_constraints(company_weights: dict[str, float]) -> tuple[dict[str, float], list[str]]:
+def apply_company_constraints(
+    company_weights: dict[str, float],
+) -> tuple[dict[str, float], list[str]]:
     """
     Stage 1: if any company exceeds 24%, cap all companies at 20%.
     Stage 2: if companies above 4.5% sum to 48% or more, scale that cohort to 40%. To preserve rank
@@ -151,7 +166,9 @@ def apply_company_constraints(company_weights: dict[str, float]) -> tuple[dict[s
         changed = False
         if max(w.values()) > COMPANY_TRIGGER_CAP + EPS:
             w = cap_and_redistribute(w, {k: COMPANY_CAP for k in w})
-            applied.append(f"Company stage 1: a company exceeded {COMPANY_TRIGGER_CAP:.0%}, capped at {COMPANY_CAP:.0%}")
+            applied.append(
+                f"Company stage 1: a company exceeded {COMPANY_TRIGGER_CAP:.0%}, capped at {COMPANY_CAP:.0%}"
+            )
             changed = True
         cohort = {k for k, v in w.items() if v > COHORT_THRESHOLD + EPS}
         cohort_sum = sum(w[k] for k in cohort)
@@ -168,7 +185,9 @@ def apply_company_constraints(company_weights: dict[str, float]) -> tuple[dict[s
     return w, applied
 
 
-def apply_security_constraints(security_weights: dict[str, float]) -> tuple[dict[str, float], list[str]]:
+def apply_security_constraints(
+    security_weights: dict[str, float],
+) -> tuple[dict[str, float], list[str]]:
     """
     December only.
     Stage 1: if any security exceeds 15%, cap all securities at 14%.
@@ -182,21 +201,29 @@ def apply_security_constraints(security_weights: dict[str, float]) -> tuple[dict
         changed = False
         if max(w.values()) > SECURITY_TRIGGER_CAP + EPS:
             w = cap_and_redistribute(w, {k: SECURITY_CAP for k in w})
-            applied.append(f"Security stage 1: a security exceeded {SECURITY_TRIGGER_CAP:.0%}, capped at {SECURITY_CAP:.0%}")
+            applied.append(
+                f"Security stage 1: a security exceeded {SECURITY_TRIGGER_CAP:.0%}, capped at {SECURITY_CAP:.0%}"
+            )
             changed = True
         top = set(sorted(w, key=w.get, reverse=True)[:TOP5_COUNT])
         top_sum = sum(w[k] for k in top)
         if len(w) > TOP5_COUNT and top_sum >= TOP5_TRIGGER - EPS:
             fifth = min(w[k] for k in top) * TOP5_TARGET / top_sum
-            w = _scale_group_and_cap_rest(w, top, TOP5_TARGET, min(OUTSIDE_TOP5_CAP, fifth))
-            applied.append(f"Security stage 2: top {TOP5_COUNT} summed to {top_sum:.2%}, scaled to {TOP5_TARGET:.1%}")
+            w = _scale_group_and_cap_rest(
+                w, top, TOP5_TARGET, min(OUTSIDE_TOP5_CAP, fifth)
+            )
+            applied.append(
+                f"Security stage 2: top {TOP5_COUNT} summed to {top_sum:.2%}, scaled to {TOP5_TARGET:.1%}"
+            )
             changed = True
         if not changed:
             break
     return w, applied
 
 
-def aggregate_by_company(security_weights: dict[str, float], company_of: dict[str, str]) -> dict[str, float]:
+def aggregate_by_company(
+    security_weights: dict[str, float], company_of: dict[str, str]
+) -> dict[str, float]:
     out: dict[str, float] = {}
     for ticker, w in security_weights.items():
         company = company_of.get(ticker, ticker)
@@ -209,17 +236,21 @@ def special_rebalance_breaches(company_weights: dict[str, float]) -> list[str]:
     breaches = []
     largest = max(company_weights, key=company_weights.get)
     if company_weights[largest] > COMPANY_TRIGGER_CAP:
-        breaches.append(f"{largest} weight {company_weights[largest]:.2%} exceeds {COMPANY_TRIGGER_CAP:.0%}")
+        breaches.append(
+            f"{largest} weight {company_weights[largest]:.2%} exceeds {COMPANY_TRIGGER_CAP:.0%}"
+        )
     cohort_sum = sum(v for v in company_weights.values() if v > COHORT_THRESHOLD)
     if cohort_sum > COHORT_TRIGGER:
-        breaches.append(f"Companies above {COHORT_THRESHOLD:.1%} sum to {cohort_sum:.2%}, exceeding {COHORT_TRIGGER:.0%}")
+        breaches.append(
+            f"Companies above {COHORT_THRESHOLD:.1%} sum to {cohort_sum:.2%}, exceeding {COHORT_TRIGGER:.0%}"
+        )
     return breaches
 
 
 @dataclass
 class WeightProjection:
     uncapped: dict[str, float]  # security weights from Modified Market Capitalization
-    final: dict[str, float]     # security weights after the applicable constraints
+    final: dict[str, float]  # security weights after the applicable constraints
     constraints_applied: list[str] = field(default_factory=list)
 
 
@@ -237,7 +268,9 @@ def project_weights(
     company_final, applied = apply_company_constraints(company_initial)
 
     final = {
-        t: company_final[company_of.get(t, t)] * w / company_initial[company_of.get(t, t)]
+        t: company_final[company_of.get(t, t)]
+        * w
+        / company_initial[company_of.get(t, t)]
         for t, w in uncapped.items()
     }
     if annual:

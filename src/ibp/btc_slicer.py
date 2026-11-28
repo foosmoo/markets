@@ -102,13 +102,36 @@ def fetch_binance_klines(
         time.sleep(0.05)
 
     cols = [
-        "open_ms", "open", "high", "low", "close", "base_vol",
-        "close_ms", "quote_vol", "trades", "taker_buy_base", "taker_buy_quote", "ignore"
+        "open_ms",
+        "open",
+        "high",
+        "low",
+        "close",
+        "base_vol",
+        "close_ms",
+        "quote_vol",
+        "trades",
+        "taker_buy_base",
+        "taker_buy_quote",
+        "ignore",
     ]
     df = pd.DataFrame(all_rows, columns=cols).drop(columns=["ignore"])
-    df = df.drop_duplicates(subset=["open_ms"]).sort_values("open_ms").reset_index(drop=True)
+    df = (
+        df.drop_duplicates(subset=["open_ms"])
+        .sort_values("open_ms")
+        .reset_index(drop=True)
+    )
 
-    float_cols = ["open", "high", "low", "close", "base_vol", "quote_vol", "taker_buy_base", "taker_buy_quote"]
+    float_cols = [
+        "open",
+        "high",
+        "low",
+        "close",
+        "base_vol",
+        "quote_vol",
+        "taker_buy_base",
+        "taker_buy_quote",
+    ]
     df[float_cols] = df[float_cols].astype(float)
     df["open_ms"] = df["open_ms"].astype("int64")
     df["close_ms"] = df["close_ms"].astype("int64")
@@ -119,7 +142,9 @@ def fetch_binance_klines(
     df["dt_et"] = df["dt_utc"].dt.tz_convert(NY_TZ)
 
     # Drop the currently forming (incomplete) 5m candle
-    if not df.empty and df.iloc[-1]["close_ms"] > int(datetime.now(timezone.utc).timestamp() * 1000):
+    if not df.empty and df.iloc[-1]["close_ms"] > int(
+        datetime.now(timezone.utc).timestamp() * 1000
+    ):
         df = df.iloc[:-1].copy()
 
     return df
@@ -151,9 +176,9 @@ def assign_sessions(df: pd.DataFrame) -> pd.DataFrame:
     # 03:00 = 180, 09:30 = 570, 15:00 = 900, 16:00 = 960, 20:00 = 1200
     conds = [
         (mins >= rth_close) & (mins < 1200),  # RTH close (normally 16:00) - 20:00 ET
-        (mins >= 1200) | (mins < 180),        # 20:00 - 03:00 ET
-        (mins >= 180) & (mins < 570),         # 03:00 - 09:30 ET
-        (mins >= 570) & (mins < rth_close),   # 09:30 - RTH close ET
+        (mins >= 1200) | (mins < 180),  # 20:00 - 03:00 ET
+        (mins >= 180) & (mins < 570),  # 03:00 - 09:30 ET
+        (mins >= 570) & (mins < rth_close),  # 09:30 - RTH close ET
     ]
     choices = ["US_AH", "APAC", "EU_LDN", "US_RTH"]
     out["session"] = np.select(conds, choices, default="OTHER")
@@ -166,8 +191,12 @@ def summarize_window(slice_df: pd.DataFrame, hours: float) -> dict[str, float]:
     """Calculates Open-to-Close %, High-Low Range %, Hourly Vol ($M), and Taker Buy %."""
     if slice_df.empty:
         return {
-            "open": np.nan, "close": np.nan, "ret_pct": np.nan,
-            "range_pct": np.nan, "vol_m_per_hr": np.nan, "taker_buy_pct": np.nan,
+            "open": np.nan,
+            "close": np.nan,
+            "ret_pct": np.nan,
+            "range_pct": np.nan,
+            "vol_m_per_hr": np.nan,
+            "taker_buy_pct": np.nan,
         }
     o = float(slice_df["open"].iloc[0])
     c = float(slice_df["close"].iloc[-1])
@@ -209,8 +238,16 @@ def build_daily_session_table(df: pd.DataFrame) -> pd.DataFrame:
 
         off_hours_present = len(off_hours_same_cycle) / 12.0
 
-        s_apac = summarize_window(apac, len(apac) / 12.0) if len(apac) >= 80 else summarize_window(pd.DataFrame(), 7.0)
-        s_eu = summarize_window(eu, len(eu) / 12.0) if len(eu) >= 75 else summarize_window(pd.DataFrame(), 6.5)
+        s_apac = (
+            summarize_window(apac, len(apac) / 12.0)
+            if len(apac) >= 80
+            else summarize_window(pd.DataFrame(), 7.0)
+        )
+        s_eu = (
+            summarize_window(eu, len(eu) / 12.0)
+            if len(eu) >= 75
+            else summarize_window(pd.DataFrame(), 6.5)
+        )
         s_rth = summarize_window(rth, rth_hours)
         s_brrny = summarize_window(brrny, 1.0)
         s_off = (
@@ -219,21 +256,23 @@ def build_daily_session_table(df: pd.DataFrame) -> pd.DataFrame:
             else {"vol_m_per_hr": np.nan}
         )
 
-        records.append({
-            "date": cycle_date,
-            "dow": pd.to_datetime(cycle_date).strftime("%a"),
-            "rth_open": s_rth["open"],
-            "rth_close": s_rth["close"],
-            "apac_open": float(apac["open"].iloc[0]) if len(apac) >= 80 else np.nan,
-            "apac_ret%": s_apac["ret_pct"],
-            "eu_ret%": s_eu["ret_pct"],
-            "us_rth_ret%": s_rth["ret_pct"],
-            "brrny_1h_ret%": s_brrny["ret_pct"],
-            "rth_range%": s_rth["range_pct"],
-            "rth_vol_M/hr": s_rth["vol_m_per_hr"],
-            "off_vol_M/hr": s_off["vol_m_per_hr"],
-            "rth_taker_buy%": s_rth["taker_buy_pct"],
-        })
+        records.append(
+            {
+                "date": cycle_date,
+                "dow": pd.to_datetime(cycle_date).strftime("%a"),
+                "rth_open": s_rth["open"],
+                "rth_close": s_rth["close"],
+                "apac_open": float(apac["open"].iloc[0]) if len(apac) >= 80 else np.nan,
+                "apac_ret%": s_apac["ret_pct"],
+                "eu_ret%": s_eu["ret_pct"],
+                "us_rth_ret%": s_rth["ret_pct"],
+                "brrny_1h_ret%": s_brrny["ret_pct"],
+                "rth_range%": s_rth["range_pct"],
+                "rth_vol_M/hr": s_rth["vol_m_per_hr"],
+                "off_vol_M/hr": s_off["vol_m_per_hr"],
+                "rth_taker_buy%": s_rth["taker_buy_pct"],
+            }
+        )
 
     res = pd.DataFrame(records)
     if res.empty:
@@ -245,14 +284,30 @@ def build_daily_session_table(df: pd.DataFrame) -> pd.DataFrame:
     # left NaN rather than silently stretched across multiple sessions.
     close_by_date = dict(zip(res["date"], res["rth_close"]))
     res["prev_date"] = res["date"].map(previous_trading_day)
-    res["prev_rth_close"] = res["prev_date"].map(lambda d: close_by_date.get(d, np.nan)).astype(float)
-    res["us_ah_wknd_ret%"] = ((res["apac_open"] - res["prev_rth_close"]) / res["prev_rth_close"]) * 100.0
-    res["ibit_ovn_gap%"] = ((res["rth_open"] - res["prev_rth_close"]) / res["prev_rth_close"]) * 100.0
+    res["prev_rth_close"] = (
+        res["prev_date"].map(lambda d: close_by_date.get(d, np.nan)).astype(float)
+    )
+    res["us_ah_wknd_ret%"] = (
+        (res["apac_open"] - res["prev_rth_close"]) / res["prev_rth_close"]
+    ) * 100.0
+    res["ibit_ovn_gap%"] = (
+        (res["rth_open"] - res["prev_rth_close"]) / res["prev_rth_close"]
+    ) * 100.0
 
     cols_order = [
-        "date", "dow", "prev_date", "ibit_ovn_gap%", "us_ah_wknd_ret%", "apac_ret%", "eu_ret%",
-        "us_rth_ret%", "brrny_1h_ret%", "rth_range%",
-        "rth_vol_M/hr", "off_vol_M/hr", "rth_taker_buy%"
+        "date",
+        "dow",
+        "prev_date",
+        "ibit_ovn_gap%",
+        "us_ah_wknd_ret%",
+        "apac_ret%",
+        "eu_ret%",
+        "us_rth_ret%",
+        "brrny_1h_ret%",
+        "rth_range%",
+        "rth_vol_M/hr",
+        "off_vol_M/hr",
+        "rth_taker_buy%",
     ]
     return res[cols_order]
 
@@ -269,7 +324,12 @@ def print_live_tracker(df: pd.DataFrame) -> dict[str, Any]:
 
     # Find the last cycle date with a full US_RTH session (78 candles, 42 on early closes)
     rth_counts = trading_rth.groupby("et_cycle_date").size()
-    expected = trading_rth.groupby("et_cycle_date")["rth_close_mins"].first().sub(RTH_OPEN_MINS).div(5)
+    expected = (
+        trading_rth.groupby("et_cycle_date")["rth_close_mins"]
+        .first()
+        .sub(RTH_OPEN_MINS)
+        .div(5)
+    )
     full_dates = rth_counts[rth_counts >= expected].index
     if len(full_dates) == 0:
         return {}
@@ -301,8 +361,12 @@ def print_live_tracker(df: pd.DataFrame) -> dict[str, Any]:
     close_mins = int(last_rth_df["rth_close_mins"].iloc[0])
     close_hhmm = f"{close_mins // 60:02d}:{close_mins % 60:02d}"
     print(f"Anchor RTH Close ({last_full_date} {close_hhmm} ET) : ${anchor_close:,.2f}")
-    print(f"Latest 5m Close  ({last_dt_et}) : ${curr_price:,.2f} ({hours_elapsed:.1f}h elapsed)")
-    print(f"Developing IBIT Gap  : {live_gap_pct:+.2f}%  (Range: {live_range_pct:.2f}% | Low: ${low_p:,.2f} - High: ${high_p:,.2f})")
+    print(
+        f"Latest 5m Close  ({last_dt_et}) : ${curr_price:,.2f} ({hours_elapsed:.1f}h elapsed)"
+    )
+    print(
+        f"Developing IBIT Gap  : {live_gap_pct:+.2f}%  (Range: {live_range_pct:.2f}% | Low: ${low_p:,.2f} - High: ${high_p:,.2f})"
+    )
     print(f"Developing Flow      : ${vol_m_hr:,.1f}M/hr | Taker Buy: {tb_pct:.1f}%")
 
     return {
@@ -373,7 +437,9 @@ def persist_run(
 
         if csv_path.exists():
             existing = pd.read_csv(csv_path)
-            existing["dt_utc"] = pd.to_datetime(existing["open_ms"], unit="ms", utc=True)
+            existing["dt_utc"] = pd.to_datetime(
+                existing["open_ms"], unit="ms", utc=True
+            )
             existing["dt_et"] = existing["dt_utc"].dt.tz_convert(NY_TZ)
             chunk = (
                 pd.concat([existing, chunk], ignore_index=True)
@@ -397,21 +463,25 @@ def persist_run(
 
     serializable_table = daily_table.copy()
     for col in ("date", "prev_date"):
-        serializable_table[col] = serializable_table[col].map(lambda d: d.isoformat() if d else None)
+        serializable_table[col] = serializable_table[col].map(
+            lambda d: d.isoformat() if d else None
+        )
 
-    payload = _sanitize_for_json({
-        "meta": {
-            "unix_ms": unix_ms,
-            "utc_iso": now_utc.isoformat(),
-            "et_iso": now_et.isoformat(),
-            "checkpoint": tag,
-            "symbol": "BTCUSDT",
-            "interval": "5m",
-        },
-        "live_developing_gap": live_state,
-        "regime_diagnostics": diagnostics,
-        "daily_sessions": serializable_table.to_dict(orient="records"),
-    })
+    payload = _sanitize_for_json(
+        {
+            "meta": {
+                "unix_ms": unix_ms,
+                "utc_iso": now_utc.isoformat(),
+                "et_iso": now_et.isoformat(),
+                "checkpoint": tag,
+                "symbol": "BTCUSDT",
+                "interval": "5m",
+            },
+            "live_developing_gap": live_state,
+            "regime_diagnostics": diagnostics,
+            "daily_sessions": serializable_table.to_dict(orient="records"),
+        }
+    )
 
     with snap_path.open("w", encoding="utf-8") as f:
         json.dump(payload, f, indent=2)
@@ -431,16 +501,31 @@ def main() -> None:
 
     pd.set_option("display.max_columns", None)
     pd.set_option("display.width", 160)
-    pd.set_option("display.float_format", lambda x: f"{x:+.2f}" if pd.notna(x) else "   NaN")
+    pd.set_option(
+        "display.float_format", lambda x: f"{x:+.2f}" if pd.notna(x) else "   NaN"
+    )
 
     # Format volume and taker buy columns without +/- signs
     fmt_table = table.copy()
-    pct_cols = ["ibit_ovn_gap%", "us_ah_wknd_ret%", "apac_ret%", "eu_ret%", "us_rth_ret%", "brrny_1h_ret%"]
+    pct_cols = [
+        "ibit_ovn_gap%",
+        "us_ah_wknd_ret%",
+        "apac_ret%",
+        "eu_ret%",
+        "us_rth_ret%",
+        "brrny_1h_ret%",
+    ]
     for col in pct_cols:
-        fmt_table[col] = fmt_table[col].map(lambda x: f"{x:+.2f}%" if pd.notna(x) else "  N/A ")
+        fmt_table[col] = fmt_table[col].map(
+            lambda x: f"{x:+.2f}%" if pd.notna(x) else "  N/A "
+        )
     fmt_table["rth_range%"] = fmt_table["rth_range%"].map(lambda x: f"{x:.2f}%")
-    fmt_table["rth_vol_M/hr"] = fmt_table["rth_vol_M/hr"].map(lambda x: f"${x:,.1f}M" if pd.notna(x) else "  N/A ")
-    fmt_table["off_vol_M/hr"] = fmt_table["off_vol_M/hr"].map(lambda x: f"${x:,.1f}M" if pd.notna(x) else "  N/A ")
+    fmt_table["rth_vol_M/hr"] = fmt_table["rth_vol_M/hr"].map(
+        lambda x: f"${x:,.1f}M" if pd.notna(x) else "  N/A "
+    )
+    fmt_table["off_vol_M/hr"] = fmt_table["off_vol_M/hr"].map(
+        lambda x: f"${x:,.1f}M" if pd.notna(x) else "  N/A "
+    )
     fmt_table["rth_taker_buy%"] = fmt_table["rth_taker_buy%"].map(lambda x: f"{x:.1f}%")
 
     print("\n=== SYNTHETIC IBIT (US RTH 09:30-16:00 ET) vs. GLOBAL SESSIONS ===")
@@ -449,7 +534,10 @@ def main() -> None:
     # Regime summary diagnostics
     valid = table.dropna(subset=["ibit_ovn_gap%", "us_rth_ret%"])
     valid_vol = table.dropna(subset=["rth_vol_M/hr", "off_vol_M/hr"])
-    same_dir = float((np.sign(valid["ibit_ovn_gap%"]) == np.sign(valid["us_rth_ret%"])).mean() * 100.0)
+    same_dir = float(
+        (np.sign(valid["ibit_ovn_gap%"]) == np.sign(valid["us_rth_ret%"])).mean()
+        * 100.0
+    )
     vol_ratio = float((valid_vol["rth_vol_M/hr"] / valid_vol["off_vol_M/hr"]).mean())
 
     diagnostics = {
@@ -462,10 +550,18 @@ def main() -> None:
     }
 
     print("\n=== REGIME DIAGNOSTICS ===")
-    print(f"Mean Abs Overnight Gap (16:00->09:30 ET): {diagnostics['mean_abs_ovn_gap_pct']:.2f}%")
-    print(f"Mean Abs US RTH Move   (09:30->16:00 ET): {diagnostics['mean_abs_us_rth_pct']:.2f}%")
-    print(f"Mean Abs BRRNY Fix     (15:00->16:00 ET): {diagnostics['mean_abs_brrny_fix_pct']:.2f}%")
-    print(f"Gap Continuation Rate  (RTH == OVN sign): {same_dir:.1f}% (Fade Rate: {100.0 - same_dir:.1f}%)")
+    print(
+        f"Mean Abs Overnight Gap (16:00->09:30 ET): {diagnostics['mean_abs_ovn_gap_pct']:.2f}%"
+    )
+    print(
+        f"Mean Abs US RTH Move   (09:30->16:00 ET): {diagnostics['mean_abs_us_rth_pct']:.2f}%"
+    )
+    print(
+        f"Mean Abs BRRNY Fix     (15:00->16:00 ET): {diagnostics['mean_abs_brrny_fix_pct']:.2f}%"
+    )
+    print(
+        f"Gap Continuation Rate  (RTH == OVN sign): {same_dir:.1f}% (Fade Rate: {100.0 - same_dir:.1f}%)"
+    )
     print(f"US RTH Hourly Volume Multiplier vs Off-Hrs: {vol_ratio:.2f}x")
 
     live_state = print_live_tracker(tagged_df)

@@ -47,7 +47,7 @@ def _number(value: Any) -> float | None:
         return None
     try:
         return float(value)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
 
 
@@ -169,7 +169,9 @@ def sort_rows(rows: Sequence[OptionRow], key: str = "expiry") -> list[OptionRow]
     if key == "symbol":
         return sorted(rows, key=lambda row: row.symbol)
     if key == "strike":
-        return sorted(rows, key=lambda row: (row.strike, row.expiry_ms, row.option_type))
+        return sorted(
+            rows, key=lambda row: (row.strike, row.expiry_ms, row.option_type)
+        )
     return sorted(rows, key=lambda row: (row.expiry_ms, row.strike, row.option_type))
 
 
