@@ -10,6 +10,7 @@ import pytest
 
 import paradex_cli as cli
 import paradex_credentials as creds
+import paradex_orders as orders
 from paradex_credentials import Credential, CredentialError
 from paradex_py.api.models import AccountSummary
 
@@ -94,6 +95,13 @@ class FakeApi:
         result = self.responses.get("cancel_all_orders")
         if isinstance(result, Exception):
             raise result
+
+    def modify_order(self, order_id, order):
+        self.calls.append(("modify_order", (order_id, order)))
+        result = self.responses.get("modify_order")
+        if isinstance(result, Exception):
+            raise result
+        return result
 
 
 class FakeClient:
@@ -2092,3 +2100,140 @@ def test_readme_explains_l1_gating_and_receipts():
 
     assert "receipt" in readme.lower()
     assert "L1 address" in readme or "--l1-address" in readme
+
+
+# ---------------------------------------------------------------------------
+# order modify
+# ---------------------------------------------------------------------------
+
+
+def modify_args(**overrides):
+    values = dict(order_args().__dict__)
+    values.update(order_id="ord-1", dry_run=False)
+    values.update(overrides)
+    return SimpleNamespace(**values)
+
+
+def test_modify_dry_run_never_submits(monkeypatch, ctx):
+    """mod-1."""
+    store_credentials(ctx)
+    api = order_api()
+    install_order_client(monkeypatch, api)
+
+    out = cli.cmd_order_modify(ctx, modify_args(dry_run=True))
+
+    assert "dry run" in out.message
+    assert out.data["order_id"] == "ord-1"
+    assert all(call[0] != "modify_order" for call in api.calls)
+
+
+def test_modify_submits_once_with_the_order_id(monkeypatch, ctx):
+    """mod-2: one modify, with the id and a LIMIT/GTC order."""
+    store_credentials(ctx)
+    api = order_api(modify_order={"id": "ord-1", "status": "OPEN"})
+    install_order_client(monkeypatch, api)
+
+    out = cli.cmd_order_modify(ctx, modify_args())
+
+    submits = [call for call in api.calls if call[0] == "modify_order"]
+    assert len(submits) == 1
+    order_id, order = submits[0][1]
+    assert order_id == "ord-1"
+    assert order.order_type is orders.OrderType.Limit
+    assert order.instruction == "GTC"
+    assert str(order.limit_price) == "50000"
+    assert "ord-1" in out.message
+
+
+def test_place_and_modify_validate_identically(monkeypatch, ctx):
+    """mod-3: a bad order fails the same way on both paths."""
+    store_credentials(ctx)
+    api = order_api()
+    install_order_client(monkeypatch, api)
+
+    with pytest.raises(ValueError) as place_exc:
+        cli.cmd_order_place(ctx, order_args(size="0.0015"))
+    with pytest.raises(ValueError) as modify_exc:
+        cli.cmd_order_modify(ctx, modify_args(size="0.0015"))
+
+    assert str(place_exc.value) == str(modify_exc.value)
+    assert all(call[0] != "modify_order" for call in api.calls)
+
+
+def test_modify_is_guarded_on_mainnet(monkeypatch, ctx, capsys):
+    """mod-4."""
+    store_credentials(ctx)
+
+    def forbidden(*_args, **_kwargs):
+        raise AssertionError("the guard must refuse before the API is touched")
+
+    monkeypatch.setattr(cli, "make_authenticated_client", forbidden)
+
+    rc = cli.main(
+        order_argv(
+            ctx,
+            "modify",
+            "ord-1",
+            "--market",
+            "BTC-USD-PERP",
+            "--side",
+            "buy",
+            "--size",
+            "0.01",
+            "--price",
+            "50000",
+            env="mainnet",
+        )
+    )
+
+    assert rc == 1
+    assert "allow-mainnet" in capsys.readouterr().err
+
+
+def test_modify_surfaces_api_errors(monkeypatch, ctx, capsys):
+    """mod-5."""
+    store_credentials(ctx)
+    api = order_api(modify_order=httpx.HTTPError("modify failed: NOT_OPEN"))
+    install_order_client(monkeypatch, api)
+
+    rc = cli.main(
+        order_argv(
+            ctx,
+            "modify",
+            "ord-1",
+            "--market",
+            "BTC-USD-PERP",
+            "--side",
+            "buy",
+            "--size",
+            "0.01",
+            "--price",
+            "50000",
+            allow_mainnet=True,
+        )
+    )
+
+    assert rc == 1
+    assert "modify failed: NOT_OPEN" in capsys.readouterr().err
+
+
+def test_modify_carries_a_client_id(monkeypatch, ctx):
+    """mod-6."""
+    store_credentials(ctx)
+    api = order_api(modify_order={"id": "ord-1", "status": "OPEN"})
+    install_order_client(monkeypatch, api)
+
+    cli.cmd_order_modify(ctx, modify_args(client_id="retry-1"))
+    _, honoured = [call for call in api.calls if call[0] == "modify_order"][0][1]
+    assert honoured.client_id == "retry-1"
+
+    out = cli.cmd_order_modify(ctx, modify_args(client_id=None))
+    assert out.data["client_id"]
+
+
+def test_readme_documents_modify_and_wrappers():
+    """doc-1."""
+    readme = (Path(__file__).resolve().parent.parent / "README.md").read_text(encoding="utf-8")
+
+    assert "order modify" in readme
+    assert "make order-plan" in readme or "order-plan" in readme

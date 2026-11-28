@@ -147,3 +147,14 @@ def test_price_mark_is_snapped_to_the_tick():
 
     assert prepared.price == Decimal("52000.1")
     assert prepared.price_source == "mark"
+
+
+def test_size_above_the_market_maximum_is_rejected():
+    """chk-1: a price-independent size bound is enforced and named."""
+    with pytest.raises(ValueError, match="maximum order size 100"):
+        orders.prepare(request(size="101"), spec=spec())
+
+
+def test_size_at_the_maximum_is_accepted():
+    """chk-2."""
+    assert orders.validate_size(spec(), "100") == Decimal("100")

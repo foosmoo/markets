@@ -80,6 +80,9 @@ make test
 make account
 make options UNDERLYING=BTC MAX_DTE=30
 make option SYMBOL=BTC-USD-11DEC26-55000-C
+make order-plan MARKET=BTC-USD-PERP SIDE=buy SIZE=0.001 PRICE=mark
+make order-place MARKET=BTC-USD-PERP SIDE=buy SIZE=0.001 PRICE=mark
+make order-show ORDER_ID=...
 make deposit-status
 make cli ARGS="system --config"          # any invocation
 ```
@@ -140,6 +143,7 @@ Writes refuse to run against mainnet unless `--allow-mainnet` is passed: a testn
 | `orders [--market M]` | Open orders |
 | `order plan --market M --side buy\|sell --size N [--price P\|mark]` | Validate a limit order and print the preview; sends nothing |
 | `order place --market M --side buy\|sell --size N [--price P\|mark] [--client-id ID] [--reduce-only] [--allow-mainnet]` | Same checks, then submit the limit order |
+| `order modify ORDER_ID --market M --side buy\|sell --size N [--price P\|mark] [--dry-run] [--allow-mainnet]` | Replace an open limit order; `--dry-run` previews only |
 | `order show ORDER_ID` | One order's market, side, size, price and status |
 | `order cancel ORDER_ID [--allow-mainnet]` | Cancel one order |
 | `order cancel-all [--market M] [--allow-mainnet]` | Cancel every open order, optionally for one market |
@@ -160,7 +164,8 @@ Every command prints a table (or key/value block) by default; add `--json` for t
 `order` is the first write capability. It is **limit-only** on purpose: testnet options have marks and IVs but no book at all, so a market order there would have nothing to hit; testnet perps do have books, but they are thin and wide (BTC-USD-PERP has been quoted around 43k/48k). A `--type market` request is rejected with that reason.
 
 - `order plan` runs the same validation as `order place` and prints the preview — market, side, size, price, notional, the client id, and the account's free collateral — without sending anything. `order place` then submits exactly what the preview showed. There is no flag that skips the preview; the two-command split is the gate.
-- `--size` is in the market's own size units, checked against the market's `order_size_increment`; `--price` is checked against `price_tick_size`. `--price mark` uses the current mark price and the preview says the price came from the mark.
+- `--size` is in the market's own size units, checked against the market's `order_size_increment` and `max_order_size`; `--price` is checked against `price_tick_size`. `--price mark` uses the current mark price and the preview says the price came from the mark. The **minimum notional** is left to the API: it is defined against the mark (or spot), not the limit price, so a local check would reject valid resting orders.
+- `order modify ORDER_ID ...` replaces an open order atomically with the same validation as `place`. It replaces the whole order, not a partial patch, and `--dry-run` prints what would be sent.
 - Every submit carries a `client_id`: generated and printed when omitted, or supply `--client-id` to reuse one across a retry. `--reduce-only` is passed through.
 - On mainnet, `order place`, `order cancel` and `order cancel-all` need `--allow-mainnet` (see the guard above); the reads — `order plan` and `order show` — never do.
 - Every order command reports the signing key kind. When the stored key is the account's **main signer**, it warns that the key can also withdraw and transfer, and continues. It never blocks, and no key material is printed. A registered subkey reports no warning.
