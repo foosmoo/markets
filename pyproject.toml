@@ -47,3 +47,8 @@ line-length = 88
 # The conservative pycodestyle/pyflakes subset; excludes line-length (E501),
 # which would require a repo-wide reformat (deferred).
 select = ["E4", "E7", "E9", "F"]
+
+[tool.bandit]
+# SAST is gated at medium severity in CI (`bandit -r src -ll`); low-severity
+# findings are visible by running bandit without -ll.
+exclude_dirs = [".venv", "tests"]

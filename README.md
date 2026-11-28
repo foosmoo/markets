@@ -11,7 +11,7 @@ make test         # run every project's tests
 make coverage     # per-project line coverage
 ```
 
-CI (`.github/workflows/ci.yml`) runs on Python 3.14 for pull requests and pushes to `develop` and `main`: `make install` + `make test`, a `pre-commit` lint job, and a `pip-audit` job over `requirements.txt`.
+CI runs on Python 3.14 for pull requests and pushes to `develop` and `main`: `make install` + `make test`, a `pre-commit` lint job, plus **bandit** (SAST) and **gitleaks** (secrets, full history). Dependencies are audited with **pip-audit** (`.github/workflows/audit.yml`) on PRs, pushes and a daily schedule. Dependabot alerts and security updates are also enabled.
 
 Install the git hooks once per clone:
 
@@ -21,7 +21,7 @@ pre-commit install
 pre-commit run --all-files
 ```
 
-The hooks are whitespace/EOF/YAML hygiene plus `ruff` (lint). `ruff format` is not enforced yet.
+The hooks are whitespace/EOF/YAML hygiene plus `ruff` (lint) and `ruff format`.
 
 ## rebalance-arb
 
