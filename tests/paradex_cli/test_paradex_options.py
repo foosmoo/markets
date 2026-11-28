@@ -2,7 +2,7 @@ from datetime import date, datetime, timezone
 
 import pytest
 
-from paradex_options import (
+from paradex_cli.options import (
     OptionRow,
     build_rows,
     filter_rows,

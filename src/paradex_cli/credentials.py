@@ -155,7 +155,7 @@ def _read_document(path: Path) -> dict:
     if version == 1:
         raise CredentialError(
             f"{path} uses credential format version 1, where the live environment was named "
-            f"'prod'; run `paradex_cli.py auth migrate` to update it"
+            f"'prod'; run `paradex-cli auth migrate` to update it"
         )
     if version != CREDENTIALS_VERSION:
         raise CredentialError(
@@ -178,7 +178,7 @@ def load_credential(path: Path, env: str) -> Credential:
         available = ", ".join(sorted(document["environments"])) or "none"
         raise CredentialError(
             f"no {env!r} credentials in {path} (found: {available}). "
-            f"Run `paradex_cli.py --env {env} auth set --address 0x...` first."
+            f"Run `paradex-cli --env {env} auth set --address 0x...` first."
         )
     if not isinstance(entry, dict):
         raise CredentialError(f"{path}: {env!r} entry must be a JSON object")

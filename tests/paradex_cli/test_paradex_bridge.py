@@ -1,7 +1,7 @@
 from types import SimpleNamespace
 
-import paradex_bridge as bridge
-from paradex_bridge import (
+from paradex_cli import bridge
+from paradex_cli.bridge import (
     DEFAULT_PROBE_AMOUNT_ETH,
     SELECTOR_IDENTIFY,
     SELECTOR_MAX_TOTAL_BALANCE,
@@ -10,8 +10,8 @@ from paradex_bridge import (
     bridge_health,
     health_to_dict,
 )
-from paradex_deposit import BridgeToken, parse_eth
-from paradex_l1 import pad_address
+from paradex_cli.deposit import BridgeToken, parse_eth
+from paradex_cli.l1 import pad_address
 
 SENDER = "0x1111111111111111111111111111111111111111"
 USDC_TOKEN = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"

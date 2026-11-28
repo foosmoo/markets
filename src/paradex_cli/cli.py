@@ -21,15 +21,15 @@ from typing import Any, Callable, Sequence
 
 import httpx
 
-import paradex_orders as orders
-from paradex_client import (
+from paradex_cli import orders
+from paradex_cli.client import (
     DEFAULT_TIMEOUT,
     jsonable,
     key_kind,
     make_authenticated_client,
     make_public_client,
 )
-from paradex_credentials import (
+from paradex_cli.credentials import (
     DEFAULT_ENV,
     normalise_env,
     ENV_FILE_ALIASES,
@@ -47,7 +47,7 @@ from paradex_credentials import (
     migrate_store,
     save_credential,
 )
-from paradex_bridge import (
+from paradex_cli.bridge import (
     DEFAULT_PROBE_AMOUNT_ETH,
     DEFAULT_PROBE_AMOUNT_USDC,
     DEFAULT_SCAN_BLOCKS,
@@ -55,7 +55,7 @@ from paradex_bridge import (
     bridge_health,
     health_to_dict,
 )
-from paradex_deposit import (
+from paradex_cli.deposit import (
     DEFAULT_MIN_ETH_RESERVE_ETH,
     DEFAULT_MSG_FEE_ETH,
     Plan,
@@ -66,7 +66,7 @@ from paradex_deposit import (
     parse_eth,
     plan_to_dict,
 )
-from paradex_options import (
+from paradex_cli.options import (
     OptionRow,
     build_rows,
     filter_rows,
@@ -76,7 +76,7 @@ from paradex_options import (
     parse_types,
     sort_rows,
 )
-from paradex_l1 import (
+from paradex_cli.l1 import (
     DEFAULT_RPC_URL,
     EthRpc,
     RpcError,
@@ -84,7 +84,7 @@ from paradex_l1 import (
     encode_balance_of,
     transaction_detail,
 )
-from paradex_page import DEFAULT_PAGE_TIMEOUT, PageError, render_page, serve_page
+from paradex_cli.page import DEFAULT_PAGE_TIMEOUT, PageError, render_page, serve_page
 
 RESOLUTIONS: tuple[int, ...] = (1, 3, 5, 15, 30, 60)
 KLINE_COLUMNS: tuple[str, ...] = ("TIME", "OPEN", "HIGH", "LOW", "CLOSE", "VOLUME")
@@ -403,7 +403,7 @@ def cmd_auth_import(ctx: Context, args: argparse.Namespace) -> Output:
     if missing:
         raise CredentialError(
             f"{source}: missing {', '.join(missing)} and no stored {ctx.env} credential to merge with. "
-            f"Store one first with `paradex_cli.py --env {ctx.env} auth set --address 0x...`"
+            f"Store one first with `paradex-cli --env {ctx.env} auth set --address 0x...`"
         )
 
     credential = Credential(
@@ -509,7 +509,7 @@ def cmd_options_list(ctx: Context, args: argparse.Namespace) -> Output:
     if total > len(shown):
         lines.append(f"showing {len(shown):,} of {total:,}; raise --limit to see more")
     lines.append("")
-    lines.append("Quote one with: paradex_cli.py " + ("" if ctx.env == DEFAULT_ENV else f"--env {ctx.env} ")
+    lines.append("Quote one with: paradex-cli " + ("" if ctx.env == DEFAULT_ENV else f"--env {ctx.env} ")
                  + "options show SYMBOL")
     return Output(
         data={"results": [row.__dict__ | {"expiry_date": row.expiry_date.isoformat()} for row in shown],
@@ -526,7 +526,7 @@ def cmd_options_show(ctx: Context, args: argparse.Namespace) -> Output:
     if row is None:
         raise ValueError(
             f"no option market {args.symbol!r} on {ctx.env}; "
-            "find one with `paradex_cli.py options list --underlying BTC --max-dte 30`"
+            "find one with `paradex-cli options list --underlying BTC --max-dte 30`"
         )
 
     market = (api.fetch_markets({"market": row.symbol}).get("results") or [{}])[0]
@@ -1290,7 +1290,7 @@ def _build_deposit_plan(ctx: Context, args: argparse.Namespace) -> tuple[Plan, s
     if not l1_address:
         raise CredentialError(
             "no L1 address: pass --l1-address 0x..., or store one with "
-            f"`paradex_cli.py --env {ctx.env} auth set --l1-address 0x...`"
+            f"`paradex-cli --env {ctx.env} auth set --l1-address 0x...`"
         )
     l2_address, warnings = _resolve_l2_address(ctx, args.l2_address)
     client = make_public_client(ctx.env, ctx.timeout)
@@ -1326,7 +1326,7 @@ def _build_deposit_plan(ctx: Context, args: argparse.Namespace) -> tuple[Plan, s
 
 def _page_hint(ctx: Context, args: argparse.Namespace) -> str:
     """The equivalent `deposit page` invocation for a plan, so it is one copy-paste away."""
-    parts = ["paradex_cli.py"]
+    parts = ["paradex-cli"]
     if ctx.env != DEFAULT_ENV:
         parts += ["--env", ctx.env]
     if getattr(args, "l1_address", None):
@@ -1491,7 +1491,7 @@ def cmd_deposit_page(ctx: Context, args: argparse.Namespace) -> Output:
         message_lines.append("no transactions were submitted")
         failed = True
     message_lines.append("")
-    message_lines.append("Verify the credit with: paradex_cli.py deposit status")
+    message_lines.append("Verify the credit with: paradex-cli deposit status")
 
     return Output(
         data={"plan": data, "result": payload, "checks": checks},
@@ -2031,18 +2031,18 @@ def _propagate_global_options(parser: argparse.ArgumentParser) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="paradex_cli.py",
+        prog="paradex-cli",
         description="Read-only Paradex REST API client and deposit planner.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "examples:\n"
-            "  paradex_cli.py auth set --address 0x...\n"
-            "  paradex_cli.py markets --kind PERP --base BTC,ETH\n"
-            "  paradex_cli.py summary --market BTC-USD-PERP\n"
-            "  paradex_cli.py --json account\n"
-            "  paradex_cli.py deposit check --l1-address 0x...\n"
-            "  paradex_cli.py deposit plan --l1-address 0x... --amount 500\n"
-            "  paradex_cli.py --env testnet auth status --check"
+            "  paradex-cli auth set --address 0x...\n"
+            "  paradex-cli markets --kind PERP --base BTC,ETH\n"
+            "  paradex-cli summary --market BTC-USD-PERP\n"
+            "  paradex-cli --json account\n"
+            "  paradex-cli deposit check --l1-address 0x...\n"
+            "  paradex-cli deposit plan --l1-address 0x... --amount 500\n"
+            "  paradex-cli --env testnet auth status --check"
         ),
     )
     _add_global_options(parser)

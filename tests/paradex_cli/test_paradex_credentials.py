@@ -3,8 +3,8 @@ from pathlib import Path
 
 import pytest
 
-import paradex_credentials as creds
-from paradex_credentials import Credential, CredentialError
+from paradex_cli import credentials as creds
+from paradex_cli.credentials import Credential, CredentialError
 
 
 def test_default_path_honours_environment_overrides(monkeypatch, tmp_path):

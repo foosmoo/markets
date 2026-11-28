@@ -44,9 +44,9 @@ updates:
           - "minor"
           - "patch"
 
-  # paradex-cli — read-only Paradex REST client
+  # paradex-cli — root package under src/paradex_cli, pinned in /requirements.txt
   - package-ecosystem: "pip"
-    directory: "/paradex-cli"
+    directory: "/"
     target-branch: "develop"
     schedule:
       interval: "weekly"

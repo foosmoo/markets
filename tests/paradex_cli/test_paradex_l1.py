@@ -1,8 +1,8 @@
 import httpx
 import pytest
 
-import paradex_l1 as l1
-from paradex_l1 import EthRpc, FeeData, RpcError
+from paradex_cli import l1
+from paradex_cli.l1 import EthRpc, FeeData, RpcError
 
 L1 = "0x0000000000000000000000000000000000000001"
 

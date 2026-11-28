@@ -2,8 +2,8 @@ from dataclasses import dataclass
 
 import httpx
 
-import paradex_client as pc
-from paradex_credentials import Credential
+from paradex_cli import client as pc
+from paradex_cli.credentials import Credential
 
 
 def test_http_client_configures_timeout_and_redirects():

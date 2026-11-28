@@ -16,7 +16,7 @@ import re
 
 import quickjs
 
-import paradex_page as page
+from paradex_cli import page
 
 PLAN = {
     "l1_address": "0x1111111111111111111111111111111111111111",

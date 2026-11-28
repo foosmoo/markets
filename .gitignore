@@ -12,3 +12,6 @@ data/
 .env
 .env.*
 !.env.example
+
+# Editable-install metadata
+*.egg-info/
