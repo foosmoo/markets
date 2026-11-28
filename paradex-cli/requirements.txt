@@ -3,3 +3,6 @@ httpx==0.27.2
 pytest==9.2.0
 pytest-cov==7.1.0
 coverage==7.17.5
+# Test-only: runs the signing page's JavaScript so its logic is executed, not
+# string-matched. Builds from source.
+quickjs==1.19.4
