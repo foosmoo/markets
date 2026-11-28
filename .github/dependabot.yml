@@ -1,0 +1,76 @@
+# Dependabot version updates.
+#
+# Pull requests target `develop`, the default and integration branch, per the
+# branching and merging flow in AGENTS.md. Changes reach `main` through a
+# develop -> main pull request.
+
+version: 2
+updates:
+  # ibp — Binance BTCUSDT session slicer
+  - package-ecosystem: "pip"
+    directory: "/ibp"
+    target-branch: "develop"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    labels:
+      - "dependencies"
+    groups:
+      ibp-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+
+  # rebalance-arb — NDX rebalance flow scanner
+  - package-ecosystem: "pip"
+    directory: "/rebalance-arb"
+    target-branch: "develop"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    labels:
+      - "dependencies"
+    groups:
+      rebalance-arb-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+
+  # paradex-cli — read-only Paradex REST client
+  - package-ecosystem: "pip"
+    directory: "/paradex-cli"
+    target-branch: "develop"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    labels:
+      - "dependencies"
+    groups:
+      paradex-cli-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+
+  # GitHub Actions workflows (once any are added under .github/workflows)
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    target-branch: "develop"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    labels:
+      - "dependencies"
