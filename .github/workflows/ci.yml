@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+      - name: make install
+        run: make install
+      - name: make test
+        run: make test
+
+  lint:
+    name: lint (pre-commit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - name: Install pre-commit
+        run: python -m pip install pre-commit
+      - name: Run hooks
+        run: pre-commit run --all-files --show-diff-on-failure
+
+  audit:
+    name: audit (pip-audit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - name: Install pip-audit
+        run: python -m pip install pip-audit
+      - name: Audit requirements.txt
+        # ecdsa is a transitive dependency of paradex-py (via its eth stack).
+        # PYSEC-2026-1325 has no fixed release, so it is ignored by exact ID
+        # rather than disabling the audit. Remove the ignore once a fix ships.
+        run: pip-audit -r requirements.txt --ignore-vuln PYSEC-2026-1325

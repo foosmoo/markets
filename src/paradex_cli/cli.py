@@ -32,7 +32,6 @@ from paradex_cli.client import (
 from paradex_cli.credentials import (
     DEFAULT_ENV,
     normalise_env,
-    ENV_FILE_ALIASES,
     VALID_ENVIRONMENTS,
     Credential,
     CredentialError,
@@ -57,7 +56,6 @@ from paradex_cli.bridge import (
 )
 from paradex_cli.deposit import (
     DEFAULT_MIN_ETH_RESERVE_ETH,
-    DEFAULT_MSG_FEE_ETH,
     Plan,
     bridge_tokens,
     build_plan,
@@ -84,7 +82,7 @@ from paradex_cli.l1 import (
     encode_balance_of,
     transaction_detail,
 )
-from paradex_cli.page import DEFAULT_PAGE_TIMEOUT, PageError, render_page, serve_page
+from paradex_cli.page import DEFAULT_PAGE_TIMEOUT, render_page, serve_page
 
 RESOLUTIONS: tuple[int, ...] = (1, 3, 5, 15, 30, 60)
 KLINE_COLUMNS: tuple[str, ...] = ("TIME", "OPEN", "HIGH", "LOW", "CLOSE", "VOLUME")

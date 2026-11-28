@@ -1,4 +1,3 @@
-from types import SimpleNamespace
 
 from paradex_cli import bridge
 from paradex_cli.bridge import (
@@ -11,7 +10,6 @@ from paradex_cli.bridge import (
     health_to_dict,
 )
 from paradex_cli.deposit import BridgeToken, parse_eth
-from paradex_cli.l1 import pad_address
 
 SENDER = "0x1111111111111111111111111111111111111111"
 USDC_TOKEN = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"
@@ -115,7 +113,7 @@ def test_eth_bridge_reports_open_when_the_probe_succeeds():
     assert health.verdict == "open"
     assert health.usable is True
     assert health.cap_display == "1,000,000,000,000.0000 ETH"
-    assert health.notes == (f"no deposit events in the last 5,000 blocks (may just be quiet)",)
+    assert health.notes == ("no deposit events in the last 5,000 blocks (may just be quiet)",)
 
 
 def test_erc20_bridge_is_blocked_when_the_probe_reverts_with_an_allowance():

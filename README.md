@@ -2,6 +2,27 @@
 
 Three Python 3.14 tools, all packages at the repository root (`src/<project>`, tests under `tests/<project>`) sharing one `.venv`.
 
+## Development
+
+```bash
+# from the repository root
+make install      # create .venv, install requirements and the packages (editable)
+make test         # run every project's tests
+make coverage     # per-project line coverage
+```
+
+CI (`.github/workflows/ci.yml`) runs on Python 3.14 for pull requests and pushes to `develop` and `main`: `make install` + `make test`, a `pre-commit` lint job, and a `pip-audit` job over `requirements.txt`.
+
+Install the git hooks once per clone:
+
+```bash
+pip install pre-commit   # or: pipx install pre-commit
+pre-commit install
+pre-commit run --all-files
+```
+
+The hooks are whitespace/EOF/YAML hygiene plus `ruff` (lint). `ruff format` is not enforced yet.
+
 ## rebalance-arb
 
 Projects Nasdaq-100 weights at the next quarterly rebalance and flags names with large expected index flows, plus earnings collisions around the trade date. The package lives in `src/rebalance_arb/` and its tests in `tests/rebalance_arb/`.

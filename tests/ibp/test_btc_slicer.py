@@ -1,4 +1,3 @@
-import gzip
 from datetime import date
 
 import numpy as np
