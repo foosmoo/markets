@@ -1,0 +1,32 @@
+# Gitleaks configuration.
+#
+# Extends the default ruleset with narrow allowlists for this repository's known
+# non-secrets. The repo holds 0x-prefixed hex constants (function selectors,
+# event topics, mainnet addresses) that look like secrets, so allowlists are
+# scoped by path and exact literal rather than by "any hex" — an L1 private key
+# is also 0x hex and must still be detected.
+
+[extend]
+useDefault = true
+
+# Test fixtures use public mainnet addresses and dummy hex values.
+[[allowlists]]
+description = "test fixtures"
+paths = [
+  '''test_.*\.py$''',
+]
+
+# Credential field-name string literals ("l2_private_key", "l2_paradex_key") trip
+# the generic-api-key rule. Match on the quoted literal so a real assignment (an
+# unquoted identifier on the left of `=`) is still scanned. The second path is
+# the pre-refactor location, for the history scan.
+[[allowlists]]
+description = "credential field-name literals"
+paths = [
+  '''src/paradex_cli/credentials\.py$''',
+  '''paradex-cli/paradex_credentials\.py$''',
+]
+regexTarget = "match"
+regexes = [
+  '''"(l2_private_key|l2_paradex_key)"''',
+]
