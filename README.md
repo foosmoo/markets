@@ -28,9 +28,8 @@ The hooks are whitespace/EOF/YAML hygiene plus `ruff` (lint) and `ruff format`.
 `make test` runs the offline suite (unit + integration) for every package.
 `make e2e` runs the opt-in live tests against real services — Paradex **testnet**,
 Binance, Yahoo and the TradingView MCP server — gated by `MARKETS_E2E=1`. The
-manual, human-side journey on
-testnet, including the wallet-signed deposit, is in
-[`docs/e2e-runbook.md`](docs/e2e-runbook.md).
+manual, human-side journeys are in [`docs/runbooks/`](docs/runbooks/), one
+runbook per project.
 
 ## rebalance-arb
 
