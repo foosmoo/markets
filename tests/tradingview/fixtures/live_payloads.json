@@ -1,0 +1,430 @@
+{
+  "search": {
+    "data": {
+      "count": 10,
+      "symbols": [
+        {
+          "currency_logoid": "country/US",
+          "description": "Apple Inc.",
+          "exchange": "NASDAQ",
+          "logoid": "apple",
+          "symbol": "NASDAQ:AAPL",
+          "type": "stock"
+        },
+        {
+          "currency_logoid": "country/US",
+          "description": "Apple Inc - STND Futures",
+          "exchange": "ICEEUR",
+          "logoid": "",
+          "symbol": "ICEEUR:89A",
+          "type": "futures"
+        },
+        {
+          "currency_logoid": "crypto/XTVCAAPLX",
+          "description": "Apple Inc./USDT",
+          "exchange": "OKX",
+          "logoid": "",
+          "symbol": "OKX:XAAPLUSDT",
+          "type": "spot"
+        },
+        {
+          "currency_logoid": "crypto/XTVCAAPLX",
+          "description": "Apple Inc./USDC",
+          "exchange": "OKX",
+          "logoid": "",
+          "symbol": "OKX:XAAPLUSDC",
+          "type": "spot"
+        },
+        {
+          "currency_logoid": "country/US",
+          "description": "Apple Hospitality REIT, Inc.",
+          "exchange": "NYSE",
+          "logoid": "apple-hospitality-reit",
+          "symbol": "NYSE:APLE",
+          "type": "stock"
+        },
+        {
+          "currency_logoid": "",
+          "description": "Apple Inc. 4.5% 23-FEB-2036",
+          "exchange": "FINRA",
+          "logoid": "apple",
+          "symbol": "FINRA:AAPL4336436",
+          "type": "bond"
+        },
+        {
+          "currency_logoid": "",
+          "description": "Apple Inc. FRN 09-NOV-2029",
+          "exchange": "FINRA",
+          "logoid": "apple",
+          "symbol": "FINRA:AAPL6565617",
+          "type": "bond"
+        },
+        {
+          "currency_logoid": "",
+          "description": "Apple Inc. 4.3% 10-MAY-2033",
+          "exchange": "FINRA",
+          "logoid": "apple",
+          "symbol": "FINRA:AAPL5584914",
+          "type": "bond"
+        },
+        {
+          "currency_logoid": "",
+          "description": "Apple Inc. 3.2% 11-MAY-2027",
+          "exchange": "FINRA",
+          "logoid": "apple",
+          "symbol": "FINRA:AAPL4492956",
+          "type": "bond"
+        },
+        {
+          "currency_logoid": "",
+          "description": "Apple Inc. 3.0% 20-JUN-2027",
+          "exchange": "FINRA",
+          "logoid": "apple",
+          "symbol": "FINRA:AAPL4507383",
+          "type": "bond"
+        }
+      ]
+    },
+    "success": true
+  },
+  "ohlcv": {
+    "bars": [
+      {
+        "c": 342.56,
+        "h": 354.34,
+        "l": 340.56,
+        "o": 352.865,
+        "t": 1795185000,
+        "v": 80692545
+      },
+      {
+        "c": 349.08,
+        "h": 352.6,
+        "l": 345.442189,
+        "o": 347.87,
+        "t": 1795444200,
+        "v": 58588703
+      },
+      {
+        "c": 354.07,
+        "h": 354.4,
+        "l": 345.88,
+        "o": 348.06,
+        "t": 1795530600,
+        "v": 41270446
+      },
+      {
+        "c": 355.58,
+        "h": 356.75,
+        "l": 345.13,
+        "o": 353.475,
+        "t": 1795617000,
+        "v": 54285255
+      },
+      {
+        "c": 358.54,
+        "h": 359.5,
+        "l": 355.64,
+        "o": 358.21,
+        "t": 1795789800,
+        "v": 22683910
+      }
+    ],
+    "count": 5,
+    "currency": "USD",
+    "description": "Apple Inc.",
+    "format": "rows",
+    "has_more": true,
+    "hint": "Older bars exist in this window: call get_ohlcv again with date_to=next_date_to (and the same date_from / interval) to get the previous page. A single response holds at most 5000 bars as rows or 8000 as columns (larger results are rejected by the MCP gateway); for long histories use format=\"columns\" and page with date_to, or summary=true for aggregates only.",
+    "interval": "1D",
+    "next_date_to": "2026-11-19T14:30:00Z",
+    "notice": "Market data notice: bars are served under the user's TradingView plan and exchange subscriptions (realtime where the user has the exchange data, otherwise delayed); the last bar is still forming and may change; regular session only; prices are split-adjusted only. For the most recent quote use get_symbol_data (or get_symbol_data_batch) with the \"close\", \"change\" and \"update_mode\" columns.",
+    "success": true,
+    "summary": {
+      "avg_volume": 51504171.8,
+      "first_open": 352.865,
+      "first_t": 1795185000,
+      "high": 359.5,
+      "last_bar_notional_estimate": 8133089091.400001,
+      "last_bar_volume": 22683910,
+      "last_close": 358.54,
+      "last_t": 1795789800,
+      "low": 340.56,
+      "net_change": 5.675000000000011,
+      "net_change_pct": 1.6082637835999634,
+      "period_high": 359.5,
+      "period_low": 340.56,
+      "total_volume": 257520859,
+      "volume_unit_note": "avg_volume / total_volume / last_bar_volume are in BASE units (shares for equities, base tokens for crypto). Do NOT prepend $ to these. last_bar_notional_estimate is approximately the dollar volume of the LAST bar (close \u00d7 volume), valid only for USD-equivalent quote currencies (USDT/USDC/USD/USX equities)."
+    },
+    "symbol": "NASDAQ:AAPL"
+  },
+  "technicals": {
+    "data": {
+      "change": 0.8324427695596031,
+      "interval": "1D",
+      "moving_averages": {
+        "ema10": 352.4330318483437,
+        "ema100": 330.99572882411337,
+        "ema20": 349.9618422636091,
+        "ema200": 311.222178000509,
+        "ema50": 342.74611140706475,
+        "hullma9": 355.6366296296296,
+        "sma10": 352.245,
+        "sma100": 331.60995,
+        "sma20": 349.15299999999996,
+        "sma200": 304.817575,
+        "sma50": 343.47589999999997,
+        "vwma": 347.7976442136253
+      },
+      "oscillators": {
+        "adx": 13.413631347557542,
+        "ao": 3.820592591176478,
+        "cci20": 121.08804228505053,
+        "macd": 3.364700394244039,
+        "macd_signal": 3.1510757157380533,
+        "momentum": 3.660000000000025,
+        "rsi": 60.202421941218475,
+        "stoch_d": 66.25716820089251,
+        "stoch_k": 78.46527128622311
+      },
+      "price": 358.54,
+      "summary": {
+        "ma": "STRONG_BUY",
+        "other": "BUY",
+        "recommendation": "STRONG_BUY",
+        "value": 0.603030303030303
+      },
+      "symbol": "NASDAQ:AAPL",
+      "volume": 22683910
+    },
+    "success": true
+  },
+  "symbol": {
+    "data": {
+      "change": 0.8324427695596031,
+      "close": 358.54,
+      "volume": 22683910
+    },
+    "success": true
+  },
+  "news": {
+    "data": {
+      "count": 3,
+      "has_more": true,
+      "headlines": [
+        {
+          "id": "stocktwits:023a2d9a0094b:0",
+          "link": "https://www.tradingview.com/news/stocktwits:023a2d9a0094b:0-spcx-aapl-nvda-vz-pltr-why-retail-traders-couldn-t-take-their-eyes-off-these-stocks-last-week/",
+          "paywall": false,
+          "permission": null,
+          "provider": {
+            "id": "stocktwits",
+            "logo_id": "stocktwits",
+            "name": "Stocktwits",
+            "url": "https://stocktwits.com/"
+          },
+          "published": 1796003282,
+          "relatedSymbols": [
+            {
+              "logo": {
+                "logoid": "spacex",
+                "style": "single"
+              },
+              "logoid": "spacex",
+              "symbol": "NASDAQ:SPCX"
+            },
+            {
+              "logo": {
+                "logoid": "apple",
+                "style": "single"
+              },
+              "logoid": "apple",
+              "symbol": "NASDAQ:AAPL"
+            },
+            {
+              "logo": {
+                "logoid": "nvidia",
+                "style": "single"
+              },
+              "logoid": "nvidia",
+              "symbol": "NASDAQ:NVDA"
+            }
+          ],
+          "storyPath": "/news/stocktwits:023a2d9a0094b:0-spcx-aapl-nvda-vz-pltr-why-retail-traders-couldn-t-take-their-eyes-off-these-stocks-last-week/",
+          "title": "SPCX, AAPL, NVDA, VZ, PLTR: Why Retail Traders Couldn\u2019t Take Their Eyes Off These Stocks Last Week",
+          "urgency": 2
+        },
+        {
+          "id": "benzinga:143e9b737094b:0",
+          "link": "https://www.tradingview.com/news/benzinga:143e9b737094b:0-apple-s-safe-bet-status-telegram-s-fee-fight-and-more-this-week-in-appleverse/",
+          "paywall": true,
+          "permission": "preview",
+          "provider": {
+            "id": "benzinga",
+            "logo_id": "benzinga",
+            "name": "Benzinga",
+            "url": "https://www.benzinga.com/"
+          },
+          "published": 1795953609,
+          "relatedSymbols": [
+            {
+              "logo": {
+                "logoid": "apple",
+                "style": "single"
+              },
+              "logoid": "apple",
+              "symbol": "NASDAQ:AAPL"
+            },
+            {
+              "logo": {
+                "logoid": "spacex",
+                "style": "single"
+              },
+              "logoid": "spacex",
+              "symbol": "NASDAQ:SPCX"
+            },
+            {
+              "logo": {
+                "logoid": "alphabet",
+                "style": "single"
+              },
+              "logoid": "alphabet",
+              "symbol": "NASDAQ:GOOG"
+            },
+            {
+              "logo": {
+                "logoid": "alphabet",
+                "style": "single"
+              },
+              "logoid": "alphabet",
+              "symbol": "NASDAQ:GOOGL"
+            }
+          ],
+          "storyPath": "/news/benzinga:143e9b737094b:0-apple-s-safe-bet-status-telegram-s-fee-fight-and-more-this-week-in-appleverse/",
+          "title": "Apple's Safe-Bet Status, Telegram's Fee Fight and More: This Week in Appleverse",
+          "urgency": 2
+        },
+        {
+          "id": "benzinga:30f65c9a4094b:0",
+          "link": "https://www.tradingview.com/news/benzinga:30f65c9a4094b:0-openai-countersues-apple-over-trade-secrets-accuses-iphone-maker-of-pressuring-suppliers-to-shun-its-devices/",
+          "paywall": true,
+          "permission": "preview",
+          "provider": {
+            "id": "benzinga",
+            "logo_id": "benzinga",
+            "name": "Benzinga",
+            "url": "https://www.benzinga.com/"
+          },
+          "published": 1795933812,
+          "relatedSymbols": [
+            {
+              "logo": {
+                "logoid": "apple",
+                "style": "single"
+              },
+              "logoid": "apple",
+              "symbol": "NASDAQ:AAPL"
+            },
+            {
+              "logo": {
+                "logoid": "openai",
+                "style": "single"
+              },
+              "logoid": "openai",
+              "symbol": "NASDAQ:OPENAI"
+            }
+          ],
+          "storyPath": "/news/benzinga:30f65c9a4094b:0-openai-countersues-apple-over-trade-secrets-accuses-iphone-maker-of-pressuring-suppliers-to-shun-its-devices/",
+          "title": "OpenAI Countersues Apple Over Trade Secrets, Accuses iPhone Maker Of Pressuring Suppliers To Shun Its Devices",
+          "urgency": 2
+        }
+      ],
+      "hint": "showing headlines 1-3 of 200; call get_news again with offset=3 to read older ones",
+      "next_offset": 3,
+      "offset": 0,
+      "total_available": 200
+    },
+    "success": true
+  },
+  "screener": {
+    "data": {
+      "rows": [
+        {
+          "BB.lower": 517.8568550833963,
+          "BB.upper": 567.5131449166038,
+          "EMA200": 495.8058792328143,
+          "EMA50": 529.7236696447108,
+          "High.3M": 571.75,
+          "Low.3M": 484.08,
+          "Perf.1M": 3.910972883662164,
+          "Perf.W": 0.8736838132618777,
+          "Perf.Y": 23.620007862544234,
+          "Perf.YTD": 17.65858167891889,
+          "RSI": 49.344255143919554,
+          "Recommend.All": -0.06666666666666667,
+          "average_volume_10d_calc": 1444784.1,
+          "change": -5.238247181450747,
+          "change_abs": -29.549999999999955,
+          "change_from_open": 3.324506639349024,
+          "close": 534.57,
+          "currency": "USD",
+          "description": "Vertex Pharmaceuticals Incorporated",
+          "gap": -8.28724384882649,
+          "name": "VRTX",
+          "pct_from_high_3m": -6.503,
+          "pct_from_low_3m": 10.43,
+          "price_vs_ema200_pct": 7.818,
+          "price_vs_ema50_pct": 0.915,
+          "recommendation": "NEUTRAL",
+          "relative_volume_10d_calc": 1.6019562797605758,
+          "subtype": "common",
+          "symbol": "NASDAQ:VRTX",
+          "type": "stock",
+          "vol_ratio_10d": 1.475,
+          "volume": 2130854
+        },
+        {
+          "BB.lower": 302.4093715882901,
+          "BB.upper": 320.6141284117099,
+          "EMA200": 284.02049162312545,
+          "EMA50": 304.6414977277302,
+          "High.3M": 324.6342,
+          "Low.3M": 275.23,
+          "Perf.1M": 5.634732119292684,
+          "Perf.W": 3.2703347739147217,
+          "Perf.Y": 25.421073247160194,
+          "Perf.YTD": 31.726180681257187,
+          "RSI": 64.67420843533188,
+          "Recommend.All": 0.4454545454545455,
+          "average_volume_10d_calc": 976378.5,
+          "change": 0.22850345885371434,
+          "change_abs": 0.7299999999999613,
+          "change_from_open": 0.21281922884326707,
+          "close": 320.2,
+          "currency": "USD",
+          "description": "VeriSign, Inc.",
+          "gap": 0.0156509218392821,
+          "name": "VRSN",
+          "pct_from_high_3m": -1.366,
+          "pct_from_low_3m": 16.339,
+          "price_vs_ema200_pct": 12.738,
+          "price_vs_ema50_pct": 5.107,
+          "recommendation": "BUY",
+          "relative_volume_10d_calc": 1.7040639984244956,
+          "subtype": "common",
+          "symbol": "NASDAQ:VRSN",
+          "type": "stock",
+          "vol_ratio_10d": 1.517,
+          "volume": 1481358
+        }
+      ],
+      "totalCount": 2
+    },
+    "success": true
+  },
+  "screener_rejected": {
+    "error": "REJECTED: no filters provided. You must specify at least one filter, filter_preset or symbolset",
+    "success": false
+  }
+}

@@ -262,42 +262,80 @@ class FakeMcpServer:
     def _register_tools(self) -> None:
         from mcp.server.mcpserver.exceptions import ToolError
 
-        @self.server.tool(name="search_symbols", description="Resolve a ticker")
+        # The canned payloads mirror the real server's envelope:
+        # {"data": ..., "success": true}, or {"error": ..., "success": false}.
+        @self.server.tool(name="mcp-tv-search-symbols", description="Resolve a ticker")
         def search_symbols(query: str, type_filter: str | None = None) -> dict:
             return {
-                "symbols": [
-                    {
-                        "symbol": "NASDAQ:AAPL",
-                        "description": "Apple Inc.",
-                        "exchange": "NASDAQ",
-                    }
-                ]
+                "success": True,
+                "data": {
+                    "count": 1,
+                    "symbols": [
+                        {
+                            "symbol": "NASDAQ:AAPL",
+                            "description": "Apple Inc.",
+                            "exchange": "NASDAQ",
+                            "type": "stock",
+                        }
+                    ],
+                },
             }
 
-        @self.server.tool(name="get_ohlcv", description="Historical bars")
+        @self.server.tool(name="mcp-tv-get-ohlcv", description="Historical bars")
         def get_ohlcv(symbol: str, interval: str = "1D", count: int = 300) -> dict:
             return {
+                "success": True,
                 "symbol": symbol,
+                "currency": "USD",
                 "bars": [{"t": 1, "o": 1.0, "h": 2.0, "l": 0.5, "c": 1.5, "v": 10.0}],
             }
 
         @self.server.tool(
-            name="get_technicals_rating", description="Indicator snapshot"
+            name="mcp-tv-get-technicals-rating", description="Indicator snapshot"
         )
         def get_technicals_rating(symbol: str, interval: str = "1D") -> dict:
-            return {"symbol": symbol, "summary": {"recommendation": "BUY"}}
+            return {
+                "success": True,
+                "data": {
+                    "symbol": symbol,
+                    "interval": interval,
+                    "price": 1.5,
+                    "change": 0.01,
+                    "summary": {"recommendation": "BUY"},
+                },
+            }
 
-        @self.server.tool(name="run_screener", description="Run the screener")
-        def run_screener(market: str = "america", limit: int = 100) -> dict:
-            return {"totalCount": 1, "data": [{"name": "Apple", "close": 1.5}]}
+        @self.server.tool(name="mcp-tv-run-screener", description="Run the screener")
+        def run_screener(
+            market: str = "america", limit: int = 100, filters: dict | None = None
+        ) -> dict:
+            if not filters:
+                return {
+                    "success": False,
+                    "error": "REJECTED: no filters provided. You must specify at "
+                    "least one filter, filter_preset or symbolset",
+                }
+            return {
+                "success": True,
+                "data": {"rows": [{"name": "Apple", "close": 1.5}], "totalCount": 1},
+            }
 
-        @self.server.tool(name="get_news", description="Latest headlines")
+        @self.server.tool(name="mcp-tv-get-news", description="Latest headlines")
         def get_news(symbol: str, limit: int = 25) -> dict:
-            return {"headlines": [{"id": "n1", "title": "Hello", "published": 1}]}
+            return {
+                "success": True,
+                "data": {
+                    "count": 1,
+                    "headlines": [{"id": "n1", "title": "Hello", "published": 1}],
+                },
+            }
 
-        @self.server.tool(name="get_symbol_data", description="Screener columns")
+        @self.server.tool(name="mcp-tv-get-symbol-data", description="Screener columns")
         def get_symbol_data(symbol: str, columns: list[str] | None = None) -> dict:
-            return {"symbol": symbol, "data": {"close": 1.5}}
+            return {
+                "success": True,
+                "data": {"close": 1.5, "change": 0.01, "volume": 10},
+            }
 
         @self.server.tool(name="explode", description="Always fails")
         def explode() -> dict:

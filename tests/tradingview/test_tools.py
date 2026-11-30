@@ -52,7 +52,17 @@ def test_screener_prints_rows(
 ) -> None:
     with FakeMcpServer() as server:
         _authed(server.url)
-        assert run(server.url, "screener", "--limit", "5") == 0
+        assert (
+            run(
+                server.url,
+                "screener",
+                "--filters",
+                '{"index": "S&P 500"}',
+                "--limit",
+                "5",
+            )
+            == 0
+        )
     out = capsys.readouterr().out
     assert "total: 1" in out
     assert "Apple" in out

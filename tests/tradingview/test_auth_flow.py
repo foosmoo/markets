@@ -85,4 +85,4 @@ def test_call_tool_uses_stored_tokens_without_a_browser(keyring: FakeKeyring) ->
         storage = KeyringTokenStorage(server.url)
         seed_tokens(storage)
         tools = asyncio.run(list_tools(server.url, storage=storage))
-    assert "get_ohlcv" in [t.name for t in tools]
+    assert "mcp-tv-get-ohlcv" in [t.name for t in tools]

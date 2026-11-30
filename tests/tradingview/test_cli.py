@@ -58,7 +58,7 @@ def test_generic_call_returns_structured_content(
             server.url,
             "--json",
             "call",
-            "get_ohlcv",
+            "mcp-tv-get-ohlcv",
             "--args",
             '{"symbol": "NASDAQ:AAPL"}',
         )
@@ -85,6 +85,26 @@ def test_unknown_tool_is_surfaced(
         code = run(server.url, "call", "does_not_exist")
     assert code == 1
     assert "does_not_exist" in capsys.readouterr().err
+
+
+def test_success_false_is_surfaced_nonzero(
+    run, keyring: FakeKeyring, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The tools report failures inside a successful MCP result."""
+    with FakeMcpServer() as server:
+        _authed(server.url)
+        code = run(server.url, "call", "mcp-tv-run-screener", "--args", "{}")
+    assert code == 1
+    assert "REJECTED" in capsys.readouterr().err
+
+
+def test_screener_needs_a_filter_locally(
+    run, keyring: FakeKeyring, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The server rejects a filterless screener call; catch it before spending one."""
+    code = run("https://example.invalid/mcp", "screener")
+    assert code == 1
+    assert "--filters" in capsys.readouterr().err
 
 
 def test_help_lists_subcommands(capsys: pytest.CaptureFixture[str]) -> None:
@@ -119,7 +139,7 @@ def test_json_output_is_parseable(
         code = run(server.url, "--json", "search", "apple")
     assert code == 0
     payload = json.loads(capsys.readouterr().out)
-    assert payload["symbols"][0]["symbol"] == "NASDAQ:AAPL"
+    assert payload["data"]["symbols"][0]["symbol"] == "NASDAQ:AAPL"
 
 
 def test_exit_codes(run, keyring: FakeKeyring) -> None:

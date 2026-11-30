@@ -33,8 +33,10 @@ def test_live_readonly_calls(server_url: str) -> None:
     tools = asyncio.run(list_tools(server_url))
     assert tools, "the server reported no tools"
     names = {tool.name for tool in tools}
-    assert "search_symbols" in names
+    assert "mcp-tv-search-symbols" in names
 
-    result = asyncio.run(call_tool(server_url, "search_symbols", {"query": "apple"}))
+    result = asyncio.run(
+        call_tool(server_url, "mcp-tv-search-symbols", {"query": "apple"})
+    )
     assert not result.is_error
     assert result.structured_content or result.content
