@@ -121,7 +121,9 @@ make -C src/tradingview test
 .venv/bin/tradingview screener --market america --filters '{"index":"S&P 500"}' --limit 10
 .venv/bin/tradingview news NASDAQ:AAPL
 .venv/bin/tradingview call mcp-tv-get-economic-calendar --args '{"countries":"US"}'
-.venv/bin/tradingview usage                # today's MCP call count against the cap
+.venv/bin/tradingview budget config        # plan, AI add-on, cap -> stored locally
+.venv/bin/tradingview budget show          # the stored settings, and where the cap came from
+.venv/bin/tradingview budget usage         # today's MCP call count against the cap
 .venv/bin/tradingview --dry-run ohlcv NASDAQ:AAPL   # print the call; send nothing
 ```
 
@@ -137,12 +139,18 @@ Notes:
   storing data into a dataset, automated trading and sharing the data; the tool
   fetches, prints and discards, and v1 is read-only (no watchlist or alert
   writes).
-- Call volume counts against the TradingView plan's daily limit — **50/day on
-  Premium** — and the wire exposes no balance (the `x-ratelimit-*` headers are a
-  short-window counter). The CLI records its own calls in the XDG state
-  directory and `usage` reports them; warnings at 80% and at the cap go to
-  stderr. The count covers **only calls this CLI makes**, so treat it as a lower
-  bound. `--daily-cap` (or `$TRADINGVIEW_DAILY_LIMIT`) overrides the 50.
+- Call volume counts against the TradingView plan's daily limit, and the wire
+  exposes no balance (the `x-ratelimit-*` headers are a short-window counter).
+  Because the allowance varies by plan and drifts, it is **configured rather
+  than hardcoded**: `tradingview budget config` walks through plan → AI add-on →
+  cap override and stores the answer at
+  `$XDG_STATE_HOME/tradingview/budget.json` (`$TRADINGVIEW_STATE_DIR`
+  overrides). The cap resolves as `--daily-cap`, then
+  `$TRADINGVIEW_DAILY_LIMIT`, then that configuration, then 50; `budget show`
+  names the source, and a configuration older than 90 days prints a re-run hint.
+- The CLI records its own calls in the XDG state directory and `budget usage`
+  reports them; warnings at 80% and at the cap go to stderr. The count covers
+  **only calls this CLI makes**, so treat it as a lower bound.
 - A rate or plan limit returned by the server is reported and exits non-zero
   rather than retrying.
 - There is no testnet, so the opt-in live test (`MARKETS_E2E=1`) hits the real

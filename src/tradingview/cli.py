@@ -11,6 +11,7 @@ import asyncio
 import json
 import os
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -134,16 +135,104 @@ def _cmd_auth_logout(args: argparse.Namespace, url: str) -> int:
     return 0
 
 
-def _cmd_usage(args: argparse.Namespace, url: str) -> int:
+def _warn_stale() -> None:
+    budget.warn(
+        "the budget configuration is over 90 days old — re-run "
+        "`tradingview budget config` to check the plan's allowance"
+    )
+
+
+def _cmd_budget_usage(args: argparse.Namespace, url: str) -> int:
     info = budget.summary(limit=args.daily_cap)
+    if info["stale"]:
+        _warn_stale()
     if args.json:
-        print(json.dumps(info, indent=2))
+        print(json.dumps(info, indent=2, sort_keys=True))
         return 0
     print(
         f"{info['used']} of {info['cap']} MCP calls used today "
         f"({info['remaining']} left) — {info['day']} UTC"
     )
     print(f"note: {info['scope']}")
+    return 0
+
+
+def _cmd_budget_show(args: argparse.Namespace, url: str) -> int:
+    info = budget.config_summary(override=args.daily_cap)
+    if info["stale"]:
+        _warn_stale()
+    if args.json:
+        print(json.dumps(info, indent=2, sort_keys=True))
+        return 0
+    print(f"daily cap: {info['cap']} (from {info['source']})")
+    if info["plan"]:
+        addon = " + AI add-on" if info["ai_addon"] else ""
+        print(f"plan: {info['plan']}{addon}")
+    if info["configured_at"]:
+        print(f"configured: {info['configured_at']}")
+    print(f"config file: {info['config_path']}")
+    return 0
+
+
+def _prompt_budget() -> tuple[str, bool, int | None]:
+    plan = (
+        input("Plan (essential, plus, premium, ultimate) [premium]: ").strip().lower()
+        or "premium"
+    )
+    addon = input("AI add-on (500 requests/day)? [n]: ").strip().lower() in {"y", "yes"}
+    derived = budget.plan_cap(plan, addon)
+    while True:
+        raw = input(f"Daily cap [{derived}]: ").strip()
+        if not raw:
+            return plan, addon, None
+        try:
+            return plan, addon, int(raw)
+        except ValueError:
+            print(
+                "enter a whole number, or press Enter for the default",
+                file=sys.stderr,
+            )
+
+
+def _cmd_budget_config(args: argparse.Namespace, url: str) -> int:
+    # `--daily-cap` exists on the root parser (an override for every command) and
+    # on this subparser (the value to store); either may be given.
+    override = args.config_cap if args.config_cap is not None else args.daily_cap
+    if args.plan is None and override is None:
+        if not sys.stdin.isatty():
+            print(
+                "error: no terminal to prompt on; pass --plan (with optional "
+                "--ai and --daily-cap)",
+                file=sys.stderr,
+            )
+            return 1
+        try:
+            plan, addon, override = _prompt_budget()
+        except EOFError, KeyboardInterrupt:
+            print("error: configuration cancelled", file=sys.stderr)
+            return 1
+    else:
+        plan, addon = (args.plan or "premium").lower(), bool(args.ai)
+
+    if plan not in budget.PLANS:
+        known = ", ".join(sorted(set(budget.PLANS)))
+        print(f"error: unknown plan {plan!r}; known plans: {known}", file=sys.stderr)
+        return 1
+    cap_value = override if override is not None else budget.plan_cap(plan, addon)
+    if cap_value < 1:
+        print("error: the daily cap must be at least 1", file=sys.stderr)
+        return 1
+
+    budget.save_config(
+        {
+            "plan": plan,
+            "ai_addon": addon,
+            "daily_cap": cap_value,
+            "configured_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        }
+    )
+    addon_note = " + AI add-on" if addon else ""
+    print(f"daily cap set to {cap_value} ({plan}{addon_note})")
     return 0
 
 
@@ -334,8 +423,31 @@ def _build_parser() -> argparse.ArgumentParser:
         "list", help="list every tool the server exposes"
     ).set_defaults(handler=_cmd_tools_list)
 
-    usage = sub.add_parser("usage", help="show today's MCP call count")
-    usage.set_defaults(handler=_cmd_usage)
+    budget_parser = sub.add_parser("budget", help="the MCP call budget")
+    budget_sub = budget_parser.add_subparsers(dest="budget_command", required=True)
+    budget_config = budget_sub.add_parser(
+        "config", help="set the plan and the daily cap"
+    )
+    budget_config.add_argument(
+        "--plan", default=None, help="essential, plus, premium or ultimate"
+    )
+    budget_config.add_argument(
+        "--ai", action="store_true", help="the AI add-on (raises the cap to 500)"
+    )
+    budget_config.add_argument(
+        "--daily-cap",
+        dest="config_cap",
+        type=int,
+        default=None,
+        help="override the derived cap",
+    )
+    budget_config.set_defaults(handler=_cmd_budget_config)
+    budget_sub.add_parser("show", help="show the stored configuration").set_defaults(
+        handler=_cmd_budget_show
+    )
+    budget_sub.add_parser("usage", help="show today's call count").set_defaults(
+        handler=_cmd_budget_usage
+    )
 
     call = sub.add_parser("call", help="call any tool by name")
     call.add_argument("tool")

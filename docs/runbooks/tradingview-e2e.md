@@ -129,23 +129,35 @@ status into a JSON-RPC error, so the client matches on the message).
 
 ## 8. Watching the call budget
 
-The daily MCP quota resets at 00:00 UTC and nothing on the wire reports the
-balance, so the CLI keeps its own ledger:
+The allowance depends on the plan and drifts, so set it once:
 
 ```bash
-.venv/bin/tradingview usage                          # today's count vs the cap
-.venv/bin/tradingview --json usage                   # count, cap, remaining, UTC day
+.venv/bin/tradingview budget config                  # plan -> AI add-on -> cap override
+.venv/bin/tradingview budget show                    # what is stored, and where the cap came from
+```
+
+Then, before a session that will spend calls:
+
+```bash
+.venv/bin/tradingview budget usage                   # today's count vs the cap (UTC)
+.venv/bin/tradingview --json budget usage            # count, cap, remaining, source, day
 .venv/bin/tradingview --dry-run ohlcv NASDAQ:AAPL    # print the call; send nothing
 ```
 
-`usage` counts only the calls **this CLI** made — calls from Claude, ChatGPT or
-any other MCP client on the same account are invisible, so read it as a lower
-bound, not a balance. The cap defaults to 50 (Premium); override it with
-`--daily-cap N` or `$TRADINGVIEW_DAILY_LIMIT`. A warning goes to stderr when a
-call crosses 80% of the cap and again at the cap, but the call still runs —
-the ledger is an estimate, so it never blocks. The ledger file is
-`$XDG_STATE_HOME/tradingview/usage.json` (override `$TRADINGVIEW_STATE_DIR`);
-deleting it just resets the count.
+`budget config` stores the plan, the AI add-on, the resulting cap and the time it
+was set in `$XDG_STATE_HOME/tradingview/budget.json` (override
+`$TRADINGVIEW_STATE_DIR`). The cap resolves as `--daily-cap`, then
+`$TRADINGVIEW_DAILY_LIMIT`, then that file, then a default of 50; `budget show`
+names the winner, and a configuration older than 90 days is flagged so the plan
+numbers get re-checked. Without a terminal, pass `--plan` (with optional `--ai`
+and `--daily-cap`) instead of answering the prompts.
+
+`budget usage` counts only the calls **this CLI** made — calls from Claude,
+ChatGPT or any other MCP client on the same account are invisible, so read it as
+a lower bound, not a balance. A warning goes to stderr when a call crosses 80% of
+the cap and again at the cap, but the call still runs: the ledger is an estimate,
+so it never blocks. The ledger is
+`$XDG_STATE_HOME/tradingview/usage.json`; deleting it just resets the count.
 
 ## Recovery notes
 
