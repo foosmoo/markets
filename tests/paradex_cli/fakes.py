@@ -189,8 +189,11 @@ class FakeParadex:
         )
         if path.startswith("auth/"):
             return httpx.Response(200, json={"jwt_token": AUTH_TOKEN})
-        if (request.method, path) in self.overrides:
-            return self.overrides[(request.method, path)]
+        override = self.overrides.get((request.method, path))
+        if isinstance(override, Exception):
+            raise override  # e.g. a timeout, to drive a transport failure
+        if override is not None:
+            return override
         if request.method == "POST" and path == "orders":
             return httpx.Response(200, json={"id": "ord-1", "status": "OPEN"})
         payload = self.routes.get((request.method, path))
