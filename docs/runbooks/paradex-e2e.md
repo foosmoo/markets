@@ -1,4 +1,6 @@
-# Testnet end-to-end runbook
+# Paradex testnet end-to-end runbook
+
+Part of [the runbooks](README.md).
 
 A person-driven journey through the real tools on Paradex **testnet**, in the
 order they are meant to be used. It complements the automated layers:
@@ -142,12 +144,3 @@ longer read its outcome.
   the operator. Use the smallest first amount for this reason.
 - **Order rejected.** `order place` prints the API error verbatim and exits
   non-zero; the preview is a report, not a margin calculation.
-
-## Other projects (optional)
-
-```bash
-make -C src/ibp run                # slice a Binance BTCUSDT window
-make -C src/rebalance_arb run      # NDX rebalance scan (Yahoo/Wikipedia)
-```
-
-Both have opt-in live tests too (`make e2e`).
