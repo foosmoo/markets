@@ -23,6 +23,14 @@ pre-commit run --all-files
 
 The hooks are whitespace/EOF/YAML hygiene plus `ruff` (lint) and `ruff format`.
 
+## Testing
+
+`make test` runs the offline suite (unit + integration) for every package.
+`make e2e` runs the opt-in live tests against real services — Paradex **testnet**,
+Binance and Yahoo — gated by `MARKETS_E2E=1`. The manual, human-side journey on
+testnet, including the wallet-signed deposit, is in
+[`docs/e2e-runbook.md`](docs/e2e-runbook.md).
+
 ## rebalance-arb
 
 Projects Nasdaq-100 weights at the next quarterly rebalance and flags names with large expected index flows, plus earnings collisions around the trade date. The package lives in `src/rebalance_arb/` and its tests in `tests/rebalance_arb/`.
