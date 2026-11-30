@@ -217,7 +217,7 @@ def make_system_config() -> SystemConfig:
 def make_public_api(fake: FakeParadex, env: str = TESTNET) -> ParadexApiClient:
     return ParadexApiClient(
         env=pc.sdk_env(env),
-        http_client=httpx.Client(transport=fake.transport),
+        http_client=pc._JsonGuardClient(transport=fake.transport),
         retry_strategy=None,
     )
 
@@ -229,7 +229,7 @@ def make_authed_l2(fake: FakeParadex, env: str = TESTNET) -> ParadexL2:
         l2_address=THROWAWAY_L2_ADDRESS,
         ws_enabled=False,
         config=make_system_config(),
-        http_client=httpx.Client(transport=fake.transport),
+        http_client=pc._JsonGuardClient(transport=fake.transport),
     )
 
 

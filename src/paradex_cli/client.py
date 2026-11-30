@@ -33,8 +33,38 @@ def sdk_env(env: str) -> Environment:
     return cast(Environment, env)
 
 
+class ApiResponseError(ValueError):
+    """A successful HTTP response whose body was not JSON.
+
+    ``paradex_py`` logs and returns ``None`` for such a response, which makes
+    commands that expect a payload fail with an unhelpful ``AttributeError`` (or
+    a schema error inside the SDK). Raising here, before the SDK parses the
+    body, turns it into a normal CLI error.
+    """
+
+
+class _JsonGuardClient(httpx.Client):
+    """An ``httpx.Client`` that refuses a successful body it cannot parse.
+
+    Only 2xx is inspected, so a 4xx/5xx keeps the SDK's own error message. 204
+    and 205 legitimately carry no body.
+    """
+
+    def request(self, method: str, url: str, **kwargs: Any) -> httpx.Response:
+        response = super().request(method, url, **kwargs)
+        if response.is_success and response.status_code not in (204, 205):
+            try:
+                response.json()
+            except ValueError as exc:
+                raise ApiResponseError(
+                    f"the API returned a non-JSON response from {url} "
+                    f"(HTTP {response.status_code})"
+                ) from exc
+        return response
+
+
 def _http_client(timeout: float) -> httpx.Client:
-    return httpx.Client(timeout=timeout, follow_redirects=True)
+    return _JsonGuardClient(timeout=timeout, follow_redirects=True)
 
 
 def make_public_client(env: str, timeout: float = DEFAULT_TIMEOUT) -> ParadexApiClient:

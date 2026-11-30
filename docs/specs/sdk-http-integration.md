@@ -80,17 +80,16 @@ Sources: `PRJ-degraded` failure paths tested; `PRJ-exec` real logic executed;
 | dep-1 | Given `deposit plan`, when it runs over the mocked transport, then the `depositWithMessage` calldata is encoded from the served bridge config and appears in the plan. | B4 | pass |
 | dep-2 | Given `deposit status` and a served receipt, when it runs, then confirmations and the L1→L2 message nonce are parsed from the receipt logs. | B4 | pass |
 | deg-1 | Given the API returns a 5xx (or 429 with retries disabled), when a command runs, then it fails non-zero with the API error surfaced. | PRJ-degraded | pass |
-| deg-2 | Given the API returns a body that is not the expected JSON, when a command runs, then it fails non-zero and does not render substitute data. | PRJ-degraded | xfail — see the finding below |
+| deg-2 | Given the API returns a body that is not the expected JSON, when a command runs, then it fails non-zero and does not render substitute data. | PRJ-degraded | pass (see `api-non-json-response`) |
 | offline-1 | Given the module, when it runs in CI, then it makes no real network calls and adds no dependency. | B5 | pass |
 | suite-1 | Given the change, when `make test` runs, then the whole suite passes and no existing test was weakened. | B5 | pass |
 
-**Follow-up finding (deg-2)**
+**Finding (deg-2), since fixed**
 
 `paradex_py` does not raise on an invalid JSON body: `HttpClient` logs and
-returns `None`, so `cmd_markets` (and every command shaped like it) raises
-`AttributeError` instead of failing cleanly. The `deg-2` test is marked `xfail`
-with a reason, pinning the intended behaviour; a small production fix to handle a
-`None` response is queued as its own change, outside this tests-only PR.
+returns `None`, so `cmd_markets` (and every command shaped like it) raised
+`AttributeError` instead of failing cleanly. Fixed in `api-non-json-response`
+(a client-boundary guard), which turns this test green.
 
 **Recorded as not applicable**
 

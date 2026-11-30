@@ -10,7 +10,6 @@ handshake, and the signed order body. Offline; no production code changes.
 from __future__ import annotations
 
 import httpx
-import pytest
 
 from tests.paradex_cli.conftest import AUTH_TOKEN
 
@@ -127,19 +126,26 @@ def test_api_error_is_surfaced(sdk, run, capsys):
     assert "error" in capsys.readouterr().err.lower()
 
 
-@pytest.mark.xfail(
-    reason="paradex_py returns None (not an error) on invalid JSON, so commands that assume a "
-    "dict raise AttributeError; tracked as a separate fix, this pins the intended behaviour",
-    strict=False,
-)
 def test_malformed_json_is_an_error(sdk, run, capsys):
-    """deg-2: a non-JSON body fails non-zero and renders no substitute data."""
+    """deg-2/resp-1: a non-JSON body fails non-zero and renders no substitute data."""
     sdk.paradex.overrides[("GET", "markets")] = httpx.Response(
         200, text="<html>not json</html>"
     )
 
     assert run("markets") != 0
-    assert "BTC-USD-PERP" not in capsys.readouterr().out
+    captured = capsys.readouterr()
+    assert "BTC-USD-PERP" not in captured.out
+    assert "non-JSON" in captured.err
+
+
+def test_non_json_on_an_authenticated_command(sdk, run, capsys):
+    """resp-2: the schema-loaded account path also fails cleanly."""
+    sdk.paradex.overrides[("GET", "account")] = httpx.Response(
+        200, text="<html>not json</html>"
+    )
+
+    assert run("account") != 0
+    assert "non-JSON" in capsys.readouterr().err
 
 
 def test_deposit_plan_encodes_the_routed_call(sdk, l1, run, capsys):
