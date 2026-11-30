@@ -1,0 +1,180 @@
+# Spec: TradingView MCP client (`tradingview`)
+
+- **Slug:** tradingview-client
+- **Project:** tradingview (new package)
+- **Date:** 2026-11-30
+- **Status:** draft
+
+## Request
+
+Add a new `src/tradingview/` package: a personal, on-demand Python client for the
+official TradingView MCP server (`https://mcp.tradingview.com/mcp`). It logs in
+with a TradingView account over OAuth 2.1 (browser flow, tokens in the OS
+keyring), then exposes the server's read-only tools through a `tradingview` CLI
+— typed subcommands for the common ones plus a generic `call` that reaches any
+tool. The protocol work rides on the official MCP Python SDK (`mcp==2.3.0`); we
+are a *consumer* of an MCP, not an MCP server, so nothing here is named after the
+protocol.
+
+## Scope
+
+**In scope**
+
+- New package `src/tradingview/` with tests in `tests/tradingview/`, its own
+  `Makefile`, and a `tradingview` console script (+ `python -m tradingview`).
+- OAuth 2.1 client wiring on top of the SDK's `OAuthClientProvider`: a
+  keyring-backed `TokenStorage`, a loopback redirect/callback handler, and a
+  `connect(server_url)` helper around the streamable-HTTP transport.
+- `auth login` / `auth status` / `auth logout`.
+- Client layer: session bring-up, `tools list`, and `call <tool> --args <json>`.
+- Typed read-only wrappers: `ohlcv`, `search`, `symbol`, `technicals`,
+  `screener`, `news`. Table output by default, `--json` for the raw payload.
+- Repository wiring: `pyproject.toml` packages/entry point, root `Makefile`
+  aggregate, README section, AGENTS.md layout note.
+- A gated live end-to-end test (read-only) against the real server.
+
+**Out of scope / non-goals**
+
+- **Write tools** (watchlists, alerts, Pine `create`/`update`). Deferred to a
+  separate spec, and would need an explicit guard flag.
+- **Persisting market data.** No caching of quotes/bars/screener results to
+  `data/`, a database or any dataset — the TradingView terms forbid bulk
+  collection and storage. Fetch on demand, print, discard.
+- **Automated trading / webhooks.** Out of scope and forbidden by the terms.
+- A separate reusable `mcp_client` package: the generic layer stays inside
+  `tradingview/` until a second MCP consumer exists, then it is extracted.
+- Publishing the package to an index; any change to the three existing projects.
+
+## Decision register
+
+Resolved before the build; kept here as the record of what was agreed and why.
+
+| ID | Question | Resolution |
+| --- | --- | --- |
+| D1 | Build an MCP or consume one? | Consume. No package/script named `*mcp*`. |
+| D2 | Where does it live? | `src/tradingview/`, flat, matching `ibp`/`rebalance_arb`. |
+| D3 | Transport implementation? | Official `mcp` SDK; the SDK already implements OAuth 2.1 (discovery, DCR, PKCE, refresh). We only add storage + the browser callback. |
+| D4 | Token storage? | OS keyring via the SDK's `TokenStorage` protocol. No plaintext fallback. |
+| D5 | v1 tool breadth? | Typed wrappers for the common read-only tools + generic `call` for the rest. |
+| D6 | Console script? | `tradingview`. |
+| D7 | Live e2e? | Yes, read-only, gated by `MARKETS_E2E=1`. |
+| D8 | Delivery? | Committed spec, one feature branch → PR into `develop`. |
+| D9 | Reusable generic layer now? | No; inside `tradingview/` until a second server appears. |
+
+## Acceptance criteria
+
+Prefixes: `auth-*`, `client-*`, `tool-*`, `cli-*`, `pkg-*`, `e2e-*`, `env-*`,
+`suite-1`. The `Test` column references the test cases defined in the
+[Test plan](#test-plan) (`T*`), which is the single place a case's name and
+expected outcome are stated.
+
+Source tags: `B1`-`B8` = TDD baseline, `PRJ-*` = project-mandatory
+(`AGENTS.md`), `X` = elicited from the user.
+
+| ID | Criterion (Given/When/Then) | Source | Test | Status |
+| --- | --- | --- | --- | --- |
+| auth-1 | Given a completed login against the loopback auth server, when tokens are persisted, then the keyring holds them and no token material is written to disk in plaintext. | PRJ-secrets | T1, T2 | pending |
+| auth-2 | Given valid stored tokens, when a data command runs, then the browser is not opened and the call proceeds. | B1 | T3 | pending |
+| auth-3 | Given a fake authorization server, when `auth login` runs, then discovery, client registration, the PKCE exchange and token persistence complete and the flow is actually executed (not string-matched). | PRJ-exec | T4 | pending |
+| auth-4 | Given the keyring backend is unavailable, when `auth login` runs, then it exits non-zero with a clear message and stores nothing (no file fallback). | PRJ-degraded | T5 | pending |
+| auth-5 | Given no stored tokens, when any data command runs, then it exits non-zero pointing at `tradingview auth login`. | B3 | T6 | pending |
+| auth-6 | Given stored tokens, when `auth status` runs, then it reports presence/expiry and prints no token material. | B4, X | T7 | pending |
+| client-1 | Given the fake MCP server, when the session is entered, then initialize + `tools/list` run and the tool list is returned. | PRJ-exec | T8 | pending |
+| client-2 | Given the fake server, when `call <tool> --args` runs, then the tool's `structured_content` is returned. | B1 | T9 | pending |
+| client-3 | Given the server returns `is_error=True`, when a tool is called, then the CLI exits non-zero and prints the error text; no data is fabricated. | B3, PRJ-degraded | T10 | pending |
+| client-4 | Given the gateway returns a rate/plan limit, when a tool is called, then the message names the limit and the exit code is non-zero. | B3, PRJ-degraded | T11 | pending |
+| client-5 | Given a transport/network failure, when a tool is called, then it exits non-zero with the error surfaced. | B3, PRJ-degraded | T12 | pending |
+| client-6 | Given an unknown tool name, when `call` is used, then the error is surfaced rather than a traceback. | B3 | T13 | pending |
+| tool-1 | Given the fake server, when `ohlcv SYMBOL` runs, then bars render as a table and `--json` emits the same payload as JSON. | B1, B6 | T14 | pending |
+| tool-2 | Given the fake server, when `search QUERY` runs, then symbol/description/exchange are printed. | B4 | T15 | pending |
+| tool-3 | Given the fake server, when `technicals SYMBOL` runs, then the rating snapshot is printed. | B4 | T16 | pending |
+| tool-4 | Given the fake server, when `screener` runs with filters, then rows and `totalCount` are printed. | B4 | T17 | pending |
+| tool-5 | Given the fake server, when `news SYMBOL` runs, then headlines are printed. | B4 | T18 | pending |
+| cli-1 | Given the CLI, when `--help` runs on it and on each subcommand, then the subcommands and their flags are listed. | B6 | T19 | pending |
+| cli-2 | Given any data command, when `--json` is passed, then stdout parses as JSON. | B6 | T20 | pending |
+| cli-3 | Given success and each failure path, when a command finishes, then the exit code is 0 / non-zero as specified. | B6 | T21 | pending |
+| pkg-1 | Given the package, when installed, then the `tradingview` console script and `python -m tradingview` both run. | B5, PRJ-exec | T22 | pending |
+| pkg-2 | Given the tooling, when `make test` and `make -C src/tradingview test` run, then both execute the package tests. | B5 | T23 | pending |
+| pkg-3 | Given `pyproject.toml`, when inspected, then the package and entry point are declared and coverage includes `src/tradingview`. | B5 | T24 | pending |
+| e2e-1 | Given `MARKETS_E2E=1` and a logged-in paid account, when a few read-only calls run against the real server, then they return well-formed data. | PRJ-e2e | T25 | pending |
+| env-1 | Given TradingView publishes no testnet, when the suite runs, then the only environment exercised is the live one, and plan-tier variation is covered by the limit/`notice` handling. | PRJ-env | T11 | pending |
+| suite-1 | Given the change, when `make test` runs, then the whole suite passes offline and `make coverage` still runs. | B5 | `make test`, `make coverage` | pending |
+
+**Recorded as not applicable**
+
+- *Idempotency*: v1 is read-only; the only side effects are keyring writes, and
+  `auth login` is safe to re-run.
+- *Data correctness*: prices, units and timezones are the server's, surfaced
+  verbatim; the client does no recomputation.
+- *Compatibility*: new package, no prior public surface.
+
+## Test plan
+
+### Harness
+
+| Fake | File | Purpose |
+| --- | --- | --- |
+| `FakeKeyring` | `tests/tradingview/fakes.py` | In-memory `keyring` double (monkeypatched), plus a helper that asserts nothing was written to disk. |
+| `FakeAuthServer` | `tests/tradingview/fakes.py` | Loopback `http.server` serving the discovery, DCR and token endpoints, so the OAuth flow runs for real. |
+| `FakeMcpServer` | `tests/tradingview/fakes.py` | A real `mcp.server.MCPServer` with canned tools on a loopback port, so the client speaks the actual protocol. |
+
+### Test cases
+
+| ID | Suite | Test case | Expected outcome | Proves |
+| --- | --- | --- | --- | --- |
+| T1 | `test_auth.py` | `test_tokens_are_stored_in_the_keyring` | Tokens are written through `TokenStorage` into the `FakeKeyring`. | auth-1 |
+| T2 | `test_auth.py` | `test_no_token_material_hits_disk` | After a login, no file under the temp HOME contains the access/refresh token. | auth-1 |
+| T3 | `test_auth_flow.py` | `test_valid_tokens_do_not_open_a_browser` | With valid stored tokens, the redirect handler is never invoked and the call proceeds. | auth-2 |
+| T4 | `test_auth_flow.py` | `test_login_runs_the_full_flow` | Against `FakeAuthServer`, discovery → DCR → PKCE exchange → persist all execute. | auth-3 |
+| T5 | `test_auth.py` | `test_unavailable_keyring_refuses_and_stores_nothing` | No backend → non-zero exit, clear message, no file fallback created. | auth-4 |
+| T6 | `test_cli.py` | `test_data_command_without_tokens_points_at_login` | No tokens → non-zero exit naming `tradingview auth login`. | auth-5 |
+| T7 | `test_cli.py` | `test_auth_status_redacts_token_material` | `auth status` reports presence/expiry, prints no token material. | auth-6 |
+| T8 | `test_client.py` | `test_session_lists_tools_from_the_fake_server` | initialize + `tools/list` return the fake server's tool names. | client-1 |
+| T9 | `test_cli.py` | `test_generic_call_returns_structured_content` | `call <tool> --args` prints the fake tool's `structured_content`. | client-2 |
+| T10 | `test_cli.py` | `test_tool_error_is_surfaced_nonzero` | `is_error=True` → non-zero exit, error text printed, no fabricated data. | client-3 |
+| T11 | `test_client.py` | `test_rate_limit_is_reported` | A rate/plan-limit response names the limit and exits non-zero. | client-4, env-1 |
+| T12 | `test_client.py` | `test_transport_failure_is_surfaced` | A dropped/failed transport exits non-zero with the error surfaced. | client-5 |
+| T13 | `test_cli.py` | `test_unknown_tool_is_surfaced` | Unknown tool → error message, not a traceback. | client-6 |
+| T14 | `test_tools.py` | `test_ohlcv_table_and_json` | Bars render as a table; `--json` emits the same payload as JSON. | tool-1 |
+| T15 | `test_tools.py` | `test_search_prints_symbols` | Symbol, description and exchange are printed. | tool-2 |
+| T16 | `test_tools.py` | `test_technicals_prints_ratings` | The rating snapshot is printed. | tool-3 |
+| T17 | `test_tools.py` | `test_screener_prints_rows` | Rows and `totalCount` are printed. | tool-4 |
+| T18 | `test_tools.py` | `test_news_prints_headlines` | Headlines are printed. | tool-5 |
+| T19 | `test_cli.py` | `test_help_lists_subcommands` | Root and per-subcommand `--help` list subcommands and flags. | cli-1 |
+| T20 | `test_cli.py` | `test_json_output_is_parseable` | `--json` stdout parses with `json.loads`. | cli-2 |
+| T21 | `test_cli.py` | `test_exit_codes` | Success exits 0; each failure path exits non-zero. | cli-3 |
+| T22 | `test_packaging.py` | `test_module_and_script_entrypoints` | `python -m tradingview` and the `tradingview` script both run. | pkg-1 |
+| T23 | `test_packaging.py` | `test_root_aggregates_tradingview` | `make test` runs the package tests; `make -C src/tradingview test` exists and runs them. | pkg-2 |
+| T24 | `test_packaging.py` | `test_packaging_declared` | `pyproject.toml` declares the package, entry point and coverage source. | pkg-3 |
+| T25 | `test_e2e_tradingview.py` | `test_live_readonly_calls` | Gated live: a few read-only calls return well-formed data. | e2e-1 |
+
+### Dependencies
+
+- Add `mcp==2.3.0` and `keyring` to `requirements.txt`. The `mcp` tree is large
+  (`httpx2`, starlette, uvicorn, jsonschema, pyjwt, opentelemetry-api) and is
+  accepted as a `bandit`/`pip-audit` surface.
+
+## Risks and deferred work
+
+`R*` = risk (uncertainty to manage); `F*` = deferred work (intentionally not now).
+
+| ID | Item | Disposition | Status |
+| --- | --- | --- | --- |
+| R1 | Client/auth wiring unverified: how `OAuthClientProvider` attaches to the streamable-HTTP transport (`http_client=` vs `auth=`). | Confirmed by slice 1's spike; fallback is a manual `httpx2.AsyncClient(auth=provider)`. | open |
+| R2 | `mcp` v2 API is young; the released `2.3.0` may differ from the `main` source read. | Pin `2.3.0` exactly; a bump is its own change. | mitigated |
+| R3 | Keyring needs a desktop session (Secret Service); CI has none. | `FakeKeyring` in tests; `auth-4` covers the no-backend path; live e2e needs a local session. | mitigated |
+| R4 | Terms of use are restrictive (personal use, no bulk, no automated trading). | Design is on-demand and stores nothing; a reviewer confirms no caching path creeps in. | open |
+| F1 | Write tools (watchlists, alerts, Pine create/update). | Separate spec, behind an explicit guard flag. | deferred |
+| F2 | Extraction of a shared `mcp_client` package. | When a second MCP consumer appears. | deferred |
+| F3 | Richer output formatting beyond table/JSON. | Later, if needed. | deferred |
+
+## Verification
+
+| ID | Evidence | Result |
+| --- | --- | --- |
+| — | filled in after the build (`make test`, `make coverage`, live e2e) | pending |
+
+## Build log
+
+- Phase 1-2: framed as an MCP *consumer*; agreed `src/tradingview/`, the `mcp`
+  SDK, keyring storage, read-only v1, gated live e2e, one PR.
