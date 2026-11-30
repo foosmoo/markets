@@ -1,0 +1,56 @@
+"""The OAuth flow itself: discovery, registration, PKCE, and the logged-in path."""
+
+from __future__ import annotations
+
+import asyncio
+
+from tradingview.auth import KeyringTokenStorage, login
+from tradingview.client import list_tools
+from tests.tradingview.fakes import (
+    FakeAuthServer,
+    FakeKeyring,
+    FakeMcpServer,
+    seed_tokens,
+)
+
+
+def _auto_authorize(url: str) -> None:
+    import httpx
+
+    httpx.get(url, follow_redirects=True, timeout=10)
+
+
+def test_login_runs_the_full_flow(keyring: FakeKeyring) -> None:
+    with FakeAuthServer() as server:
+        login(
+            server.resource_url,
+            storage=KeyringTokenStorage(server.resource_url),
+            open_url=_auto_authorize,
+            timeout=10,
+        )
+    # Discovery, registration, authorization and the token exchange all ran.
+    assert server.register_requests, "dynamic client registration was skipped"
+    assert server.authorize_requests, "the authorization endpoint was never hit"
+    assert server.token_requests, "the token endpoint was never hit"
+    assert server.token_requests[0]["grant_type"] == "authorization_code"
+    assert keyring.token_blobs(), "tokens were not persisted"
+
+
+def test_valid_tokens_do_not_open_a_browser(keyring: FakeKeyring) -> None:
+    with FakeAuthServer() as server:
+        storage = KeyringTokenStorage(server.resource_url)
+        seed_tokens(storage)
+        opened: list[str] = []
+        login(server.resource_url, storage=storage, open_url=opened.append, timeout=5)
+    assert opened == [], "the browser was opened even though tokens were valid"
+    assert server.register_requests == [], (
+        "the client re-registered despite valid tokens"
+    )
+
+
+def test_call_tool_uses_stored_tokens_without_a_browser(keyring: FakeKeyring) -> None:
+    with FakeMcpServer() as server:
+        storage = KeyringTokenStorage(server.url)
+        seed_tokens(storage)
+        tools = asyncio.run(list_tools(server.url, storage=storage))
+    assert "get_ohlcv" in [t.name for t in tools]

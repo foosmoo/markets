@@ -1,6 +1,6 @@
 # markets
 
-Three Python 3.14 tools, all packages at the repository root (`src/<project>`, tests under `tests/<project>`) sharing one `.venv`.
+Four Python 3.14 tools, all packages at the repository root (`src/<project>`, tests under `tests/<project>`) sharing one `.venv`.
 
 ## Development
 
@@ -27,7 +27,8 @@ The hooks are whitespace/EOF/YAML hygiene plus `ruff` (lint) and `ruff format`.
 
 `make test` runs the offline suite (unit + integration) for every package.
 `make e2e` runs the opt-in live tests against real services — Paradex **testnet**,
-Binance and Yahoo — gated by `MARKETS_E2E=1`. The manual, human-side journey on
+Binance, Yahoo and the TradingView MCP server — gated by `MARKETS_E2E=1`. The
+manual, human-side journey on
 testnet, including the wallet-signed deposit, is in
 [`docs/e2e-runbook.md`](docs/e2e-runbook.md).
 
@@ -92,6 +93,54 @@ make -C src/ibp run
 ```
 
 Only NYSE sessions appear in the daily table: holidays are skipped, 13:00 early closes shorten US_RTH, and each overnight gap runs from the previous NYSE session's close. If that session's klines are incomplete the gap is left blank.
+
+## tradingview
+
+A personal, read-only client for the official [TradingView MCP
+server](https://www.tradingview.com/mcp/docs) (`https://mcp.tradingview.com/mcp`).
+It logs in with a TradingView account over OAuth 2.1 — the browser flow, with the
+tokens held in the **OS keyring**, never on disk — and exposes the server's
+read-only tools through a `tradingview` CLI. The package lives in
+`src/tradingview/` and its tests in `tests/tradingview/`.
+
+We *consume* an MCP, not build one, so nothing is named after the protocol; the
+wire work rides on the official MCP Python SDK (`mcp`).
+
+```bash
+# from the repository root
+make install
+make -C src/tradingview test
+```
+
+```bash
+.venv/bin/tradingview auth login          # opens the browser; tokens -> OS keyring
+.venv/bin/tradingview auth status
+.venv/bin/tradingview tools list
+.venv/bin/tradingview search apple
+.venv/bin/tradingview ohlcv NASDAQ:AAPL --interval 1D --count 100
+.venv/bin/tradingview technicals NASDAQ:AAPL
+.venv/bin/tradingview screener --market america --limit 10
+.venv/bin/tradingview news NASDAQ:AAPL
+.venv/bin/tradingview call get_economic_calendar --args '{"countries":"US"}'
+```
+
+Every command prints a table by default; add `--json` for the raw payload.
+Global flags (`--url`, `--json`) go **before** the subcommand. `call <tool>
+--args <json>` reaches any tool the server exposes, so the typed wrappers
+(`ohlcv`, `search`, `symbol`, `technicals`, `screener`, `news`) are a
+convenience, not a gate.
+
+Notes:
+
+- **Personal use, on demand.** The TradingView terms forbid bulk downloads,
+  storing data into a dataset, automated trading and sharing the data; the tool
+  fetches, prints and discards, and v1 is read-only (no watchlist or alert
+  writes).
+- Call volume counts against the TradingView plan's daily limit; a rate or plan
+  limit is reported and exits non-zero rather than retrying.
+- There is no testnet, so the opt-in live test (`MARKETS_E2E=1`) hits the real
+  account and needs a prior `auth login`. The remaining OAuth and failure paths
+  run offline against loopback fakes.
 
 ## paradex-cli
 

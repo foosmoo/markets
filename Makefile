@@ -6,9 +6,9 @@ PYTHON := $(VENV)/bin/python
 PIP := $(VENV)/bin/pip
 PYTEST := $(VENV)/bin/pytest
 
-PROJECTS := paradex_cli rebalance_arb ibp
+PROJECTS := paradex_cli rebalance_arb ibp tradingview
 
-.PHONY: help venv install test coverage coverage-html e2e run run-rebalance-arb run-ibp freeze help-commands
+.PHONY: help venv install test coverage coverage-html e2e run run-rebalance-arb run-ibp run-tradingview freeze help-commands
 
 help:
 	@echo "Available targets:"
@@ -20,6 +20,7 @@ help:
 	@echo "  make run            - Show the Paradex CLI usage"
 	@echo "  make run-rebalance-arb - Run the NDX rebalance scanner"
 	@echo "  make run-ibp        - Run the Binance BTCUSDT session slicer"
+	@echo "  make run-tradingview - Show the TradingView MCP client usage"
 	@echo "  make freeze         - Save exact installed versions to requirements.txt"
 	@echo "  make help-commands  - Point at the Paradex CLI make targets"
 
@@ -53,6 +54,9 @@ run-rebalance-arb:
 
 run-ibp:
 	$(MAKE) -C src/ibp run
+
+run-tradingview:
+	$(MAKE) -C src/tradingview run
 
 freeze:
 	$(PIP) freeze > requirements.txt

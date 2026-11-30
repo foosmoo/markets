@@ -1,0 +1,303 @@
+"""The ``tradingview`` command-line client for the TradingView MCP server.
+
+Read-only: it logs in, lists the server's tools, and calls the wrapped ones.
+Global flags (``--url``, ``--json``) go before the subcommand.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import os
+import sys
+from pathlib import Path
+from typing import Any
+
+from mcp.types import CallToolResult, TextContent
+
+from tradingview import auth, tools
+from tradingview.client import (
+    AuthRequired,
+    RateLimitError,
+    TransportError,
+    call_tool,
+    list_tools,
+)
+
+
+def _content_text(result: CallToolResult) -> str:
+    return "\n".join(
+        block.text for block in result.content if isinstance(block, TextContent)
+    )
+
+
+def _structured(result: CallToolResult) -> Any:
+    if result.structured_content is not None:
+        return result.structured_content
+    # Some servers (and the test double) return the payload as JSON text only.
+    text = _content_text(result)
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        return text
+
+
+def _emit(result: CallToolResult, *, as_json: bool, tool: str) -> int:
+    if result.is_error:
+        print(
+            f"error: {_content_text(result) or 'the tool reported an error'}",
+            file=sys.stderr,
+        )
+        return 1
+    payload = _structured(result)
+    if as_json:
+        print(json.dumps(payload, indent=2, default=str))
+        return 0
+    print(tools.FORMATTERS.get(tool, tools.format_generic)(payload))
+    return 0
+
+
+def _run(url: str, tool: str, arguments: dict[str, Any]) -> CallToolResult:
+    return asyncio.run(call_tool(url, tool, arguments))
+
+
+# --- auth -------------------------------------------------------------------
+
+
+def _cmd_auth_login(args: argparse.Namespace, url: str) -> int:
+    auth.login(url)
+    print(f"logged in to {url}")
+    return 0
+
+
+def _cmd_auth_status(args: argparse.Namespace, url: str) -> int:
+    info = auth.KeyringTokenStorage(url).describe()
+    if not info.get("authenticated"):
+        print("not authenticated")
+        return 1
+    print(f"authenticated to {info['server']}")
+    if info.get("scope"):
+        print(f"scope: {info['scope']}")
+    if info.get("expires_in") is not None:
+        print(f"expires_in: {info['expires_in']}s")
+    return 0
+
+
+def _cmd_auth_logout(args: argparse.Namespace, url: str) -> int:
+    auth.logout(url)
+    print(f"logged out of {url}")
+    return 0
+
+
+# --- generic ----------------------------------------------------------------
+
+
+def _cmd_tools_list(args: argparse.Namespace, url: str) -> int:
+    available = asyncio.run(list_tools(url))
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "tools": [
+                        {"name": t.name, "description": t.description}
+                        for t in available
+                    ]
+                },
+                indent=2,
+            )
+        )
+    else:
+        print(tools.format_tools(available))
+    return 0
+
+
+def _cmd_call(args: argparse.Namespace, url: str) -> int:
+    arguments: dict[str, Any] = {}
+    if args.args_file:
+        arguments = json.loads(Path(args.args_file).read_text())
+    elif args.args:
+        arguments = json.loads(args.args)
+    return _emit(_run(url, args.tool, arguments), as_json=args.json, tool=args.tool)
+
+
+# --- typed read-only wrappers ----------------------------------------------
+
+
+def _cmd_ohlcv(args: argparse.Namespace, url: str) -> int:
+    arguments: dict[str, Any] = {"symbol": args.symbol}
+    if args.interval:
+        arguments["interval"] = args.interval
+    if args.count:
+        arguments["count"] = args.count
+    if args.date_from:
+        arguments["date_from"] = args.date_from
+    if args.date_to:
+        arguments["date_to"] = args.date_to
+    if args.summary:
+        arguments["summary"] = True
+    return _emit(_run(url, "get_ohlcv", arguments), as_json=args.json, tool="get_ohlcv")
+
+
+def _cmd_search(args: argparse.Namespace, url: str) -> int:
+    arguments = {"query": args.query}
+    if args.type:
+        arguments["type_filter"] = args.type
+    return _emit(
+        _run(url, "search_symbols", arguments), as_json=args.json, tool="search_symbols"
+    )
+
+
+def _cmd_symbol(args: argparse.Namespace, url: str) -> int:
+    arguments: dict[str, Any] = {"symbol": args.symbol}
+    if args.columns:
+        arguments["columns"] = [c.strip() for c in args.columns.split(",") if c.strip()]
+    return _emit(
+        _run(url, "get_symbol_data", arguments),
+        as_json=args.json,
+        tool="get_symbol_data",
+    )
+
+
+def _cmd_technicals(args: argparse.Namespace, url: str) -> int:
+    arguments = {"symbol": args.symbol}
+    if args.interval:
+        arguments["interval"] = args.interval
+    return _emit(
+        _run(url, "get_technicals_rating", arguments),
+        as_json=args.json,
+        tool="get_technicals_rating",
+    )
+
+
+def _cmd_screener(args: argparse.Namespace, url: str) -> int:
+    arguments: dict[str, Any] = {}
+    if args.market:
+        arguments["market"] = args.market
+    if args.filters:
+        arguments["filters"] = json.loads(args.filters)
+    if args.sort_by:
+        arguments["sort_by"] = args.sort_by
+    if args.sort_order:
+        arguments["sort_order"] = args.sort_order
+    if args.limit:
+        arguments["limit"] = args.limit
+    if args.columns:
+        arguments["columns"] = [c.strip() for c in args.columns.split(",") if c.strip()]
+    return _emit(
+        _run(url, "run_screener", arguments), as_json=args.json, tool="run_screener"
+    )
+
+
+def _cmd_news(args: argparse.Namespace, url: str) -> int:
+    arguments: dict[str, Any] = {"symbol": args.symbol}
+    if args.lang:
+        arguments["lang"] = args.lang
+    if args.limit:
+        arguments["limit"] = args.limit
+    if args.offset:
+        arguments["offset"] = args.offset
+    return _emit(_run(url, "get_news", arguments), as_json=args.json, tool="get_news")
+
+
+# --- parser -----------------------------------------------------------------
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="tradingview",
+        description="Read-only client for the TradingView MCP server.",
+    )
+    parser.add_argument(
+        "--url",
+        default=None,
+        help="MCP server URL (default: $TRADINGVIEW_MCP_URL or the TradingView endpoint)",
+    )
+    parser.add_argument("--json", action="store_true", help="emit raw JSON")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    auth_parser = sub.add_parser("auth", help="log in, inspect or clear credentials")
+    auth_sub = auth_parser.add_subparsers(dest="auth_command", required=True)
+    auth_sub.add_parser("login", help="log in via the browser").set_defaults(
+        handler=_cmd_auth_login
+    )
+    auth_sub.add_parser("status", help="show whether tokens are stored").set_defaults(
+        handler=_cmd_auth_status
+    )
+    auth_sub.add_parser("logout", help="remove the stored tokens").set_defaults(
+        handler=_cmd_auth_logout
+    )
+
+    tools_parser = sub.add_parser("tools", help="inspect the server's tools")
+    tools_sub = tools_parser.add_subparsers(dest="tools_command", required=True)
+    tools_sub.add_parser(
+        "list", help="list every tool the server exposes"
+    ).set_defaults(handler=_cmd_tools_list)
+
+    call = sub.add_parser("call", help="call any tool by name")
+    call.add_argument("tool")
+    call.add_argument("--args", help="arguments as a JSON object")
+    call.add_argument("--args-file", help="path to a JSON arguments file")
+    call.set_defaults(handler=_cmd_call)
+
+    ohlcv = sub.add_parser("ohlcv", help="historical OHLCV bars")
+    ohlcv.add_argument("symbol")
+    ohlcv.add_argument("--interval")
+    ohlcv.add_argument("--count", type=int)
+    ohlcv.add_argument("--from", dest="date_from")
+    ohlcv.add_argument("--to", dest="date_to")
+    ohlcv.add_argument("--summary", action="store_true")
+    ohlcv.set_defaults(handler=_cmd_ohlcv)
+
+    search = sub.add_parser("search", help="resolve a ticker or name")
+    search.add_argument("query")
+    search.add_argument("--type")
+    search.set_defaults(handler=_cmd_search)
+
+    symbol = sub.add_parser("symbol", help="screener columns for one symbol")
+    symbol.add_argument("symbol")
+    symbol.add_argument("--columns")
+    symbol.set_defaults(handler=_cmd_symbol)
+
+    technicals = sub.add_parser("technicals", help="indicator snapshot for a symbol")
+    technicals.add_argument("symbol")
+    technicals.add_argument("--interval")
+    technicals.set_defaults(handler=_cmd_technicals)
+
+    screener = sub.add_parser("screener", help="run the screener")
+    screener.add_argument("--market")
+    screener.add_argument("--filters", help="filters as a JSON object")
+    screener.add_argument("--sort-by")
+    screener.add_argument("--sort-order")
+    screener.add_argument("--limit", type=int)
+    screener.add_argument("--columns")
+    screener.set_defaults(handler=_cmd_screener)
+
+    news = sub.add_parser("news", help="latest headlines for a symbol")
+    news.add_argument("symbol")
+    news.add_argument("--lang")
+    news.add_argument("--limit", type=int)
+    news.add_argument("--offset", type=int)
+    news.set_defaults(handler=_cmd_news)
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = _build_parser()
+    args = parser.parse_args(argv)
+    url = args.url or os.environ.get("TRADINGVIEW_MCP_URL") or auth.DEFAULT_SERVER_URL
+    try:
+        return args.handler(args, url)
+    except auth.KeyringUnavailable as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    except AuthRequired as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    except (RateLimitError, TransportError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    except (json.JSONDecodeError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1

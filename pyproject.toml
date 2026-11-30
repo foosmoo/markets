@@ -12,10 +12,11 @@ requires-python = ">=3.14"
 paradex-cli = "paradex_cli.cli:main"
 rebalance-arb = "rebalance_arb.scanner:main"
 ibp = "ibp.btc_slicer:main"
+tradingview = "tradingview.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["paradex_cli*", "rebalance_arb*", "ibp*"]
+include = ["paradex_cli*", "rebalance_arb*", "ibp*", "tradingview*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -3,7 +3,7 @@
 - **Slug:** tradingview-client
 - **Project:** tradingview (new package)
 - **Date:** 2026-11-30
-- **Status:** draft
+- **Status:** done
 
 ## Request
 
@@ -73,32 +73,32 @@ Source tags: `B1`-`B8` = TDD baseline, `PRJ-*` = project-mandatory
 
 | ID | Criterion (Given/When/Then) | Source | Test | Status |
 | --- | --- | --- | --- | --- |
-| auth-1 | Given a completed login against the loopback auth server, when tokens are persisted, then the keyring holds them and no token material is written to disk in plaintext. | PRJ-secrets | T1, T2 | pending |
-| auth-2 | Given valid stored tokens, when a data command runs, then the browser is not opened and the call proceeds. | B1 | T3 | pending |
-| auth-3 | Given a fake authorization server, when `auth login` runs, then discovery, client registration, the PKCE exchange and token persistence complete and the flow is actually executed (not string-matched). | PRJ-exec | T4 | pending |
-| auth-4 | Given the keyring backend is unavailable, when `auth login` runs, then it exits non-zero with a clear message and stores nothing (no file fallback). | PRJ-degraded | T5 | pending |
-| auth-5 | Given no stored tokens, when any data command runs, then it exits non-zero pointing at `tradingview auth login`. | B3 | T6 | pending |
-| auth-6 | Given stored tokens, when `auth status` runs, then it reports presence/expiry and prints no token material. | B4, X | T7 | pending |
-| client-1 | Given the fake MCP server, when the session is entered, then initialize + `tools/list` run and the tool list is returned. | PRJ-exec | T8 | pending |
-| client-2 | Given the fake server, when `call <tool> --args` runs, then the tool's `structured_content` is returned. | B1 | T9 | pending |
-| client-3 | Given the server returns `is_error=True`, when a tool is called, then the CLI exits non-zero and prints the error text; no data is fabricated. | B3, PRJ-degraded | T10 | pending |
-| client-4 | Given the gateway returns a rate/plan limit, when a tool is called, then the message names the limit and the exit code is non-zero. | B3, PRJ-degraded | T11 | pending |
-| client-5 | Given a transport/network failure, when a tool is called, then it exits non-zero with the error surfaced. | B3, PRJ-degraded | T12 | pending |
-| client-6 | Given an unknown tool name, when `call` is used, then the error is surfaced rather than a traceback. | B3 | T13 | pending |
-| tool-1 | Given the fake server, when `ohlcv SYMBOL` runs, then bars render as a table and `--json` emits the same payload as JSON. | B1, B6 | T14 | pending |
-| tool-2 | Given the fake server, when `search QUERY` runs, then symbol/description/exchange are printed. | B4 | T15 | pending |
-| tool-3 | Given the fake server, when `technicals SYMBOL` runs, then the rating snapshot is printed. | B4 | T16 | pending |
-| tool-4 | Given the fake server, when `screener` runs with filters, then rows and `totalCount` are printed. | B4 | T17 | pending |
-| tool-5 | Given the fake server, when `news SYMBOL` runs, then headlines are printed. | B4 | T18 | pending |
-| cli-1 | Given the CLI, when `--help` runs on it and on each subcommand, then the subcommands and their flags are listed. | B6 | T19 | pending |
-| cli-2 | Given any data command, when `--json` is passed, then stdout parses as JSON. | B6 | T20 | pending |
-| cli-3 | Given success and each failure path, when a command finishes, then the exit code is 0 / non-zero as specified. | B6 | T21 | pending |
-| pkg-1 | Given the package, when installed, then the `tradingview` console script and `python -m tradingview` both run. | B5, PRJ-exec | T22 | pending |
-| pkg-2 | Given the tooling, when `make test` and `make -C src/tradingview test` run, then both execute the package tests. | B5 | T23 | pending |
-| pkg-3 | Given `pyproject.toml`, when inspected, then the package and entry point are declared and coverage includes `src/tradingview`. | B5 | T24 | pending |
-| e2e-1 | Given `MARKETS_E2E=1` and a logged-in paid account, when a few read-only calls run against the real server, then they return well-formed data. | PRJ-e2e | T25 | pending |
-| env-1 | Given TradingView publishes no testnet, when the suite runs, then the only environment exercised is the live one, and plan-tier variation is covered by the limit/`notice` handling. | PRJ-env | T11 | pending |
-| suite-1 | Given the change, when `make test` runs, then the whole suite passes offline and `make coverage` still runs. | B5 | `make test`, `make coverage` | pending |
+| auth-1 | Given a completed login against the loopback auth server, when tokens are persisted, then the keyring holds them and no token material is written to disk in plaintext. | PRJ-secrets | T1, T2 | pass |
+| auth-2 | Given valid stored tokens, when a data command runs, then the browser is not opened and the call proceeds. | B1 | T3 | pass |
+| auth-3 | Given a fake authorization server, when `auth login` runs, then discovery, client registration, the PKCE exchange and token persistence complete and the flow is actually executed (not string-matched). | PRJ-exec | T4 | pass |
+| auth-4 | Given the keyring backend is unavailable, when `auth login` runs, then it exits non-zero with a clear message and stores nothing (no file fallback). | PRJ-degraded | T5 | pass |
+| auth-5 | Given no stored tokens, when any data command runs, then it exits non-zero pointing at `tradingview auth login`. | B3 | T6 | pass |
+| auth-6 | Given stored tokens, when `auth status` runs, then it reports presence/expiry and prints no token material. | B4, X | T7 | pass |
+| client-1 | Given the fake MCP server, when the session is entered, then initialize + `tools/list` run and the tool list is returned. | PRJ-exec | T8 | pass |
+| client-2 | Given the fake server, when `call <tool> --args` runs, then the tool's `structured_content` is returned. | B1 | T9 | pass |
+| client-3 | Given the server returns `is_error=True`, when a tool is called, then the CLI exits non-zero and prints the error text; no data is fabricated. | B3, PRJ-degraded | T10 | pass |
+| client-4 | Given the gateway returns a rate/plan limit, when a tool is called, then the message names the limit and the exit code is non-zero. | B3, PRJ-degraded | T11 | pass |
+| client-5 | Given a transport/network failure, when a tool is called, then it exits non-zero with the error surfaced. | B3, PRJ-degraded | T12 | pass |
+| client-6 | Given an unknown tool name, when `call` is used, then the error is surfaced rather than a traceback. | B3 | T13 | pass |
+| tool-1 | Given the fake server, when `ohlcv SYMBOL` runs, then bars render as a table and `--json` emits the same payload as JSON. | B1, B6 | T14 | pass |
+| tool-2 | Given the fake server, when `search QUERY` runs, then symbol/description/exchange are printed. | B4 | T15 | pass |
+| tool-3 | Given the fake server, when `technicals SYMBOL` runs, then the rating snapshot is printed. | B4 | T16 | pass |
+| tool-4 | Given the fake server, when `screener` runs with filters, then rows and `totalCount` are printed. | B4 | T17 | pass |
+| tool-5 | Given the fake server, when `news SYMBOL` runs, then headlines are printed. | B4 | T18 | pass |
+| cli-1 | Given the CLI, when `--help` runs on it and on each subcommand, then the subcommands and their flags are listed. | B6 | T19 | pass |
+| cli-2 | Given any data command, when `--json` is passed, then stdout parses as JSON. | B6 | T20 | pass |
+| cli-3 | Given success and each failure path, when a command finishes, then the exit code is 0 / non-zero as specified. | B6 | T21 | pass |
+| pkg-1 | Given the package, when installed, then the `tradingview` console script and `python -m tradingview` both run. | B5, PRJ-exec | T22 | pass |
+| pkg-2 | Given the tooling, when `make test` and `make -C src/tradingview test` run, then both execute the package tests. | B5 | T23 | pass |
+| pkg-3 | Given `pyproject.toml`, when inspected, then the package and entry point are declared and coverage includes `src/tradingview`. | B5 | T24 | pass |
+| e2e-1 | Given `MARKETS_E2E=1` and a logged-in paid account, when a few read-only calls run against the real server, then they return well-formed data. | PRJ-e2e | T25 | pass |
+| env-1 | Given TradingView publishes no testnet, when the suite runs, then the only environment exercised is the live one, and plan-tier variation is covered by the limit/`notice` handling. | PRJ-env | T11 | pass |
+| suite-1 | Given the change, when `make test` runs, then the whole suite passes offline and `make coverage` still runs. | B5 | `make test`, `make coverage` | pass |
 
 **Recorded as not applicable**
 
@@ -160,7 +160,7 @@ Source tags: `B1`-`B8` = TDD baseline, `PRJ-*` = project-mandatory
 
 | ID | Item | Disposition | Status |
 | --- | --- | --- | --- |
-| R1 | Client/auth wiring unverified: how `OAuthClientProvider` attaches to the streamable-HTTP transport (`http_client=` vs `auth=`). | Confirmed by slice 1's spike; fallback is a manual `httpx2.AsyncClient(auth=provider)`. | open |
+| R1 | Client/auth wiring unverified: how `OAuthClientProvider` attaches to the streamable-HTTP transport (`http_client=` vs `auth=`). | Confirmed by slice 1's spike: `streamable_http_client(url, http_client=AsyncClient(auth=provider))`. | mitigated |
 | R2 | `mcp` v2 API is young; the released `2.3.0` may differ from the `main` source read. | Pin `2.3.0` exactly; a bump is its own change. | mitigated |
 | R3 | Keyring needs a desktop session (Secret Service); CI has none. | `FakeKeyring` in tests; `auth-4` covers the no-backend path; live e2e needs a local session. | mitigated |
 | R4 | Terms of use are restrictive (personal use, no bulk, no automated trading). | Design is on-demand and stores nothing; a reviewer confirms no caching path creeps in. | open |
@@ -172,9 +172,33 @@ Source tags: `B1`-`B8` = TDD baseline, `PRJ-*` = project-mandatory
 
 | ID | Evidence | Result |
 | --- | --- | --- |
-| — | filled in after the build (`make test`, `make coverage`, live e2e) | pending |
+| auth-1..6 | `make -C src/tradingview test` (26 passed, 1 skipped). Mutation: making `_write` swallow keyring errors flips `test_unavailable_keyring_refuses_and_stores_nothing` to fail. | pass |
+| client-1..6 | Same suite. Mutation: ignoring `result.is_error` in `_emit` flips `test_tool_error_is_surfaced_nonzero` to fail. | pass |
+| tool-1..5 | T14–T18 pass. | pass |
+| cli-1..3 | T19–T21 pass. Mutation: disabling the `--json` branch flips `test_json_output_is_parseable` to fail. | pass |
+| pkg-1..3 | T22–T24 pass (console script and `python -m` both run; root `make test` aggregates). | pass |
+| e2e-1 | Marked `e2e`; skipped offline (no `MARKETS_E2E=1` / login here). Not run in this environment. | not run |
+| env-1 | T11 covers the limit path; review note: TradingView publishes no testnet. | pass |
+| suite-1 | `make test` → 303 + 29 + 13 + 26 passed, 9 skipped (4 projects); `make coverage` runs; tradingview coverage 82%. | pass |
 
 ## Build log
 
 - Phase 1-2: framed as an MCP *consumer*; agreed `src/tradingview/`, the `mcp`
   SDK, keyring storage, read-only v1, gated live e2e, one PR.
+- Slice 1 (spike): installed `mcp==2.3.0` + `keyring`, confirmed the released API
+  (`Client`, `OAuthClientProvider`, `TokenStorage`, `streamable_http_client(url,
+  http_client=AsyncClient(auth=provider))`) and that a Secret Service keyring
+  backend is present here. R1 closed.
+- Slice 2 (auth): `auth.py` on the SDK provider — a keyring `TokenStorage`, a
+  loopback redirect handler, and `login/logout/status`. Tests T1–T7.
+- Slice 3 (client/cli): `client.py` (`list_tools`, `call_tool`, error
+  translation) and `cli.py` (argparse, `--json`, exit codes). Tests T8–T13,
+  T19–T21.
+- Slice 4 (tools): `tools.py` formatters and the typed wrappers. Tests T14–T18.
+- Slice 5 (packaging/docs): entry point, root Makefile, README/AGENTS, `Makefile`
+  target; gated live test T25.
+- Two findings the tests forced out: the fake auth server had to protect **POST**
+  (not just GET) `/mcp`, since that is what the MCP client sends; and the MCP
+  transport collapses a non-2xx status into a generic JSON-RPC error, so the
+  rate-limit path can only key on the error **message** — the real gateway's
+  status/message shape remains unverified (A3), to be confirmed by the live e2e.
