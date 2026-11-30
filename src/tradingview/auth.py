@@ -32,6 +32,12 @@ DEFAULT_SERVER_URL = "https://mcp.tradingview.com/mcp"
 SERVICE = "markets.tradingview"
 CALLBACK_PATH = "/callback"
 
+# TradingView's edge (CloudFront) answers 403 to HTTP requests that carry no
+# User-Agent. The SDK builds the OAuth discovery and registration requests from
+# scratch, so they arrive without one; a request hook fills it in for every
+# request, including those the auth flow yields.
+USER_AGENT = "markets-tradingview/0.1 (+https://github.com/foosmoo/markets)"
+
 
 class KeyringUnavailable(RuntimeError):
     """No OS keyring backend is available to hold the tokens."""
@@ -219,10 +225,19 @@ def build_provider(
     )
 
 
+async def _ensure_user_agent(request: httpx2.Request) -> None:
+    """Fill in the User-Agent the SDK's own OAuth requests omit (see USER_AGENT)."""
+    if "user-agent" not in request.headers:
+        request.headers["user-agent"] = USER_AGENT
+
+
 def build_http_client(
     server_url: str, storage: TokenStorage, callback: LoopbackCallback | None = None
 ) -> httpx2.AsyncClient:
-    return httpx2.AsyncClient(auth=build_provider(server_url, storage, callback))
+    return httpx2.AsyncClient(
+        auth=build_provider(server_url, storage, callback),
+        event_hooks={"request": [_ensure_user_agent]},
+    )
 
 
 async def _authorize(

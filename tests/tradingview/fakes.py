@@ -91,6 +91,7 @@ class FakeAuthServer:
         self.token_requests: list[dict] = []
         self.authorize_requests: list[dict] = []
         self.resource_requests: list[str] = []
+        self.user_agents: list[str | None] = []
         self._httpd: http.server.ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
 
@@ -114,8 +115,18 @@ class FakeAuthServer:
                 length = int(self.headers.get("content-length") or 0)
                 return self.rfile.read(length).decode() if length else ""
 
+            def _record_agent(self) -> bool:
+                """Mirror TradingView's edge: a request with no User-Agent is 403."""
+                outer.user_agents.append(self.headers.get("user-agent"))
+                if not self.headers.get("user-agent"):
+                    self._json(403, {"detail": "user agent required"})
+                    return False
+                return True
+
             def do_GET(self) -> None:  # noqa: N802 - http.server API
                 parsed = urlparse(self.path)
+                if not self._record_agent():
+                    return
                 query = {k: v[0] for k, v in parse_qs(parsed.query).items()}
                 if parsed.path == "/.well-known/oauth-protected-resource":
                     return self._json(
@@ -177,6 +188,8 @@ class FakeAuthServer:
 
             def do_POST(self) -> None:  # noqa: N802 - http.server API
                 parsed = urlparse(self.path)
+                if not self._record_agent():
+                    return
                 body = self._read_body()
                 if parsed.path == "/mcp":
                     return self._mcp()

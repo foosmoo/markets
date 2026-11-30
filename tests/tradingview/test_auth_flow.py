@@ -48,6 +48,21 @@ def test_valid_tokens_do_not_open_a_browser(keyring: FakeKeyring) -> None:
     )
 
 
+def test_oauth_requests_carry_a_user_agent(keyring: FakeKeyring) -> None:
+    """TradingView's edge answers 403 to UA-less requests, which the SDK's own
+    discovery and registration requests are; ours must carry one."""
+    with FakeAuthServer() as server:
+        login(
+            server.resource_url,
+            storage=KeyringTokenStorage(server.resource_url),
+            open_url=_auto_authorize,
+            timeout=10,
+        )
+    assert server.user_agents, "the fake saw no requests"
+    assert all(server.user_agents), f"a request had no User-Agent: {server.user_agents}"
+    assert any("markets-tradingview" in (ua or "") for ua in server.user_agents)
+
+
 def test_call_tool_uses_stored_tokens_without_a_browser(keyring: FakeKeyring) -> None:
     with FakeMcpServer() as server:
         storage = KeyringTokenStorage(server.url)
