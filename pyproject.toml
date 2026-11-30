@@ -21,7 +21,7 @@ include = ["paradex_cli*", "rebalance_arb*", "ibp*"]
 testpaths = ["tests"]
 pythonpath = ["src"]
 markers = [
-    "e2e: live end-to-end test against a real environment; skipped unless PARADEX_E2E=1",
+    "e2e: live test against a real service; skipped unless MARKETS_E2E=1",
 ]
 
 [tool.coverage.run]

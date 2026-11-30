@@ -1,8 +1,8 @@
 """Opt-in live end-to-end test for the order lifecycle.
 
-Skipped unless ``PARADEX_E2E=1``. It talks to the real testnet with the stored
-testnet credentials, so it is the only layer that proves our order actually
-reaches Paradex and is signed correctly.
+Skipped unless ``MARKETS_E2E=1`` (``PARADEX_E2E=1`` also works). It talks to the
+real testnet with the stored testnet credentials, so it is the only layer that
+proves our order actually reaches Paradex and is signed correctly.
 
 Every testnet book is empty (marks/IVs only, no bids or offers), so nothing can
 fill. The test places a buy well below the mark so it rests, finds it, cancels
@@ -12,24 +12,16 @@ here, and pretending otherwise would be a lie.
 
 from __future__ import annotations
 
-import os
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
-
-import pytest
 
 from paradex_cli import client as pc
 from paradex_cli import credentials as creds
 from paradex_cli import orders
+from tests.e2e_gate import LIVE
 
 MARKET = "BTC-USD-PERP"
 
-pytestmark = [
-    pytest.mark.e2e,
-    pytest.mark.skipif(
-        os.environ.get("PARADEX_E2E") != "1",
-        reason="live testnet test; set PARADEX_E2E=1 to run it",
-    ),
-]
+pytestmark = LIVE
 
 
 def _round_to(value: Decimal, step: Decimal, rounding) -> Decimal:

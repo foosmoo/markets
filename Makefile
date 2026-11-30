@@ -8,7 +8,7 @@ PYTEST := $(VENV)/bin/pytest
 
 PROJECTS := paradex_cli rebalance_arb ibp
 
-.PHONY: help venv install test coverage coverage-html run run-rebalance-arb run-ibp freeze help-commands
+.PHONY: help venv install test coverage coverage-html e2e run run-rebalance-arb run-ibp freeze help-commands
 
 help:
 	@echo "Available targets:"
@@ -16,6 +16,7 @@ help:
 	@echo "  make test           - Run each project's tests"
 	@echo "  make coverage       - Coverage for each project"
 	@echo "  make coverage-html  - Write an HTML coverage report"
+	@echo "  make e2e            - Run the opt-in live (network) tests for each project"
 	@echo "  make run            - Show the Paradex CLI usage"
 	@echo "  make run-rebalance-arb - Run the NDX rebalance scanner"
 	@echo "  make run-ibp        - Run the Binance BTCUSDT session slicer"
@@ -40,6 +41,9 @@ coverage:
 
 coverage-html:
 	@for project in $(PROJECTS); do $(MAKE) -C src/$$project coverage-html || exit 1; done
+
+e2e:
+	@for project in $(PROJECTS); do $(MAKE) -C src/$$project e2e || exit 1; done
 
 run:
 	$(MAKE) -C src/paradex_cli run
