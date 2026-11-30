@@ -4,13 +4,16 @@ Guidance for agents working in the `markets` monorepo.
 
 ## Layout
 
-A Python 3.14 monorepo. All three tools are packages at the repository root
+A Python 3.14 monorepo. All four tools are packages at the repository root
 (`src/<project>`, tests under `tests/<project>`) sharing the root `.venv`.
 
 - `src/paradex_cli/` — Paradex REST client, deposit planner and limit-order CLI.
 - `src/rebalance_arb/` — NDX rebalance flow scanner.
 - `src/ibp/` — Binance BTCUSDT 5-minute session slicer.
-- `tests/paradex_cli/`, `tests/rebalance_arb/`, `tests/ibp/` — their tests.
+- `src/tradingview/` — read-only client for the TradingView MCP server (OAuth
+  login, tokens in the OS keyring).
+- `tests/paradex_cli/`, `tests/rebalance_arb/`, `tests/ibp/`,
+  `tests/tradingview/` — their tests.
 
 At the root, `make install` creates `.venv` and installs the packages;
 `make test`, `make coverage` and `make run` aggregate the project targets. Each

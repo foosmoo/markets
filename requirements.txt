@@ -7,6 +7,12 @@ coverage==7.17.5
 # string-matched. Builds from source.
 quickjs==1.19.4
 
+# tradingview (MCP client for the TradingView server). mcp pulls a large tree
+# (httpx2, starlette, uvicorn, jsonschema, pyjwt, opentelemetry-api);
+# keyring stores the OAuth tokens in the OS keyring, never in plaintext.
+mcp==2.3.0
+keyring==25.7.0
+
 # rebalance-arb
 pandas==3.1.1
 numpy==2.5.5
