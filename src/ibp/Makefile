@@ -17,7 +17,7 @@ define run
 	@$(1)
 endef
 
-.PHONY: help test coverage coverage-html run
+.PHONY: help test coverage coverage-html e2e run
 
 help:
 	@echo "ibp targets. Run from the repository root:"
@@ -27,6 +27,7 @@ help:
 	@echo "  coverage        line coverage for src/ibp"
 	@echo "  coverage-html   write an HTML coverage report"
 	@echo "  run             run the Binance BTCUSDT session slicer"
+	@echo "  e2e             run the live (network) tests"
 	@echo ""
 	@echo "Add -n to print a target's command without running it."
 
@@ -43,3 +44,7 @@ coverage-html:
 
 run:
 	$(call run,$(PYTHON) -m ibp)
+
+e2e:
+	@test -x "$(PYTHON)" || { echo "no $(PYTHON) — run 'make install' at the repository root first" >&2; exit 1; }
+	@cd $(ROOT) && MARKETS_E2E=1 $(PYTEST_ABS) tests/ibp -m e2e -v
