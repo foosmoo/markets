@@ -72,7 +72,10 @@ client registers itself (dynamic client registration) before the browser step.
 .venv/bin/tradingview --json tools list   # one more call; machine-readable
 ```
 
-Record the number of tools — the set is in beta and may differ from the docs.
+As of 2026-11-30 the server lists **38** tools, and the names are **prefixed**
+(`mcp-tv-get-ohlcv`, `mcp-watchlist-list-watchlists`, …). The docs' unprefixed
+names still resolve as aliases, but the client warns "Tool X not listed by
+server" on every call, so prefer the prefixed name when using `call`.
 
 ## 4. Read-only smoke (~4 calls, the recommended first pass)
 
@@ -94,12 +97,16 @@ live test — inside an Essential-sized budget.
 .venv/bin/tradingview technicals NASDAQ:AAPL
 .venv/bin/tradingview symbol NASDAQ:AAPL --columns close,change,volume
 .venv/bin/tradingview news NASDAQ:AAPL --limit 5
-.venv/bin/tradingview screener --market america --limit 5
-.venv/bin/tradingview call get_economic_symbols      # a tool with no typed wrapper
+.venv/bin/tradingview screener --market america --filters '{"index":"S&P 500"}' --limit 5
+.venv/bin/tradingview call mcp-tv-get-economic-symbols   # a tool with no typed wrapper
 ```
 
 Each line should print a table (a `total:` line then rows for the screener). Add
-`--json` before the subcommand to see the raw payload for one of them.
+`--json` before the subcommand to see the raw payload for one of them. A tool
+that fails answers `{"error": …, "success": false}` inside an otherwise
+successful MCP result; the CLI prints `error: …` and exits non-zero. The screener
+needs a filter, a preset or a symbolset — the wrapper checks that locally rather
+than spending a call on a rejection.
 
 ## 6. Negative paths (1–2 calls)
 
