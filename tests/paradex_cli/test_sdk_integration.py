@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import httpx
 
-from tests.paradex_cli.conftest import AUTH_TOKEN
+from tests.paradex_cli.fakes import AUTH_TOKEN
 
 
 def test_public_reads_hit_the_expected_paths(sdk, run):
@@ -177,7 +177,7 @@ def test_deposit_status_parses_a_receipt(sdk, l1, run, capsys):
     """dep-2: confirmations and the message nonce come from the receipt log."""
     import json
 
-    from tests.paradex_cli.conftest import l1_receipt
+    from tests.paradex_cli.fakes import l1_receipt
 
     l1.receipts["0xl1tx"] = l1_receipt(nonce=34474, block=988)
     sdk.paradex.routes[("GET", "transfers")] = {
