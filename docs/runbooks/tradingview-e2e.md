@@ -59,6 +59,12 @@ redirect returns to a loopback port the CLI is listening on.
 Running `auth login` again should complete with no browser prompt (the stored
 tokens are still valid).
 
+Discovery is automatic: the MCP endpoint answers 401 with a resource-metadata
+URL (`https://mcp.tradingview.com/.well-known/oauth-protected-resource/mcp`), the
+authorization-server metadata is read from
+`https://www.tradingview.com/.well-known/oauth-authorization-server`, and the
+client registers itself (dynamic client registration) before the browser step.
+
 ## 3. Discovery (~1 call)
 
 ```bash
@@ -124,5 +130,10 @@ status into a JSON-RPC error, so the client matches on the message).
   data command runs with no stored tokens.
 - **`error: … rate or plan limit …`.** The daily call budget is spent; wait for
   the reset or raise the plan limit.
-- **`error: HTTP 404 Not Found` at login.** The authorization server rejected
-  the dynamic client registration; capture the message and treat it as a bug.
+- **`Registration failed: 404` at login.** Discovery was blocked before the real
+  registration endpoint was reached, so the SDK fell back to guessing
+  `<server-origin>/register`. TradingView's edge answers **403 to requests with
+  no User-Agent**; the client always sends `markets-tradingview/…`, so a
+  recurrence means that edge rule changed — debug-log the failing URL.
+- **`403 Forbidden` from CloudFront.** Same cause: the edge rejected a UA-less
+  request. Look for a proxy or gateway that strips `User-Agent`.
