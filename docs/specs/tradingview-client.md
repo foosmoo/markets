@@ -164,6 +164,8 @@ Source tags: `B1`-`B8` = TDD baseline, `PRJ-*` = project-mandatory
 | R2 | `mcp` v2 API is young; the released `2.3.0` may differ from the `main` source read. | Pin `2.3.0` exactly; a bump is its own change. | mitigated |
 | R3 | Keyring needs a desktop session (Secret Service); CI has none. | `FakeKeyring` in tests; `auth-4` covers the no-backend path; live e2e needs a local session. | mitigated |
 | R4 | Terms of use are restrictive (personal use, no bulk, no automated trading). | Design is on-demand and stores nothing; a reviewer confirms no caching path creeps in. | open |
+| R5 | TradingView's edge (CloudFront) answers 403 to HTTP requests with **no User-Agent**. The SDK builds the OAuth discovery and registration requests from scratch, so they carry none: AS-metadata discovery 403'd and registration fell back to `mcp.tradingview.com/register` (404), failing the login. | Fixed — a request hook gives every request a `markets-tradingview/…` User-Agent, and the fake auth server now mirrors the 403. | mitigated |
+| R6 | The plan limit is advertised in `x-ratelimit-limit` / `x-ratelimit-remaining` response headers (500 on the account used here); the body/status shape when the limit is exhausted is still unseen. | The client turns a limit into a non-zero exit; pin the exhausted shape in the live run. | open |
 | F1 | Write tools (watchlists, alerts, Pine create/update). | Separate spec, behind an explicit guard flag. | deferred |
 | F2 | Extraction of a shared `mcp_client` package. | When a second MCP consumer appears. | deferred |
 | F3 | Richer output formatting beyond table/JSON. | Later, if needed. | deferred |
@@ -177,7 +179,8 @@ Source tags: `B1`-`B8` = TDD baseline, `PRJ-*` = project-mandatory
 | tool-1..5 | T14–T18 pass. | pass |
 | cli-1..3 | T19–T21 pass. Mutation: disabling the `--json` branch flips `test_json_output_is_parseable` to fail. | pass |
 | pkg-1..3 | T22–T24 pass (console script and `python -m` both run; root `make test` aggregates). | pass |
-| e2e-1 | Marked `e2e`; skipped offline (no `MARKETS_E2E=1` / login here). Not run in this environment. | not run |
+| e2e-1 | Live login verified as far as the authorize step: discovery, dynamic client registration (a `client_id` is issued) and the authorization URL — with the loopback redirect and `scope=mcp:read mcp:tools` — all succeed. The gated test itself awaits the browser approval. | partial |
+| live-r5 | Live run exposed the UA-less 403 (R5); `test_oauth_requests_carry_a_user_agent` and `test_login_runs_the_full_flow` fail when the hook is removed. | pass |
 | env-1 | T11 covers the limit path; review note: TradingView publishes no testnet. | pass |
 | suite-1 | `make test` → 303 + 29 + 13 + 26 passed, 9 skipped (4 projects); `make coverage` runs; tradingview coverage 82%. | pass |
 
@@ -202,3 +205,28 @@ Source tags: `B1`-`B8` = TDD baseline, `PRJ-*` = project-mandatory
   transport collapses a non-2xx status into a generic JSON-RPC error, so the
   rate-limit path can only key on the error **message** — the real gateway's
   status/message shape remains unverified (A3), to be confirmed by the live e2e.
+- First live login attempt failed at registration with `404 {"detail":"Not
+  Found"}`. Traced by logging every outgoing request: the requests the SDK's
+  OAuth flow yields carry **no** User-Agent (and none of the client defaults),
+  and TradingView's CloudFront answers 403 to UA-less requests — my own `curl`
+  to the same URL got 200. Discovery of the AS metadata therefore 403'd (it is
+  served from `www.tradingview.com`, not the MCP host), so the provider fell
+  back to its legacy `<server-origin>/register` guess instead of the real
+  `registration_endpoint`. Fixed with a request hook that fills in a User-Agent.
+  Live facts captured: the AS metadata lives at
+  `https://www.tradingview.com/.well-known/oauth-authorization-server`, the
+  resource metadata at `…/oauth-protected-resource/mcp` (the root path is
+  deprecated), DCR succeeds, and responses carry `x-ratelimit-*` headers.
+- First live calls (about ten, against the real server) confirmed the documented
+  tool set — **38 tools** — but the names are **prefixed** (`mcp-tv-*`,
+  `mcp-watchlist-*`). The bare documented names still resolve as aliases on the
+  gateway, at the cost of a "not listed by server" warning on every call, so the
+  wrappers use the canonical names. The results arrive as
+  `{"data": ..., "success": true}`, and an application failure is
+  `{"error": ..., "success": false}` *inside* a successful MCP result — so the
+  CLI unwraps `data` and treats `success: false` as an error. `run_screener`
+  requires a filter/preset/symbolset (checked locally to save a call). Payloads
+  captured from the server are recorded in
+  `tests/tradingview/fixtures/live_payloads.json` and rendered by
+  `test_live_shapes.py`. The gated e2e also exercised a silent refresh across the
+  short (~10 minute) access-token lifetime.

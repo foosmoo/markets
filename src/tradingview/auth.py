@@ -32,6 +32,12 @@ DEFAULT_SERVER_URL = "https://mcp.tradingview.com/mcp"
 SERVICE = "markets.tradingview"
 CALLBACK_PATH = "/callback"
 
+# TradingView's edge (CloudFront) answers 403 to HTTP requests that carry no
+# User-Agent. The SDK builds the OAuth discovery and registration requests from
+# scratch, so they arrive without one; a request hook fills it in for every
+# request, including those the auth flow yields.
+USER_AGENT = "markets-tradingview/0.1 (+https://github.com/foosmoo/markets)"
+
 
 class KeyringUnavailable(RuntimeError):
     """No OS keyring backend is available to hold the tokens."""
@@ -219,20 +225,32 @@ def build_provider(
     )
 
 
+async def _ensure_user_agent(request: httpx2.Request) -> None:
+    """Fill in the User-Agent the SDK's own OAuth requests omit (see USER_AGENT)."""
+    if "user-agent" not in request.headers:
+        request.headers["user-agent"] = USER_AGENT
+
+
 def build_http_client(
     server_url: str, storage: TokenStorage, callback: LoopbackCallback | None = None
 ) -> httpx2.AsyncClient:
-    return httpx2.AsyncClient(auth=build_provider(server_url, storage, callback))
+    return httpx2.AsyncClient(
+        auth=build_provider(server_url, storage, callback),
+        event_hooks={"request": [_ensure_user_agent]},
+    )
 
 
-async def _authorize(
+async def _trigger_authorization(
     server_url: str, storage: TokenStorage, callback: LoopbackCallback
-) -> int:
-    # Any request to the protected resource drives the provider to log in on a
-    # 401; the loopback handler completes the browser step.
+) -> None:
+    """One request to the protected resource, so the provider logs in on a 401.
+
+    The response status is not a success signal: the MCP endpoint rejects a bare
+    GET with 405 once authenticated (a real session is a JSON-RPC POST). Success
+    is judged by the tokens the flow stored, not by this response.
+    """
     async with build_http_client(server_url, storage, callback) as http:
-        response = await http.get(server_url, follow_redirects=False)
-        return response.status_code
+        await http.get(server_url, follow_redirects=False)
 
 
 def login(
@@ -246,9 +264,10 @@ def login(
     if storage is None:
         storage = KeyringTokenStorage(server_url)
     with LoopbackCallback(open_url=open_url, timeout=timeout) as callback:
-        status = anyio.run(_authorize, server_url, storage, callback)
-    if status >= 400:
-        raise RuntimeError(f"authorization failed: HTTP {status}")
+        anyio.run(_trigger_authorization, server_url, storage, callback)
+    tokens = anyio.run(storage.get_tokens)
+    if tokens is None or not tokens.access_token:
+        raise RuntimeError("authorization finished without storing a token")
 
 
 def logout(

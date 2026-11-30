@@ -11,6 +11,20 @@ from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
 
+def unwrap(payload: Any) -> Any:
+    """TradingView wraps most results as ``{"data": ..., "success": true}``."""
+    if isinstance(payload, Mapping) and isinstance(payload.get("data"), Mapping):
+        return payload["data"]
+    return payload
+
+
+def envelope_error(payload: Any) -> str | None:
+    """The message when a tool reports ``{"success": false, "error": ...}``."""
+    if isinstance(payload, Mapping) and payload.get("success") is False:
+        return str(payload.get("error") or "the tool reported success=false")
+    return None
+
+
 def _cell(value: Any) -> str:
     if value is None:
         return ""
@@ -66,28 +80,37 @@ def format_search(payload: Mapping[str, Any]) -> str:
 
 
 def format_technicals(payload: Mapping[str, Any]) -> str:
-    lines = [f"symbol: {_cell(payload.get('symbol'))}"]
-    for key, value in (payload.get("summary") or {}).items():
-        lines.append(f"{key}: {_cell(value)}")
+    scalars = [(k, v) for k, v in payload.items() if not isinstance(v, Mapping)]
+    sections = [(k, v) for k, v in payload.items() if isinstance(v, Mapping)]
+    lines = [f"{key}: {_cell(value)}" for key, value in scalars]
+    for name, section in sections:
+        lines.append(f"{name}:")
+        lines.extend(f"  {key}: {_cell(value)}" for key, value in section.items())
     return "\n".join(lines)
 
 
 def format_screener(payload: Mapping[str, Any]) -> str:
-    data = list(payload.get("data", []))
-    headers = tuple(data[0].keys()) if data else ()
-    body = table(headers, data) if headers else "(no rows)"
+    rows = list(payload.get("rows", []))
+    headers = tuple(rows[0].keys()) if rows else ()
+    body = table(headers, rows) if headers else "(no rows)"
     return f"total: {_cell(payload.get('totalCount'))}\n{body}"
 
 
 def format_news(payload: Mapping[str, Any]) -> str:
-    return table(("id", "title", "published"), payload.get("headlines", []))
+    headlines = payload.get("headlines", [])
+    rows = [
+        {
+            "id": item.get("id"),
+            "published": item.get("published"),
+            "title": item.get("title"),
+        }
+        for item in headlines
+    ]
+    return table(("id", "published", "title"), rows)
 
 
 def format_symbol(payload: Mapping[str, Any]) -> str:
-    lines = [f"symbol: {_cell(payload.get('symbol'))}"]
-    for key, value in (payload.get("data") or {}).items():
-        lines.append(f"{key}: {_cell(value)}")
-    return "\n".join(lines)
+    return _kv(payload)
 
 
 def format_tools(payload: Any) -> str:
@@ -102,10 +125,10 @@ def format_generic(payload: Any) -> str:
 
 
 FORMATTERS: dict[str, Any] = {
-    "get_ohlcv": format_ohlcv,
-    "search_symbols": format_search,
-    "get_technicals_rating": format_technicals,
-    "run_screener": format_screener,
-    "get_news": format_news,
-    "get_symbol_data": format_symbol,
+    "mcp-tv-get-ohlcv": format_ohlcv,
+    "mcp-tv-search-symbols": format_search,
+    "mcp-tv-get-technicals-rating": format_technicals,
+    "mcp-tv-run-screener": format_screener,
+    "mcp-tv-get-news": format_news,
+    "mcp-tv-get-symbol-data": format_symbol,
 }

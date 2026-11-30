@@ -120,7 +120,7 @@ make -C src/tradingview test
 .venv/bin/tradingview technicals NASDAQ:AAPL
 .venv/bin/tradingview screener --market america --limit 10
 .venv/bin/tradingview news NASDAQ:AAPL
-.venv/bin/tradingview call get_economic_calendar --args '{"countries":"US"}'
+.venv/bin/tradingview call mcp-tv-get-economic-calendar --args '{"countries":"US"}'
 ```
 
 Every command prints a table by default; add `--json` for the raw payload.

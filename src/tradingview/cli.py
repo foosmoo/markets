@@ -43,18 +43,29 @@ def _structured(result: CallToolResult) -> Any:
         return text
 
 
-def _emit(result: CallToolResult, *, as_json: bool, tool: str) -> int:
+def _failure(result: CallToolResult, payload: Any) -> str | None:
+    """An MCP-level error, or the server's envelope reporting ``success: false``.
+
+    The TradingView tools signal application failures *inside* a successful MCP
+    result, so checking only ``is_error`` would print an empty table instead of
+    the error.
+    """
     if result.is_error:
-        print(
-            f"error: {_content_text(result) or 'the tool reported an error'}",
-            file=sys.stderr,
-        )
-        return 1
+        return _content_text(result) or "the tool reported an error"
+    return tools.envelope_error(payload)
+
+
+def _emit(result: CallToolResult, *, as_json: bool, tool: str) -> int:
     payload = _structured(result)
+    failure = _failure(result, payload)
+    if failure is not None:
+        print(f"error: {failure}", file=sys.stderr)
+        return 1
     if as_json:
         print(json.dumps(payload, indent=2, default=str))
         return 0
-    print(tools.FORMATTERS.get(tool, tools.format_generic)(payload))
+    formatter = tools.FORMATTERS.get(tool, tools.format_generic)
+    print(formatter(tools.unwrap(payload)))
     return 0
 
 
@@ -136,7 +147,11 @@ def _cmd_ohlcv(args: argparse.Namespace, url: str) -> int:
         arguments["date_to"] = args.date_to
     if args.summary:
         arguments["summary"] = True
-    return _emit(_run(url, "get_ohlcv", arguments), as_json=args.json, tool="get_ohlcv")
+    return _emit(
+        _run(url, "mcp-tv-get-ohlcv", arguments),
+        as_json=args.json,
+        tool="mcp-tv-get-ohlcv",
+    )
 
 
 def _cmd_search(args: argparse.Namespace, url: str) -> int:
@@ -144,7 +159,9 @@ def _cmd_search(args: argparse.Namespace, url: str) -> int:
     if args.type:
         arguments["type_filter"] = args.type
     return _emit(
-        _run(url, "search_symbols", arguments), as_json=args.json, tool="search_symbols"
+        _run(url, "mcp-tv-search-symbols", arguments),
+        as_json=args.json,
+        tool="mcp-tv-search-symbols",
     )
 
 
@@ -153,9 +170,9 @@ def _cmd_symbol(args: argparse.Namespace, url: str) -> int:
     if args.columns:
         arguments["columns"] = [c.strip() for c in args.columns.split(",") if c.strip()]
     return _emit(
-        _run(url, "get_symbol_data", arguments),
+        _run(url, "mcp-tv-get-symbol-data", arguments),
         as_json=args.json,
-        tool="get_symbol_data",
+        tool="mcp-tv-get-symbol-data",
     )
 
 
@@ -164,18 +181,33 @@ def _cmd_technicals(args: argparse.Namespace, url: str) -> int:
     if args.interval:
         arguments["interval"] = args.interval
     return _emit(
-        _run(url, "get_technicals_rating", arguments),
+        _run(url, "mcp-tv-get-technicals-rating", arguments),
         as_json=args.json,
-        tool="get_technicals_rating",
+        tool="mcp-tv-get-technicals-rating",
     )
 
 
 def _cmd_screener(args: argparse.Namespace, url: str) -> int:
+    # The server rejects a screener call with no filter, preset or symbolset;
+    # checking here saves a call from the daily budget.
+    if not (args.filters or args.preset or args.symbolset):
+        print(
+            "error: the screener needs at least one of --filters, --preset or "
+            "--symbolset",
+            file=sys.stderr,
+        )
+        return 1
     arguments: dict[str, Any] = {}
     if args.market:
         arguments["market"] = args.market
     if args.filters:
         arguments["filters"] = json.loads(args.filters)
+    if args.preset:
+        arguments["filter_preset"] = args.preset
+    if args.symbolset:
+        arguments["symbolset"] = [
+            item.strip() for item in args.symbolset.split(",") if item.strip()
+        ]
     if args.sort_by:
         arguments["sort_by"] = args.sort_by
     if args.sort_order:
@@ -185,7 +217,9 @@ def _cmd_screener(args: argparse.Namespace, url: str) -> int:
     if args.columns:
         arguments["columns"] = [c.strip() for c in args.columns.split(",") if c.strip()]
     return _emit(
-        _run(url, "run_screener", arguments), as_json=args.json, tool="run_screener"
+        _run(url, "mcp-tv-run-screener", arguments),
+        as_json=args.json,
+        tool="mcp-tv-run-screener",
     )
 
 
@@ -197,7 +231,11 @@ def _cmd_news(args: argparse.Namespace, url: str) -> int:
         arguments["limit"] = args.limit
     if args.offset:
         arguments["offset"] = args.offset
-    return _emit(_run(url, "get_news", arguments), as_json=args.json, tool="get_news")
+    return _emit(
+        _run(url, "mcp-tv-get-news", arguments),
+        as_json=args.json,
+        tool="mcp-tv-get-news",
+    )
 
 
 # --- parser -----------------------------------------------------------------
@@ -267,6 +305,8 @@ def _build_parser() -> argparse.ArgumentParser:
     screener = sub.add_parser("screener", help="run the screener")
     screener.add_argument("--market")
     screener.add_argument("--filters", help="filters as a JSON object")
+    screener.add_argument("--preset", help="a named filter preset")
+    screener.add_argument("--symbolset", help="explicit symbols, comma separated")
     screener.add_argument("--sort-by")
     screener.add_argument("--sort-order")
     screener.add_argument("--limit", type=int)

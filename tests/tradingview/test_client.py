@@ -25,8 +25,8 @@ def test_session_lists_tools_from_the_fake_server(keyring: FakeKeyring) -> None:
     with FakeMcpServer() as server:
         _authed(server.url)
         names = [tool.name for tool in asyncio.run(list_tools(server.url))]
-    assert "get_ohlcv" in names
-    assert "search_symbols" in names
+    assert "mcp-tv-get-ohlcv" in names
+    assert "mcp-tv-search-symbols" in names
 
 
 def test_rate_limit_is_reported(keyring: FakeKeyring) -> None:
