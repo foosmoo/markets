@@ -217,3 +217,16 @@ Source tags: `B1`-`B8` = TDD baseline, `PRJ-*` = project-mandatory
   `https://www.tradingview.com/.well-known/oauth-authorization-server`, the
   resource metadata at `…/oauth-protected-resource/mcp` (the root path is
   deprecated), DCR succeeds, and responses carry `x-ratelimit-*` headers.
+- First live calls (about ten, against the real server) confirmed the documented
+  tool set — **38 tools** — but the names are **prefixed** (`mcp-tv-*`,
+  `mcp-watchlist-*`). The bare documented names still resolve as aliases on the
+  gateway, at the cost of a "not listed by server" warning on every call, so the
+  wrappers use the canonical names. The results arrive as
+  `{"data": ..., "success": true}`, and an application failure is
+  `{"error": ..., "success": false}` *inside* a successful MCP result — so the
+  CLI unwraps `data` and treats `success: false` as an error. `run_screener`
+  requires a filter/preset/symbolset (checked locally to save a call). Payloads
+  captured from the server are recorded in
+  `tests/tradingview/fixtures/live_payloads.json` and rendered by
+  `test_live_shapes.py`. The gated e2e also exercised a silent refresh across the
+  short (~10 minute) access-token lifetime.
