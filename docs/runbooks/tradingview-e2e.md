@@ -127,6 +127,26 @@ status into a JSON-RPC error, so the client matches on the message).
 .venv/bin/tradingview auth status      # not authenticated, exits 1
 ```
 
+## 8. Watching the call budget
+
+The daily MCP quota resets at 00:00 UTC and nothing on the wire reports the
+balance, so the CLI keeps its own ledger:
+
+```bash
+.venv/bin/tradingview usage                          # today's count vs the cap
+.venv/bin/tradingview --json usage                   # count, cap, remaining, UTC day
+.venv/bin/tradingview --dry-run ohlcv NASDAQ:AAPL    # print the call; send nothing
+```
+
+`usage` counts only the calls **this CLI** made — calls from Claude, ChatGPT or
+any other MCP client on the same account are invisible, so read it as a lower
+bound, not a balance. The cap defaults to 50 (Premium); override it with
+`--daily-cap N` or `$TRADINGVIEW_DAILY_LIMIT`. A warning goes to stderr when a
+call crosses 80% of the cap and again at the cap, but the call still runs —
+the ledger is an estimate, so it never blocks. The ledger file is
+`$XDG_STATE_HOME/tradingview/usage.json` (override `$TRADINGVIEW_STATE_DIR`);
+deleting it just resets the count.
+
 ## Recovery notes
 
 - **`auth login` hangs.** The loopback callback never fired — check you opened

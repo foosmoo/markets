@@ -118,16 +118,18 @@ make -C src/tradingview test
 .venv/bin/tradingview search apple
 .venv/bin/tradingview ohlcv NASDAQ:AAPL --interval 1D --count 100
 .venv/bin/tradingview technicals NASDAQ:AAPL
-.venv/bin/tradingview screener --market america --limit 10
+.venv/bin/tradingview screener --market america --filters '{"index":"S&P 500"}' --limit 10
 .venv/bin/tradingview news NASDAQ:AAPL
 .venv/bin/tradingview call mcp-tv-get-economic-calendar --args '{"countries":"US"}'
+.venv/bin/tradingview usage                # today's MCP call count against the cap
+.venv/bin/tradingview --dry-run ohlcv NASDAQ:AAPL   # print the call; send nothing
 ```
 
 Every command prints a table by default; add `--json` for the raw payload.
-Global flags (`--url`, `--json`) go **before** the subcommand. `call <tool>
---args <json>` reaches any tool the server exposes, so the typed wrappers
-(`ohlcv`, `search`, `symbol`, `technicals`, `screener`, `news`) are a
-convenience, not a gate.
+Global flags (`--url`, `--json`, `--daily-cap`, `--dry-run`) go **before** the
+subcommand. `call <tool> --args <json>` reaches any tool the server exposes, so
+the typed wrappers (`ohlcv`, `search`, `symbol`, `technicals`, `screener`,
+`news`) are a convenience, not a gate.
 
 Notes:
 
@@ -135,8 +137,14 @@ Notes:
   storing data into a dataset, automated trading and sharing the data; the tool
   fetches, prints and discards, and v1 is read-only (no watchlist or alert
   writes).
-- Call volume counts against the TradingView plan's daily limit; a rate or plan
-  limit is reported and exits non-zero rather than retrying.
+- Call volume counts against the TradingView plan's daily limit — **50/day on
+  Premium** — and the wire exposes no balance (the `x-ratelimit-*` headers are a
+  short-window counter). The CLI records its own calls in the XDG state
+  directory and `usage` reports them; warnings at 80% and at the cap go to
+  stderr. The count covers **only calls this CLI makes**, so treat it as a lower
+  bound. `--daily-cap` (or `$TRADINGVIEW_DAILY_LIMIT`) overrides the 50.
+- A rate or plan limit returned by the server is reported and exits non-zero
+  rather than retrying.
 - There is no testnet, so the opt-in live test (`MARKETS_E2E=1`) hits the real
   account and needs a prior `auth login`. The remaining OAuth and failure paths
   run offline against loopback fakes.

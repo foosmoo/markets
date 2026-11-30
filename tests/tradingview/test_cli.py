@@ -117,6 +117,7 @@ def test_help_lists_subcommands(capsys: pytest.CaptureFixture[str]) -> None:
     for name in (
         "auth",
         "tools",
+        "usage",
         "call",
         "ohlcv",
         "search",

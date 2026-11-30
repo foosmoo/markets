@@ -16,7 +16,7 @@ from typing import Any
 
 from mcp.types import CallToolResult, TextContent
 
-from tradingview import auth, tools
+from tradingview import auth, budget, tools
 from tradingview.client import (
     AuthRequired,
     RateLimitError,
@@ -55,7 +55,9 @@ def _failure(result: CallToolResult, payload: Any) -> str | None:
     return tools.envelope_error(payload)
 
 
-def _emit(result: CallToolResult, *, as_json: bool, tool: str) -> int:
+def _emit(result: CallToolResult | None, *, as_json: bool, tool: str) -> int:
+    if result is None:  # --dry-run printed the plan; nothing was sent
+        return 0
     payload = _structured(result)
     failure = _failure(result, payload)
     if failure is not None:
@@ -69,8 +71,39 @@ def _emit(result: CallToolResult, *, as_json: bool, tool: str) -> int:
     return 0
 
 
-def _run(url: str, tool: str, arguments: dict[str, Any]) -> CallToolResult:
-    return asyncio.run(call_tool(url, tool, arguments))
+def _outcome(result: CallToolResult) -> str:
+    if result.is_error:
+        return "error"
+    if tools.envelope_error(_structured(result)) is not None:
+        return "rejected"
+    return "ok"
+
+
+def _run(
+    args: argparse.Namespace,
+    url: str,
+    tool: str,
+    arguments: dict[str, Any],
+) -> CallToolResult | None:
+    """Dispatch one tool call, recording it against the daily budget.
+
+    ``None`` means ``--dry-run``: the plan was printed and nothing was sent.
+    """
+    if args.dry_run:
+        print(
+            f"dry run: would call {tool} with {json.dumps(arguments, sort_keys=True)}"
+        )
+        return None
+    try:
+        result = asyncio.run(call_tool(url, tool, arguments))
+    except AuthRequired:
+        # No call was attempted, so it does not count against the budget.
+        raise
+    except RateLimitError, TransportError:
+        budget.note_call(tool, "error", limit=args.daily_cap)
+        raise
+    budget.note_call(tool, _outcome(result), limit=args.daily_cap)
+    return result
 
 
 # --- auth -------------------------------------------------------------------
@@ -101,10 +134,26 @@ def _cmd_auth_logout(args: argparse.Namespace, url: str) -> int:
     return 0
 
 
+def _cmd_usage(args: argparse.Namespace, url: str) -> int:
+    info = budget.summary(limit=args.daily_cap)
+    if args.json:
+        print(json.dumps(info, indent=2))
+        return 0
+    print(
+        f"{info['used']} of {info['cap']} MCP calls used today "
+        f"({info['remaining']} left) — {info['day']} UTC"
+    )
+    print(f"note: {info['scope']}")
+    return 0
+
+
 # --- generic ----------------------------------------------------------------
 
 
 def _cmd_tools_list(args: argparse.Namespace, url: str) -> int:
+    if args.dry_run:
+        print("dry run: would list the server's tools")
+        return 0
     available = asyncio.run(list_tools(url))
     if args.json:
         print(
@@ -129,7 +178,9 @@ def _cmd_call(args: argparse.Namespace, url: str) -> int:
         arguments = json.loads(Path(args.args_file).read_text())
     elif args.args:
         arguments = json.loads(args.args)
-    return _emit(_run(url, args.tool, arguments), as_json=args.json, tool=args.tool)
+    return _emit(
+        _run(args, url, args.tool, arguments), as_json=args.json, tool=args.tool
+    )
 
 
 # --- typed read-only wrappers ----------------------------------------------
@@ -148,7 +199,7 @@ def _cmd_ohlcv(args: argparse.Namespace, url: str) -> int:
     if args.summary:
         arguments["summary"] = True
     return _emit(
-        _run(url, "mcp-tv-get-ohlcv", arguments),
+        _run(args, url, "mcp-tv-get-ohlcv", arguments),
         as_json=args.json,
         tool="mcp-tv-get-ohlcv",
     )
@@ -159,7 +210,7 @@ def _cmd_search(args: argparse.Namespace, url: str) -> int:
     if args.type:
         arguments["type_filter"] = args.type
     return _emit(
-        _run(url, "mcp-tv-search-symbols", arguments),
+        _run(args, url, "mcp-tv-search-symbols", arguments),
         as_json=args.json,
         tool="mcp-tv-search-symbols",
     )
@@ -170,7 +221,7 @@ def _cmd_symbol(args: argparse.Namespace, url: str) -> int:
     if args.columns:
         arguments["columns"] = [c.strip() for c in args.columns.split(",") if c.strip()]
     return _emit(
-        _run(url, "mcp-tv-get-symbol-data", arguments),
+        _run(args, url, "mcp-tv-get-symbol-data", arguments),
         as_json=args.json,
         tool="mcp-tv-get-symbol-data",
     )
@@ -181,7 +232,7 @@ def _cmd_technicals(args: argparse.Namespace, url: str) -> int:
     if args.interval:
         arguments["interval"] = args.interval
     return _emit(
-        _run(url, "mcp-tv-get-technicals-rating", arguments),
+        _run(args, url, "mcp-tv-get-technicals-rating", arguments),
         as_json=args.json,
         tool="mcp-tv-get-technicals-rating",
     )
@@ -217,7 +268,7 @@ def _cmd_screener(args: argparse.Namespace, url: str) -> int:
     if args.columns:
         arguments["columns"] = [c.strip() for c in args.columns.split(",") if c.strip()]
     return _emit(
-        _run(url, "mcp-tv-run-screener", arguments),
+        _run(args, url, "mcp-tv-run-screener", arguments),
         as_json=args.json,
         tool="mcp-tv-run-screener",
     )
@@ -232,7 +283,7 @@ def _cmd_news(args: argparse.Namespace, url: str) -> int:
     if args.offset:
         arguments["offset"] = args.offset
     return _emit(
-        _run(url, "mcp-tv-get-news", arguments),
+        _run(args, url, "mcp-tv-get-news", arguments),
         as_json=args.json,
         tool="mcp-tv-get-news",
     )
@@ -252,6 +303,17 @@ def _build_parser() -> argparse.ArgumentParser:
         help="MCP server URL (default: $TRADINGVIEW_MCP_URL or the TradingView endpoint)",
     )
     parser.add_argument("--json", action="store_true", help="emit raw JSON")
+    parser.add_argument(
+        "--daily-cap",
+        type=int,
+        default=None,
+        help="daily MCP call cap (default: $TRADINGVIEW_DAILY_LIMIT or 50)",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="print the tool call that would be made, without making it",
+    )
     sub = parser.add_subparsers(dest="command", required=True)
 
     auth_parser = sub.add_parser("auth", help="log in, inspect or clear credentials")
@@ -271,6 +333,9 @@ def _build_parser() -> argparse.ArgumentParser:
     tools_sub.add_parser(
         "list", help="list every tool the server exposes"
     ).set_defaults(handler=_cmd_tools_list)
+
+    usage = sub.add_parser("usage", help="show today's MCP call count")
+    usage.set_defaults(handler=_cmd_usage)
 
     call = sub.add_parser("call", help="call any tool by name")
     call.add_argument("tool")
