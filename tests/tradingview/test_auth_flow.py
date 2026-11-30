@@ -7,6 +7,7 @@ import asyncio
 from tradingview.auth import KeyringTokenStorage, login
 from tradingview.client import list_tools
 from tests.tradingview.fakes import (
+    ACCESS_TOKEN,
     FakeAuthServer,
     FakeKeyring,
     FakeMcpServer,
@@ -61,6 +62,22 @@ def test_oauth_requests_carry_a_user_agent(keyring: FakeKeyring) -> None:
     assert server.user_agents, "the fake saw no requests"
     assert all(server.user_agents), f"a request had no User-Agent: {server.user_agents}"
     assert any("markets-tradingview" in (ua or "") for ua in server.user_agents)
+
+
+def test_login_tolerates_a_405_on_the_post_auth_probe(keyring: FakeKeyring) -> None:
+    """The real MCP endpoint answers 405 to an authenticated bare GET; that is
+    not a login failure, so login judges success by the stored tokens."""
+    with FakeAuthServer() as server:
+        login(
+            server.resource_url,
+            storage=KeyringTokenStorage(server.resource_url),
+            open_url=_auto_authorize,
+            timeout=10,
+        )
+    assert any(
+        bearer == f"Bearer {ACCESS_TOKEN}" for bearer in server.resource_requests
+    ), "the authenticated GET was never retried"
+    assert keyring.token_blobs(), "the 405 stopped the tokens being stored"
 
 
 def test_call_tool_uses_stored_tokens_without_a_browser(keyring: FakeKeyring) -> None:

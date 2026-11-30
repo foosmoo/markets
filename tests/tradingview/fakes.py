@@ -173,18 +173,22 @@ class FakeAuthServer:
             def _mcp(self) -> None:
                 auth = self.headers.get("authorization") or ""
                 outer.resource_requests.append(auth)
-                if auth == f"Bearer {ACCESS_TOKEN}":
-                    return self._json(200, {"ok": True})
-                return self._json(
-                    401,
-                    {"error": "unauthorized"},
-                    headers={
-                        "www-authenticate": (
-                            "Bearer resource_metadata="
-                            f'"{outer.base_url}/.well-known/oauth-protected-resource"'
-                        )
-                    },
-                )
+                if auth != f"Bearer {ACCESS_TOKEN}":
+                    return self._json(
+                        401,
+                        {"error": "unauthorized"},
+                        headers={
+                            "www-authenticate": (
+                                "Bearer resource_metadata="
+                                f'"{outer.base_url}/.well-known/oauth-protected-resource"'
+                            )
+                        },
+                    )
+                # Mirror the real endpoint: an authenticated bare GET is not a
+                # valid MCP request (it wants a JSON-RPC POST), so it is a 405.
+                if self.command == "GET":
+                    return self._json(405, {"detail": "Method Not Allowed"})
+                return self._json(200, {"ok": True})
 
             def do_POST(self) -> None:  # noqa: N802 - http.server API
                 parsed = urlparse(self.path)
