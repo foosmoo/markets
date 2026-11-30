@@ -14,11 +14,18 @@ client is meant to be used. It complements the automated layers:
 There is **no testnet**: everything here hits the real TradingView account. The
 one step that cannot be automated is approving the OAuth login in the browser.
 
-> **Call budget.** Every tool call counts against your TradingView plan — roughly
+> **Call budget.** Every tool call counts against your TradingView plan —
 > 10/day (Essential/legacy), 20 (Plus), 50 (Premium), 500 (Ultimate), or 500/day
-> with an AI subscription. The full journey is ~11 calls, which is over an
-> Essential budget; the **smoke variant** below is ~4. Prefer fewer `--json`
-> invocations — each is another call.
+> with the AI add-on. The full journey is ~11 calls, which is over an Essential
+> budget; on Premium's 50 it leaves room for real work. The **smoke variant**
+> below is ~4. Prefer fewer `--json` invocations — each is another call.
+>
+> The `x-ratelimit-limit` / `x-ratelimit-remaining` response headers are a
+> short-window request counter, **not** the daily quota (`remaining` recovers
+> within a session), so track your own call count. Premium also lists separate
+> AI quotas — 250 AI screener scans and 200 AI alert generations — and whether
+> MCP screener and alert calls draw on those or on the 50 MCP requests is not
+> yet verified.
 
 ## 0. Prerequisites
 
