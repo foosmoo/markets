@@ -27,6 +27,7 @@ from keyring.backends import fail as _fail_backend
 from mcp.server import MCPServer
 
 ACCESS_TOKEN = "test-access-token"
+STALE_TOKEN = "stale-access-token"  # rejected by /mcp, so a refresh must replace it
 REFRESH_TOKEN = "test-refresh-token"
 AUTH_CODE = "test-auth-code"
 CLIENT_ID = "test-client-id"
@@ -425,10 +426,14 @@ class StatusServer:
 
 
 def seed_tokens(storage, *, access_token: str = ACCESS_TOKEN, expires_in: int = 3600):
-    """Put a valid-looking token pair into a token storage, synchronously."""
+    """Put a valid-looking token pair *and* client registration into storage.
+
+    A real login stores both; without the registration the provider cannot
+    refresh, so the pair alone is not a realistic logged-in state.
+    """
     import asyncio
 
-    from mcp.shared.auth import OAuthToken
+    from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
 
     token = OAuthToken(
         access_token=access_token,
@@ -437,7 +442,13 @@ def seed_tokens(storage, *, access_token: str = ACCESS_TOKEN, expires_in: int = 
         refresh_token=REFRESH_TOKEN,
         scope="mcp:read mcp:tools",
     )
-    return asyncio.run(storage.set_tokens(token))
+    client = OAuthClientInformationFull(
+        client_id=CLIENT_ID,
+        redirect_uris=["http://127.0.0.1/callback"],
+        token_endpoint_auth_method="none",
+    )
+    asyncio.run(storage.set_tokens(token))
+    asyncio.run(storage.set_client_info(client))
 
 
 def _free_port() -> int:

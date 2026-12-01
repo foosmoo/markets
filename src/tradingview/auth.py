@@ -21,12 +21,20 @@ import httpx2
 import keyring
 from keyring.backends import fail as _fail_backend
 from mcp.client.auth import OAuthClientProvider, TokenStorage
+from mcp.client.auth.utils import (
+    build_oauth_authorization_server_metadata_discovery_urls,
+    build_protected_resource_metadata_discovery_urls,
+    create_oauth_metadata_request,
+    handle_auth_metadata_response,
+    handle_protected_resource_response,
+)
 from mcp.shared.auth import (
     AuthorizationCodeResult,
     OAuthClientInformationFull,
     OAuthClientMetadata,
     OAuthToken,
 )
+from mcp.shared.auth_utils import check_resource_allowed, resource_url_from_server_url
 
 DEFAULT_SERVER_URL = "https://mcp.tradingview.com/mcp"
 SERVICE = "markets.tradingview"
@@ -93,7 +101,20 @@ class KeyringTokenStorage(TokenStorage):
 
     async def get_tokens(self) -> OAuthToken | None:
         raw = self._read("tokens")
-        return OAuthToken.model_validate_json(raw) if raw else None
+        if not raw:
+            return None
+        token = OAuthToken.model_validate_json(raw)
+        # The provider treats a loaded token as freshly issued, so report the
+        # *remaining* lifetime rather than the original one; otherwise a token
+        # that expired hours ago still looks valid and the refresh never fires.
+        issued = self._read("tokens_issued_at")
+        if token.expires_in is not None and issued is not None:
+            try:
+                elapsed = time.time() - float(issued)
+            except ValueError:
+                elapsed = 0.0
+            token.expires_in = max(0, int(token.expires_in - elapsed))
+        return token
 
     async def set_tokens(self, tokens: OAuthToken) -> None:
         self._write("tokens", tokens.model_dump_json())
@@ -200,6 +221,76 @@ class LoopbackCallback:
         return self._result
 
 
+class ExpiryAwareProvider(OAuthClientProvider):
+    """An ``OAuthClientProvider`` that can refresh *before* its first request.
+
+    Two SDK gaps make a stored session unusable once its access token lapses:
+
+    1. ``_initialize`` never sets ``token_expiry_time``, and ``is_token_valid()``
+       reads a ``None`` expiry as "valid forever" — so the stale token is sent
+       and the request 401s into a full re-authorization instead of a refresh.
+    2. ``_refresh_token`` builds its URL from ``oauth_metadata``, which the SDK
+       only discovers *inside* the 401 branch. Without it, it guesses
+       ``<server-origin>/token`` — wrong when the authorization server lives on
+       another host, as TradingView's does (it answered 404).
+
+    So this restores the expiry on load (paired with
+    :meth:`KeyringTokenStorage.get_tokens`, which reports the *remaining*
+    lifetime) and discovers the metadata when a refresh is actually needed.
+    """
+
+    async def _initialize(self) -> None:
+        await super()._initialize()
+        tokens = self.context.current_tokens
+        if tokens is None:
+            return
+        self.context.update_token_expiry(tokens)
+        if self.context.oauth_metadata is None and not self.context.is_token_valid():
+            await self._discover_metadata()
+
+    async def _discover_metadata(self) -> None:
+        """The SDK's own discovery, run before a refresh rather than after a 401."""
+        # The request hook matters: httpx's send() does not merge client-level
+        # headers into a pre-built request, so a `headers=` argument would be
+        # ignored and the edge would answer 403 to the UA-less request.
+        async with httpx2.AsyncClient(
+            event_hooks={"request": [_ensure_user_agent]}
+        ) as client:
+            for url in build_protected_resource_metadata_discovery_urls(
+                None, self.context.server_url
+            ):
+                protected = await handle_protected_resource_response(
+                    await client.send(create_oauth_metadata_request(url))
+                )
+                if protected is None:
+                    continue
+                if protected.resource and not check_resource_allowed(
+                    requested_resource=resource_url_from_server_url(
+                        self.context.server_url
+                    ),
+                    configured_resource=str(protected.resource),
+                ):
+                    return
+                self.context.protected_resource_metadata = protected
+                if protected.authorization_servers:
+                    self.context.auth_server_url = str(
+                        protected.authorization_servers[0]
+                    )
+                break
+
+            for url in build_oauth_authorization_server_metadata_discovery_urls(
+                self.context.auth_server_url, self.context.server_url
+            ):
+                ok, metadata = await handle_auth_metadata_response(
+                    await client.send(create_oauth_metadata_request(url))
+                )
+                if not ok:
+                    return
+                if metadata is not None:
+                    self.context.oauth_metadata = metadata
+                    return
+
+
 def build_provider(
     server_url: str, storage: TokenStorage, callback: LoopbackCallback | None = None
 ) -> OAuthClientProvider:
@@ -216,7 +307,7 @@ def build_provider(
         response_types=["code"],
         token_endpoint_auth_method="none",
     )
-    return OAuthClientProvider(
+    return ExpiryAwareProvider(
         server_url,
         metadata,
         storage,

@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import asyncio
+import time
+
+import pytest
 
 from tradingview.auth import KeyringTokenStorage, login
 from tradingview.client import list_tools
 from tests.tradingview.fakes import (
     ACCESS_TOKEN,
+    STALE_TOKEN,
     FakeAuthServer,
     FakeKeyring,
     FakeMcpServer,
@@ -78,6 +82,34 @@ def test_login_tolerates_a_405_on_the_post_auth_probe(keyring: FakeKeyring) -> N
         bearer == f"Bearer {ACCESS_TOKEN}" for bearer in server.resource_requests
     ), "the authenticated GET was never retried"
     assert keyring.token_blobs(), "the 405 stopped the tokens being stored"
+
+
+def test_an_expired_token_is_refreshed_not_re_authorized(keyring: FakeKeyring) -> None:
+    """A stale access token takes the refresh path, not a full re-login.
+
+    The SDK's provider does not restore the token's expiry from storage, so
+    without the fix the stale token is sent, the request 401s, and a full
+    authorization (here: the browser) is started instead.
+    """
+    with FakeAuthServer() as server:
+        storage = KeyringTokenStorage(server.resource_url)
+        # The stale token is rejected by the fake's /mcp, so only a real refresh
+        # (which returns ACCESS_TOKEN) can make the request succeed.
+        seed_tokens(storage, access_token=STALE_TOKEN, expires_in=1)
+        keyring.set_password(
+            "markets.tradingview",
+            f"{server.resource_url}:tokens_issued_at",
+            str(time.time() - 3600),
+        )
+        login(
+            server.resource_url,
+            storage=storage,
+            open_url=lambda url: pytest.fail(f"browser opened for {url}"),
+            timeout=5,
+        )
+    assert server.authorize_requests == [], "a full re-authorization was started"
+    assert server.token_requests, "the token endpoint was never called"
+    assert server.token_requests[0]["grant_type"] == "refresh_token"
 
 
 def test_call_tool_uses_stored_tokens_without_a_browser(keyring: FakeKeyring) -> None:
