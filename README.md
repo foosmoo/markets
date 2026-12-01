@@ -128,10 +128,10 @@ make -C src/tradingview test
 ```
 
 Every command prints a table by default; add `--json` for the raw payload.
-Global flags (`--url`, `--json`, `--daily-cap`, `--dry-run`) go **before** the
-subcommand. `call <tool> --args <json>` reaches any tool the server exposes, so
-the typed wrappers (`ohlcv`, `search`, `symbol`, `technicals`, `screener`,
-`news`) are a convenience, not a gate.
+Global flags (`--url`, `--json`, `--daily-cap`, `--dry-run`) are accepted
+**before or after** the subcommand. `call <tool> --args <json>` reaches any tool
+the server exposes, so the typed wrappers (`ohlcv`, `search`, `symbol`,
+`technicals`, `screener`, `news`) are a convenience, not a gate.
 
 Notes:
 
@@ -153,6 +153,13 @@ Notes:
   **only calls this CLI makes**, so treat it as a lower bound.
 - A rate or plan limit returned by the server is reported and exits non-zero
   rather than retrying.
+- **Exit codes:** `0` on success, `1` for an application error (no credentials, a
+  rejected tool, a rate limit), `2` for a usage error (unknown flag, missing
+  argument).
+- **Credentials are keyed by server URL**, so pointing `--url` somewhere else
+  means logging in again for that endpoint.
+- The budget day is **UTC**, so the count resets at 00:00 UTC — a different
+  calendar day from AEDT, where that is 11:00 local.
 - There is no testnet, so the opt-in live test (`MARKETS_E2E=1`) hits the real
   account and needs a prior `auth login`. The remaining OAuth and failure paths
   run offline against loopback fakes.

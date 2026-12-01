@@ -164,7 +164,9 @@ ChatGPT or any other MCP client on the same account are invisible, so read it as
 a lower bound, not a balance. A warning goes to stderr when a call crosses 80% of
 the cap and again at the cap, but the call still runs: the ledger is an estimate,
 so it never blocks. The ledger is
-`$XDG_STATE_HOME/tradingview/usage.json`; deleting it just resets the count.
+`$XDG_STATE_HOME/tradingview/usage.json`; deleting it just resets the count. The
+reset is 00:00 **UTC** — 11:00 local for AEDT — so the budget's "today" can be
+yesterday on your calendar.
 
 ## Recovery notes
 

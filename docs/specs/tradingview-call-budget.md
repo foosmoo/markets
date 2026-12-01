@@ -76,7 +76,7 @@ client on the same account are invisible to it, and `usage` says so.
 ## Acceptance criteria
 
 Prefixes: `ledger-*`, `usage-*`, `warn-*`, `dryrun-*`, `cap-*`, `config-*`,
-`show-*`, `stale-*`, `suite-1`. The
+`show-*`, `stale-*`, `flags-*`, `status-*`, `suite-1`. The
 `Test` column references the cases in the [Test plan](#test-plan).
 
 Source tags: `B1`-`B8` = TDD baseline, `PRJ-*` = project-mandatory (`AGENTS.md`),
@@ -102,6 +102,9 @@ Source tags: `B1`-`B8` = TDD baseline, `PRJ-*` = project-mandatory (`AGENTS.md`)
 | dryrun-1 | Given a typed wrapper with `--dry-run`, when it runs, then the tool and JSON arguments are printed, the server sees no request, and nothing is recorded. | B1 | T16 | pass |
 | dryrun-2 | Given `call … --dry-run`, when it runs, then the same holds for the generic path. | B1 | T17 | pass |
 | dryrun-3 | Given no stored tokens, when `--dry-run` runs, then it still prints the plan and exits 0. | B3 | T18 | pass |
+| dryrun-4 | Given `--dry-run --json`, when it runs, then stdout parses as JSON naming the tool and its arguments. | B6 | T30 | pass |
+| flags-1 | Given a global flag, when it is placed before or after the subcommand, then it takes effect either way. | B1 | T31 | pass |
+| status-1 | Given an expired access token, when `auth status` runs, then it reports the token as expired and notes a stored refresh token. | B4 | T32 | pass |
 | cap-1 | Given `--daily-cap` or `$TRADINGVIEW_DAILY_LIMIT`, when set, then `budget usage` reports against it rather than the default. | B1, D5 | T19 | pass |
 | config-1 | Given `--plan premium` and no cap override, when `budget config` runs non-interactively, then `budget.json` records the plan and its derived cap. | B1, D9 | T20 | pass |
 | config-2 | Given the AI add-on, when `budget config --plan premium --ai` runs, then the stored cap rises to the add-on allowance. | B1, D9 | T21 | pass |
@@ -166,6 +169,9 @@ Source tags: `B1`-`B8` = TDD baseline, `PRJ-*` = project-mandatory (`AGENTS.md`)
 | T27 | `test_budget_show.py` | `test_show_json` | Plan, add-on, cap and `configured_at` present. | show-2 |
 | T28 | `test_budget_show.py` | `test_stale_config_is_flagged` | A 91-day-old config produces the hint. | stale-1 |
 | T29 | `test_budget_show.py` | `test_fresh_config_is_not_flagged` | No hint for a config set today. | stale-2 |
+| T30 | `test_dry_run.py` | `test_dry_run_json` | JSON plan with the tool and arguments; no ledger entry. | dryrun-4 |
+| T31 | `test_cli.py` | `test_flags_are_accepted_after_the_subcommand`, `test_flags_before_the_subcommand_still_win` | A flag works in either position. | flags-1 |
+| T32 | `test_cli.py` | `test_auth_status_reports_an_expired_token` | `expired`, and the refresh token is mentioned. | status-1 |
 
 ## Risks and deferred work
 
@@ -193,6 +199,7 @@ Source tags: `B1`-`B8` = TDD baseline, `PRJ-*` = project-mandatory (`AGENTS.md`)
 | dryrun-1..3 | `test_dry_run.py` (T16–T18) pass. Mutation: disabling the `--dry-run` branch flips all three to fail. | pass |
 | config-1..6 | `test_budget_config.py` (T20–T25) pass. Mutations: a no-op `save_config` flips `test_config_writes_plan_and_cap`; removing the TTY guard flips `test_no_tty_and_no_flags_is_an_error`. | pass |
 | show-1..2, stale-1..2 | `test_budget_show.py` (T26–T29) pass. Mutation: forcing `is_stale` to `False` flips `test_stale_config_is_flagged`. | pass |
+| dryrun-4, flags-1, status-1 | T30–T32 pass. Mutation: removing the `SUPPRESS` default on the subcommand flags flips `test_flags_before_the_subcommand_still_win` and the dry-run tests to fail. | pass |
 | suite-1 | `make test` passes offline — 413 passed, 9 skipped across the four projects; `make coverage` runs (tradingview 87%, `budget.py` 91%). | pass |
 
 ## Build log
@@ -217,3 +224,12 @@ Source tags: `B1`-`B8` = TDD baseline, `PRJ-*` = project-mandatory (`AGENTS.md`)
   winning source is reported. `usage` moved under a `budget` group
   (`config`/`show`/`usage`) before PR #38 merged, and a configuration older than
   90 days is flagged for a re-run.
+- Interaction sweep (offline, no calls) found six issues; three are code fixes
+  carried here: `--dry-run --json` emits JSON rather than a human line; the
+  global flags are accepted before *or* after the subcommand (a per-subparser
+  `SUPPRESS` default — a shared `parents=` parser does not work, because
+  `set_defaults` mutates the shared action objects and the subparser then
+  clobbers a value given before it); and `auth status` reports an expired token
+  as `expired (a refresh token is stored)` instead of `expires_in: 0s`. The
+  other three are documented in the README: exit codes (0/1/2), credentials keyed
+  by server URL, and the UTC budget day.
