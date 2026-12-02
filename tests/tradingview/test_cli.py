@@ -150,3 +150,38 @@ def test_exit_codes(run, keyring: FakeKeyring) -> None:
         assert run(server.url, "auth", "status") == 0
     with FakeAuthServer() as server:
         assert run(server.resource_url, "ohlcv", "NASDAQ:AAPL") == 1
+
+
+def test_flags_are_accepted_after_the_subcommand(
+    run, keyring: FakeKeyring, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Global flags work on either side of the subcommand."""
+    url = "http://127.0.0.1:1/mcp"  # dead: a real call would fail
+    assert run(url, "ohlcv", "NASDAQ:AAPL", "--dry-run", "--json") == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["tool"] == "mcp-tv-get-ohlcv"
+
+
+def test_flags_before_the_subcommand_still_win(
+    run, keyring: FakeKeyring, capsys: pytest.CaptureFixture[str]
+) -> None:
+    url = "http://127.0.0.1:1/mcp"
+    assert run(url, "--json", "--dry-run", "search", "apple") == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["tool"] == "mcp-tv-search-symbols"
+
+
+def test_auth_status_reports_an_expired_token(
+    run, keyring: FakeKeyring, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import time
+
+    url = "https://mcp.tradingview.com/mcp"
+    seed_tokens(KeyringTokenStorage(url), expires_in=1)
+    keyring.set_password(
+        "markets.tradingview", f"{url}:tokens_issued_at", str(time.time() - 3600)
+    )
+    assert run(url, "auth", "status") == 0
+    out = capsys.readouterr().out
+    assert "expired" in out
+    assert "refresh token" in out

@@ -166,6 +166,7 @@ class KeyringTokenStorage(TokenStorage):
             "server": self.server_url,
             "scope": token.scope,
             "expires_in": expires_in,
+            "refresh_token": bool(token.refresh_token),
         }
 
 

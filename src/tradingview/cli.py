@@ -91,9 +91,13 @@ def _run(
     ``None`` means ``--dry-run``: the plan was printed and nothing was sent.
     """
     if args.dry_run:
-        print(
-            f"dry run: would call {tool} with {json.dumps(arguments, sort_keys=True)}"
-        )
+        plan = {"tool": tool, "arguments": arguments}
+        if args.json:
+            print(json.dumps(plan, indent=2, sort_keys=True))
+        else:
+            print(
+                f"dry run: would call {tool} with {json.dumps(arguments, sort_keys=True)}"
+            )
         return None
     try:
         result = asyncio.run(call_tool(url, tool, arguments))
@@ -124,8 +128,13 @@ def _cmd_auth_status(args: argparse.Namespace, url: str) -> int:
     print(f"authenticated to {info['server']}")
     if info.get("scope"):
         print(f"scope: {info['scope']}")
-    if info.get("expires_in") is not None:
-        print(f"expires_in: {info['expires_in']}s")
+    expires_in = info.get("expires_in")
+    if expires_in is not None:
+        if expires_in <= 0:
+            held = " (a refresh token is stored)" if info.get("refresh_token") else ""
+            print(f"access token: expired{held}")
+        else:
+            print(f"expires_in: {expires_in}s")
     return 0
 
 
@@ -195,9 +204,7 @@ def _prompt_budget() -> tuple[str, bool, int | None]:
 
 
 def _cmd_budget_config(args: argparse.Namespace, url: str) -> int:
-    # `--daily-cap` exists on the root parser (an override for every command) and
-    # on this subparser (the value to store); either may be given.
-    override = args.config_cap if args.config_cap is not None else args.daily_cap
+    override = args.daily_cap
     if args.plan is None and override is None:
         if not sys.stdin.isatty():
             print(
@@ -241,7 +248,10 @@ def _cmd_budget_config(args: argparse.Namespace, url: str) -> int:
 
 def _cmd_tools_list(args: argparse.Namespace, url: str) -> int:
     if args.dry_run:
-        print("dry run: would list the server's tools")
+        if args.json:
+            print(json.dumps({"request": "tools/list"}))
+        else:
+            print("dry run: would list the server's tools")
         return 0
     available = asyncio.run(list_tools(url))
     if args.json:
@@ -381,105 +391,99 @@ def _cmd_news(args: argparse.Namespace, url: str) -> int:
 # --- parser -----------------------------------------------------------------
 
 
+def _add_global_flags(parser: argparse.ArgumentParser, *, subcommand: bool) -> None:
+    """Add the global flags, accepted before *or* after the subcommand.
+
+    On a subcommand their default is ``SUPPRESS``, so a flag given *before* the
+    subcommand survives: the subparser then never writes its own default over
+    it. (Sharing one parent parser would not work — ``set_defaults`` mutates the
+    shared action objects, which is exactly the trap this avoids.)
+    """
+
+    def default(value: object) -> object:
+        return argparse.SUPPRESS if subcommand else value
+
+    parser.add_argument("--url", default=default(None), help="MCP server URL")
+    parser.add_argument(
+        "--json", action="store_true", default=default(False), help="emit raw JSON"
+    )
+    parser.add_argument(
+        "--daily-cap", type=int, default=default(None), help="daily MCP call cap"
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        default=default(False),
+        help="print the tool call without making it",
+    )
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="tradingview",
         description="Read-only client for the TradingView MCP server.",
     )
-    parser.add_argument(
-        "--url",
-        default=None,
-        help="MCP server URL (default: $TRADINGVIEW_MCP_URL or the TradingView endpoint)",
-    )
-    parser.add_argument("--json", action="store_true", help="emit raw JSON")
-    parser.add_argument(
-        "--daily-cap",
-        type=int,
-        default=None,
-        help="daily MCP call cap (default: $TRADINGVIEW_DAILY_LIMIT or 50)",
-    )
-    parser.add_argument(
-        "--dry-run",
-        action="store_true",
-        help="print the tool call that would be made, without making it",
-    )
+    _add_global_flags(parser, subcommand=False)
     sub = parser.add_subparsers(dest="command", required=True)
+
+    def leaf(parent, name: str, help: str, handler):
+        child = parent.add_parser(name, help=help)
+        _add_global_flags(child, subcommand=True)
+        child.set_defaults(handler=handler)
+        return child
 
     auth_parser = sub.add_parser("auth", help="log in, inspect or clear credentials")
     auth_sub = auth_parser.add_subparsers(dest="auth_command", required=True)
-    auth_sub.add_parser("login", help="log in via the browser").set_defaults(
-        handler=_cmd_auth_login
-    )
-    auth_sub.add_parser("status", help="show whether tokens are stored").set_defaults(
-        handler=_cmd_auth_status
-    )
-    auth_sub.add_parser("logout", help="remove the stored tokens").set_defaults(
-        handler=_cmd_auth_logout
-    )
+    leaf(auth_sub, "login", "log in via the browser", _cmd_auth_login)
+    leaf(auth_sub, "status", "show whether tokens are stored", _cmd_auth_status)
+    leaf(auth_sub, "logout", "remove the stored tokens", _cmd_auth_logout)
 
     tools_parser = sub.add_parser("tools", help="inspect the server's tools")
     tools_sub = tools_parser.add_subparsers(dest="tools_command", required=True)
-    tools_sub.add_parser(
-        "list", help="list every tool the server exposes"
-    ).set_defaults(handler=_cmd_tools_list)
+    leaf(tools_sub, "list", "list every tool the server exposes", _cmd_tools_list)
 
     budget_parser = sub.add_parser("budget", help="the MCP call budget")
     budget_sub = budget_parser.add_subparsers(dest="budget_command", required=True)
-    budget_config = budget_sub.add_parser(
-        "config", help="set the plan and the daily cap"
+    config = leaf(
+        budget_sub, "config", "set the plan and the daily cap", _cmd_budget_config
     )
-    budget_config.add_argument(
+    config.add_argument(
         "--plan", default=None, help="essential, plus, premium or ultimate"
     )
-    budget_config.add_argument(
+    config.add_argument(
         "--ai", action="store_true", help="the AI add-on (raises the cap to 500)"
     )
-    budget_config.add_argument(
-        "--daily-cap",
-        dest="config_cap",
-        type=int,
-        default=None,
-        help="override the derived cap",
-    )
-    budget_config.set_defaults(handler=_cmd_budget_config)
-    budget_sub.add_parser("show", help="show the stored configuration").set_defaults(
-        handler=_cmd_budget_show
-    )
-    budget_sub.add_parser("usage", help="show today's call count").set_defaults(
-        handler=_cmd_budget_usage
-    )
+    leaf(budget_sub, "show", "show the stored configuration", _cmd_budget_show)
+    leaf(budget_sub, "usage", "show today's call count", _cmd_budget_usage)
 
-    call = sub.add_parser("call", help="call any tool by name")
+    call = leaf(sub, "call", "call any tool by name", _cmd_call)
     call.add_argument("tool")
     call.add_argument("--args", help="arguments as a JSON object")
     call.add_argument("--args-file", help="path to a JSON arguments file")
-    call.set_defaults(handler=_cmd_call)
 
-    ohlcv = sub.add_parser("ohlcv", help="historical OHLCV bars")
+    ohlcv = leaf(sub, "ohlcv", "historical OHLCV bars", _cmd_ohlcv)
     ohlcv.add_argument("symbol")
     ohlcv.add_argument("--interval")
     ohlcv.add_argument("--count", type=int)
     ohlcv.add_argument("--from", dest="date_from")
     ohlcv.add_argument("--to", dest="date_to")
     ohlcv.add_argument("--summary", action="store_true")
-    ohlcv.set_defaults(handler=_cmd_ohlcv)
 
-    search = sub.add_parser("search", help="resolve a ticker or name")
+    search = leaf(sub, "search", "resolve a ticker or name", _cmd_search)
     search.add_argument("query")
     search.add_argument("--type")
-    search.set_defaults(handler=_cmd_search)
 
-    symbol = sub.add_parser("symbol", help="screener columns for one symbol")
+    symbol = leaf(sub, "symbol", "screener columns for one symbol", _cmd_symbol)
     symbol.add_argument("symbol")
     symbol.add_argument("--columns")
-    symbol.set_defaults(handler=_cmd_symbol)
 
-    technicals = sub.add_parser("technicals", help="indicator snapshot for a symbol")
+    technicals = leaf(
+        sub, "technicals", "indicator snapshot for a symbol", _cmd_technicals
+    )
     technicals.add_argument("symbol")
     technicals.add_argument("--interval")
-    technicals.set_defaults(handler=_cmd_technicals)
 
-    screener = sub.add_parser("screener", help="run the screener")
+    screener = leaf(sub, "screener", "run the screener", _cmd_screener)
     screener.add_argument("--market")
     screener.add_argument("--filters", help="filters as a JSON object")
     screener.add_argument("--preset", help="a named filter preset")
@@ -488,14 +492,12 @@ def _build_parser() -> argparse.ArgumentParser:
     screener.add_argument("--sort-order")
     screener.add_argument("--limit", type=int)
     screener.add_argument("--columns")
-    screener.set_defaults(handler=_cmd_screener)
 
-    news = sub.add_parser("news", help="latest headlines for a symbol")
+    news = leaf(sub, "news", "latest headlines for a symbol", _cmd_news)
     news.add_argument("symbol")
     news.add_argument("--lang")
     news.add_argument("--limit", type=int)
     news.add_argument("--offset", type=int)
-    news.set_defaults(handler=_cmd_news)
 
     return parser
 

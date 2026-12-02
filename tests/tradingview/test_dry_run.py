@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from tests.tradingview.fakes import FakeKeyring, closed_port
@@ -38,6 +39,14 @@ def test_dry_run_generic_call(run, keyring: FakeKeyring, state: Path, capsys) ->
     out = capsys.readouterr().out
     assert "mcp-tv-get-economic-symbols" in out
     assert '"country"' in out
+    assert not (state / "usage.json").exists()
+
+
+def test_dry_run_json(run, keyring: FakeKeyring, state: Path, capsys) -> None:
+    assert run(_dead_url(), "--dry-run", "--json", "ohlcv", "NASDAQ:AAPL") == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["tool"] == "mcp-tv-get-ohlcv"
+    assert payload["arguments"]["symbol"] == "NASDAQ:AAPL"
     assert not (state / "usage.json").exists()
 
 
