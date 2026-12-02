@@ -79,6 +79,9 @@ Source tags: `B1`-`B8` = TDD baseline, `PRJ-*` = project-mandatory
 | auth-4 | Given the keyring backend is unavailable, when `auth login` runs, then it exits non-zero with a clear message and stores nothing (no file fallback). | PRJ-degraded | T5 | pass |
 | auth-5 | Given no stored tokens, when any data command runs, then it exits non-zero pointing at `tradingview auth login`. | B3 | T6 | pass |
 | auth-6 | Given stored tokens, when `auth status` runs, then it reports presence/expiry and prints no token material. | B4, X | T7 | pass |
+| auth-7 | Given a stored session whose access token has lapsed, when a command runs, then it refreshes silently — discovering the token endpoint first if it has to — rather than demanding a new login. | B1, PRJ-degraded | T26 | pass |
+| auth-8 | Given the endpoints learned at login are stored, when the access token lapses, then the refresh reuses them with no discovery round trip. | B1 | T27 | pass |
+| auth-9 | Given discovery is needed and fails, when the refresh cannot proceed, then the error names discovery rather than telling the user to log in. | PRJ-degraded | T28 | pass |
 | client-1 | Given the fake MCP server, when the session is entered, then initialize + `tools/list` run and the tool list is returned. | PRJ-exec | T8 | pass |
 | client-2 | Given the fake server, when `call <tool> --args` runs, then the tool's `structured_content` is returned. | B1 | T9 | pass |
 | client-3 | Given the server returns `is_error=True`, when a tool is called, then the CLI exits non-zero and prints the error text; no data is fabricated. | B3, PRJ-degraded | T10 | pass |
@@ -147,6 +150,9 @@ Source tags: `B1`-`B8` = TDD baseline, `PRJ-*` = project-mandatory
 | T23 | `test_packaging.py` | `test_root_aggregates_tradingview` | `make test` runs the package tests; `make -C src/tradingview test` exists and runs them. | pkg-2 |
 | T24 | `test_packaging.py` | `test_packaging_declared` | `pyproject.toml` declares the package, entry point and coverage source. | pkg-3 |
 | T25 | `test_e2e_tradingview.py` | `test_live_readonly_calls` | Gated live: a few read-only calls return well-formed data. | e2e-1 |
+| T26 | `test_auth_flow.py` | `test_an_expired_token_is_refreshed_not_re_authorized` | The token endpoint is called with `grant_type=refresh_token`; no browser opens. | auth-7 |
+| T27 | `test_auth_flow.py` | `test_login_persists_the_metadata_for_later_refreshes`, `test_refresh_uses_the_stored_metadata_without_discovery` | The endpoints are stored at login and reused, with no discovery request. | auth-8 |
+| T28 | `test_auth_flow.py` | `test_discovery_failure_is_named_not_reported_as_logged_out` | A discovery failure raises an error naming discovery. | auth-9 |
 
 ### Dependencies
 
@@ -180,6 +186,8 @@ Source tags: `B1`-`B8` = TDD baseline, `PRJ-*` = project-mandatory
 | cli-1..3 | T19–T21 pass. Mutation: disabling the `--json` branch flips `test_json_output_is_parseable` to fail. | pass |
 | pkg-1..3 | T22–T24 pass (console script and `python -m` both run; root `make test` aggregates). | pass |
 | e2e-1 | Live login verified as far as the authorize step: discovery, dynamic client registration (a `client_id` is issued) and the authorization URL — with the loopback redirect and `scope=mcp:read mcp:tools` — all succeed. The gated test itself awaits the browser approval. | partial |
+| auth-7 | T26 passes. Verified live: `tools list` succeeds against the real server from a two-day-old session, i.e. the refresh really fired. | pass |
+| auth-8, auth-9 | T27/T28 pass. Mutation: ignoring the stored metadata flips T27 to fail. Verified live: `oauth_metadata` was absent, `tools list` refreshed and persisted `token_endpoint: https://www.tradingview.com/mcp/oauth/token`, so later refreshes need no discovery. | pass |
 | live-r5 | Live run exposed the UA-less 403 (R5); `test_oauth_requests_carry_a_user_agent` and `test_login_runs_the_full_flow` fail when the hook is removed. | pass |
 | env-1 | T11 covers the limit path; review note: TradingView publishes no testnet. | pass |
 | suite-1 | `make test` → 303 + 29 + 13 + 26 passed, 9 skipped (4 projects); `make coverage` runs; tradingview coverage 82%. | pass |
@@ -228,5 +236,27 @@ Source tags: `B1`-`B8` = TDD baseline, `PRJ-*` = project-mandatory
   requires a filter/preset/symbolset (checked locally to save a call). Payloads
   captured from the server are recorded in
   `tests/tradingview/fixtures/live_payloads.json` and rendered by
-  `test_live_shapes.py`. The gated e2e also exercised a silent refresh across the
-  short (~10 minute) access-token lifetime.
+  `test_live_shapes.py`. The gated e2e ran while the access token was still live,
+  so it did **not** exercise a refresh — see the next bullet for what that hid.
+- A later live run showed every command bouncing to "not logged in" once the
+  access token lapsed, despite a stored refresh token. Two SDK gaps: `_initialize`
+  never sets `token_expiry_time`, and `is_token_valid()` reads a `None` expiry as
+  valid forever — so the stale token was sent and the request 401'd into a full
+  re-authorization; and `_refresh_token` builds its URL from `oauth_metadata`,
+  which the SDK only discovers *inside* that 401 branch, so it guessed
+  `<server-origin>/token` and got 404 (the real endpoint is
+  `https://www.tradingview.com/mcp/oauth/token`). Fixed with an
+  `ExpiryAwareProvider` that restores the expiry on load and runs the SDK's own
+  discovery before a refresh, plus `KeyringTokenStorage.get_tokens` reporting the
+  *remaining* lifetime. Note httpx's `send()` does not merge client-level headers
+  into a pre-built request, so the discovery client needs the request hook — a
+  `headers=` argument is silently ignored and the edge answers 403. Verified
+  live: `tools list` succeeds from a two-day-old session.
+- Hardened the refresh path after a live flake (the gated e2e failed once,
+  unreproducibly, in 1.5s): the endpoints discovered at login are now persisted
+  (keyring `:oauth_metadata`) and reused, so a refresh needs no discovery round
+  trip and cannot be broken by one failing. When discovery *is* needed and fails,
+  `DiscoveryFailed` names discovery instead of surfacing as "not logged in".
+  Live-verified: the endpoint
+  (`https://www.tradingview.com/mcp/oauth/token`) is written on the first refresh
+  and reused after.

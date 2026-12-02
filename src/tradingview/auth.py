@@ -21,12 +21,21 @@ import httpx2
 import keyring
 from keyring.backends import fail as _fail_backend
 from mcp.client.auth import OAuthClientProvider, TokenStorage
+from mcp.client.auth.utils import (
+    build_oauth_authorization_server_metadata_discovery_urls,
+    build_protected_resource_metadata_discovery_urls,
+    create_oauth_metadata_request,
+    handle_auth_metadata_response,
+    handle_protected_resource_response,
+)
 from mcp.shared.auth import (
     AuthorizationCodeResult,
     OAuthClientInformationFull,
     OAuthClientMetadata,
+    OAuthMetadata,
     OAuthToken,
 )
+from mcp.shared.auth_utils import check_resource_allowed, resource_url_from_server_url
 
 DEFAULT_SERVER_URL = "https://mcp.tradingview.com/mcp"
 SERVICE = "markets.tradingview"
@@ -45,6 +54,12 @@ class KeyringUnavailable(RuntimeError):
 
 class AuthRequired(RuntimeError):
     """No usable tokens are stored; the user must log in first."""
+
+
+class DiscoveryFailed(RuntimeError):
+    """The authorization server could not be discovered, so a token could not be
+    refreshed. Distinct from :class:`AuthRequired` so the message can name the
+    real problem instead of telling the user to log in again for no reason."""
 
 
 def keyring_available() -> bool:
@@ -93,7 +108,20 @@ class KeyringTokenStorage(TokenStorage):
 
     async def get_tokens(self) -> OAuthToken | None:
         raw = self._read("tokens")
-        return OAuthToken.model_validate_json(raw) if raw else None
+        if not raw:
+            return None
+        token = OAuthToken.model_validate_json(raw)
+        # The provider treats a loaded token as freshly issued, so report the
+        # *remaining* lifetime rather than the original one; otherwise a token
+        # that expired hours ago still looks valid and the refresh never fires.
+        issued = self._read("tokens_issued_at")
+        if token.expires_in is not None and issued is not None:
+            try:
+                elapsed = time.time() - float(issued)
+            except ValueError:
+                elapsed = 0.0
+            token.expires_in = max(0, int(token.expires_in - elapsed))
+        return token
 
     async def set_tokens(self, tokens: OAuthToken) -> None:
         self._write("tokens", tokens.model_dump_json())
@@ -106,8 +134,20 @@ class KeyringTokenStorage(TokenStorage):
     async def set_client_info(self, client_info: OAuthClientInformationFull) -> None:
         self._write("client_info", client_info.model_dump_json())
 
+    def load_metadata(self) -> OAuthMetadata | None:
+        """The authorization-server metadata learned at login, if it was stored.
+
+        Persisting it means a refresh needs no discovery round trip — and cannot
+        be broken by one failing.
+        """
+        raw = self._read("oauth_metadata")
+        return OAuthMetadata.model_validate_json(raw) if raw else None
+
+    def save_metadata(self, metadata: OAuthMetadata) -> None:
+        self._write("oauth_metadata", metadata.model_dump_json())
+
     def clear(self) -> None:
-        for kind in ("tokens", "tokens_issued_at", "client_info"):
+        for kind in ("tokens", "tokens_issued_at", "client_info", "oauth_metadata"):
             self._delete(kind)
 
     def describe(self) -> dict:
@@ -200,6 +240,103 @@ class LoopbackCallback:
         return self._result
 
 
+def _load_metadata(storage: TokenStorage) -> OAuthMetadata | None:
+    """Metadata the storage kept from login, when the storage offers it."""
+    loader = getattr(storage, "load_metadata", None)
+    return loader() if callable(loader) else None
+
+
+def _save_metadata(storage: TokenStorage, metadata: OAuthMetadata) -> None:
+    saver = getattr(storage, "save_metadata", None)
+    if callable(saver):
+        saver(metadata)
+
+
+class ExpiryAwareProvider(OAuthClientProvider):
+    """An ``OAuthClientProvider`` that can refresh *before* its first request.
+
+    Two SDK gaps make a stored session unusable once its access token lapses:
+
+    1. ``_initialize`` never sets ``token_expiry_time``, and ``is_token_valid()``
+       reads a ``None`` expiry as "valid forever" — so the stale token is sent
+       and the request 401s into a full re-authorization instead of a refresh.
+    2. ``_refresh_token`` builds its URL from ``oauth_metadata``, which the SDK
+       only discovers *inside* the 401 branch. Without it, it guesses
+       ``<server-origin>/token`` — wrong when the authorization server lives on
+       another host, as TradingView's does (it answered 404).
+
+    So this restores the expiry on load (paired with
+    :meth:`KeyringTokenStorage.get_tokens`, which reports the *remaining*
+    lifetime) and discovers the metadata when a refresh is actually needed.
+    """
+
+    async def _initialize(self) -> None:
+        await super()._initialize()
+        tokens = self.context.current_tokens
+        if tokens is None:
+            return
+        self.context.update_token_expiry(tokens)
+        if self.context.oauth_metadata is not None:
+            return
+        # Prefer what login already learned: a refresh then needs no round trip
+        # and cannot be broken by discovery failing.
+        stored = _load_metadata(self.context.storage)
+        if stored is not None:
+            self.context.oauth_metadata = stored
+            return
+        if self.context.is_token_valid():
+            return
+        await self._discover_metadata()
+        if self.context.oauth_metadata is None:
+            raise DiscoveryFailed(
+                "could not discover the TradingView authorization server to refresh "
+                "the stored token; run `tradingview auth login` to start a fresh session"
+            )
+        _save_metadata(self.context.storage, self.context.oauth_metadata)
+
+    async def _discover_metadata(self) -> None:
+        """The SDK's own discovery, run before a refresh rather than after a 401."""
+        # The request hook matters: httpx's send() does not merge client-level
+        # headers into a pre-built request, so a `headers=` argument would be
+        # ignored and the edge would answer 403 to the UA-less request.
+        async with httpx2.AsyncClient(
+            event_hooks={"request": [_ensure_user_agent]}
+        ) as client:
+            for url in build_protected_resource_metadata_discovery_urls(
+                None, self.context.server_url
+            ):
+                protected = await handle_protected_resource_response(
+                    await client.send(create_oauth_metadata_request(url))
+                )
+                if protected is None:
+                    continue
+                if protected.resource and not check_resource_allowed(
+                    requested_resource=resource_url_from_server_url(
+                        self.context.server_url
+                    ),
+                    configured_resource=str(protected.resource),
+                ):
+                    return
+                self.context.protected_resource_metadata = protected
+                if protected.authorization_servers:
+                    self.context.auth_server_url = str(
+                        protected.authorization_servers[0]
+                    )
+                break
+
+            for url in build_oauth_authorization_server_metadata_discovery_urls(
+                self.context.auth_server_url, self.context.server_url
+            ):
+                ok, metadata = await handle_auth_metadata_response(
+                    await client.send(create_oauth_metadata_request(url))
+                )
+                if not ok:
+                    return
+                if metadata is not None:
+                    self.context.oauth_metadata = metadata
+                    return
+
+
 def build_provider(
     server_url: str, storage: TokenStorage, callback: LoopbackCallback | None = None
 ) -> OAuthClientProvider:
@@ -216,7 +353,7 @@ def build_provider(
         response_types=["code"],
         token_endpoint_auth_method="none",
     )
-    return OAuthClientProvider(
+    return ExpiryAwareProvider(
         server_url,
         metadata,
         storage,
@@ -231,17 +368,20 @@ async def _ensure_user_agent(request: httpx2.Request) -> None:
         request.headers["user-agent"] = USER_AGENT
 
 
-def build_http_client(
-    server_url: str, storage: TokenStorage, callback: LoopbackCallback | None = None
-) -> httpx2.AsyncClient:
+def _http_client(provider: OAuthClientProvider) -> httpx2.AsyncClient:
     return httpx2.AsyncClient(
-        auth=build_provider(server_url, storage, callback),
-        event_hooks={"request": [_ensure_user_agent]},
+        auth=provider, event_hooks={"request": [_ensure_user_agent]}
     )
 
 
+def build_http_client(
+    server_url: str, storage: TokenStorage, callback: LoopbackCallback | None = None
+) -> httpx2.AsyncClient:
+    return _http_client(build_provider(server_url, storage, callback))
+
+
 async def _trigger_authorization(
-    server_url: str, storage: TokenStorage, callback: LoopbackCallback
+    server_url: str, provider: OAuthClientProvider
 ) -> None:
     """One request to the protected resource, so the provider logs in on a 401.
 
@@ -249,7 +389,7 @@ async def _trigger_authorization(
     GET with 405 once authenticated (a real session is a JSON-RPC POST). Success
     is judged by the tokens the flow stored, not by this response.
     """
-    async with build_http_client(server_url, storage, callback) as http:
+    async with _http_client(provider) as http:
         await http.get(server_url, follow_redirects=False)
 
 
@@ -264,10 +404,14 @@ def login(
     if storage is None:
         storage = KeyringTokenStorage(server_url)
     with LoopbackCallback(open_url=open_url, timeout=timeout) as callback:
-        anyio.run(_trigger_authorization, server_url, storage, callback)
+        provider = build_provider(server_url, storage, callback)
+        anyio.run(_trigger_authorization, server_url, provider)
     tokens = anyio.run(storage.get_tokens)
     if tokens is None or not tokens.access_token:
         raise RuntimeError("authorization finished without storing a token")
+    if provider.context.oauth_metadata is not None:
+        # Keep the discovered endpoints, so later refreshes need no discovery.
+        _save_metadata(storage, provider.context.oauth_metadata)
 
 
 def logout(
