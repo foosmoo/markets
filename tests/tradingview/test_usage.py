@@ -49,7 +49,7 @@ def test_usage_json(run, state: Path, capsys) -> None:
 def test_usage_flags_its_scope(run, state: Path, capsys) -> None:
     assert run("https://example.invalid/mcp", "--json", "budget", "usage") == 0
     payload = json.loads(capsys.readouterr().out)
-    assert "this CLI" in payload["scope"]
+    assert "this package" in payload["scope"]
 
 
 def test_cap_override(run, state: Path, monkeypatch, capsys) -> None:

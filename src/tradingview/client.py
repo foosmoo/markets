@@ -8,6 +8,7 @@ the small vocabulary the CLI reports: :class:`AuthRequired`,
 
 from __future__ import annotations
 
+import json
 from collections.abc import Awaitable, Callable
 from typing import Any, TypeVar
 
@@ -16,8 +17,9 @@ from mcp import Client
 from mcp.client.auth.exceptions import OAuthFlowError
 from mcp.client.streamable_http import StreamableHTTPError, streamable_http_client
 from mcp.shared.exceptions import MCPError
-from mcp.types import CallToolResult, Tool
+from mcp.types import CallToolResult, TextContent, Tool
 
+from tradingview import budget, tools
 from tradingview.auth import (
     DEFAULT_SERVER_URL,
     AuthRequired,
@@ -121,14 +123,57 @@ async def list_tools(
     return await _run(server_url, _storage(server_url, storage), _list)
 
 
+def structured_content(result: CallToolResult) -> Any:
+    """The payload, parsed from JSON text when the server sends no structure.
+
+    The TradingView tools publish no output schema, so their results arrive as a
+    JSON string in the text content.
+    """
+    if result.structured_content is not None:
+        return result.structured_content
+    text = "\n".join(
+        block.text for block in result.content if isinstance(block, TextContent)
+    )
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        return text
+
+
+def outcome(result: CallToolResult) -> str:
+    """How the call ended, for the ledger: ok, rejected, or error."""
+    if result.is_error:
+        return "error"
+    if tools.envelope_error(structured_content(result)) is not None:
+        return "rejected"
+    return "ok"
+
+
 async def call_tool(
     server_url: str,
     name: str,
     arguments: dict[str, Any] | None = None,
     *,
     storage: TokenStorage | None = None,
+    limit: int | None = None,
 ) -> CallToolResult:
+    """Call one tool, recording it against the daily budget.
+
+    Recording lives here rather than in the CLI so *every* caller is counted
+    exactly once — the gated e2e calls this directly, and its calls were
+    invisible to `budget usage`.
+    """
+
     async def _call(client: Client) -> CallToolResult:
         return await client.call_tool(name, arguments or {})
 
-    return await _run(server_url, _storage(server_url, storage), _call)
+    try:
+        result = await _run(server_url, _storage(server_url, storage), _call)
+    except AuthRequired:
+        # No call was attempted, so nothing was spent.
+        raise
+    except RateLimitError, TransportError:
+        budget.note_call(name, "error", limit=limit)
+        raise
+    budget.note_call(name, outcome(result), limit=limit)
+    return result
