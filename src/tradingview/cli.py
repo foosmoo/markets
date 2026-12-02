@@ -46,7 +46,14 @@ def _failure(result: CallToolResult, payload: Any) -> str | None:
     return tools.envelope_error(payload)
 
 
-def _emit(result: CallToolResult | None, *, as_json: bool, tool: str) -> int:
+def _emit(
+    result: CallToolResult | None,
+    *,
+    as_json: bool,
+    tool: str,
+    human: bool = False,
+    interval: str | None = None,
+) -> int:
     if result is None:  # --dry-run printed the plan; nothing was sent
         return 0
     payload = structured_content(result)
@@ -58,7 +65,7 @@ def _emit(result: CallToolResult | None, *, as_json: bool, tool: str) -> int:
         print(json.dumps(payload, indent=2, default=str))
         return 0
     formatter = tools.FORMATTERS.get(tool, tools.format_generic)
-    print(formatter(tools.unwrap(payload)))
+    print(formatter(tools.unwrap(payload), human=human, interval=interval))
     return 0
 
 
@@ -254,7 +261,10 @@ def _cmd_call(args: argparse.Namespace, url: str) -> int:
     elif args.args:
         arguments = json.loads(args.args)
     return _emit(
-        _run(args, url, args.tool, arguments), as_json=args.json, tool=args.tool
+        _run(args, url, args.tool, arguments),
+        as_json=args.json,
+        human=args.human,
+        tool=args.tool,
     )
 
 
@@ -276,6 +286,8 @@ def _cmd_ohlcv(args: argparse.Namespace, url: str) -> int:
     return _emit(
         _run(args, url, "mcp-tv-get-ohlcv", arguments),
         as_json=args.json,
+        human=args.human,
+        interval=args.interval,
         tool="mcp-tv-get-ohlcv",
     )
 
@@ -287,6 +299,7 @@ def _cmd_search(args: argparse.Namespace, url: str) -> int:
     return _emit(
         _run(args, url, "mcp-tv-search-symbols", arguments),
         as_json=args.json,
+        human=args.human,
         tool="mcp-tv-search-symbols",
     )
 
@@ -298,6 +311,7 @@ def _cmd_symbol(args: argparse.Namespace, url: str) -> int:
     return _emit(
         _run(args, url, "mcp-tv-get-symbol-data", arguments),
         as_json=args.json,
+        human=args.human,
         tool="mcp-tv-get-symbol-data",
     )
 
@@ -309,6 +323,7 @@ def _cmd_technicals(args: argparse.Namespace, url: str) -> int:
     return _emit(
         _run(args, url, "mcp-tv-get-technicals-rating", arguments),
         as_json=args.json,
+        human=args.human,
         tool="mcp-tv-get-technicals-rating",
     )
 
@@ -345,6 +360,7 @@ def _cmd_screener(args: argparse.Namespace, url: str) -> int:
     return _emit(
         _run(args, url, "mcp-tv-run-screener", arguments),
         as_json=args.json,
+        human=args.human,
         tool="mcp-tv-run-screener",
     )
 
@@ -360,6 +376,7 @@ def _cmd_news(args: argparse.Namespace, url: str) -> int:
     return _emit(
         _run(args, url, "mcp-tv-get-news", arguments),
         as_json=args.json,
+        human=args.human,
         tool="mcp-tv-get-news",
     )
 
@@ -385,6 +402,13 @@ def _add_global_flags(parser: argparse.ArgumentParser, *, subcommand: bool) -> N
     )
     parser.add_argument(
         "--daily-cap", type=int, default=default(None), help="daily MCP call cap"
+    )
+    parser.add_argument(
+        "-H",
+        "--human",
+        action="store_true",
+        default=default(False),
+        help="render epoch timestamps as UTC dates (times for intraday)",
     )
     parser.add_argument(
         "--dry-run",

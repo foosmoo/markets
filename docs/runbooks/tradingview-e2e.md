@@ -149,6 +149,7 @@ Then, before a session that will spend calls:
 .venv/bin/tradingview budget usage                   # today's count vs the cap (UTC)
 .venv/bin/tradingview --json budget usage            # count, cap, remaining, source, day
 .venv/bin/tradingview --dry-run ohlcv NASDAQ:AAPL    # print the call; send nothing
+.venv/bin/tradingview -H ohlcv NASDAQ:AAPL --count 30  # dates instead of epochs
 ```
 
 `budget config` stores the plan, the AI add-on, the resulting cap and the time it
