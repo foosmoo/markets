@@ -95,6 +95,31 @@ def test_ledger_holds_no_secrets(run, keyring: FakeKeyring, state: Path) -> None
     assert ACCESS_TOKEN not in (state / "usage.json").read_text()
 
 
+def test_a_direct_call_is_recorded(keyring: FakeKeyring, state: Path) -> None:
+    """Any caller is counted, not just the CLI — the gated e2e called the client
+    directly and its calls were invisible to `budget usage`."""
+    import asyncio
+
+    from tradingview.client import call_tool
+
+    with FakeMcpServer() as server:
+        _authed(server.url)
+        result = asyncio.run(
+            call_tool(server.url, "mcp-tv-get-ohlcv", {"symbol": "NASDAQ:AAPL"})
+        )
+        assert not result.is_error
+    assert _tools(state) == ["mcp-tv-get-ohlcv"]
+
+
+def test_a_cli_call_is_recorded_exactly_once(
+    run, keyring: FakeKeyring, state: Path
+) -> None:
+    with FakeMcpServer() as server:
+        _authed(server.url)
+        assert run(server.url, "ohlcv", "NASDAQ:AAPL") == 0
+    assert _tools(state) == ["mcp-tv-get-ohlcv"]
+
+
 def test_warns_once_at_eighty_percent(state: Path, capsys) -> None:
     for _ in range(7):
         budget.record("mcp-tv-get-ohlcv", "ok")

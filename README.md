@@ -150,7 +150,7 @@ Notes:
   names the source, and a configuration older than 90 days prints a re-run hint.
 - The CLI records its own calls in the XDG state directory and `budget usage`
   reports them; warnings at 80% and at the cap go to stderr. The count covers
-  **only calls this CLI makes**, so treat it as a lower bound.
+  **only calls this package makes**, so treat it as a lower bound.
 - A rate or plan limit returned by the server is reported and exits non-zero
   rather than retrying.
 - **Exit codes:** `0` on success, `1` for an application error (no credentials, a

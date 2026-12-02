@@ -159,7 +159,7 @@ names the winner, and a configuration older than 90 days is flagged so the plan
 numbers get re-checked. Without a terminal, pass `--plan` (with optional `--ai`
 and `--daily-cap`) instead of answering the prompts.
 
-`budget usage` counts only the calls **this CLI** made — calls from Claude,
+`budget usage` counts only the calls **this package** made — calls from Claude,
 ChatGPT or any other MCP client on the same account are invisible, so read it as
 a lower bound, not a balance. A warning goes to stderr when a call crosses 80% of
 the cap and again at the cap, but the call still runs: the ledger is an estimate,

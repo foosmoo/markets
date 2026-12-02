@@ -38,7 +38,7 @@ AI_ADDON_CAP = 500
 STALE_DAYS = 90
 
 SCOPE = (
-    "counts calls made by this CLI only; calls from other MCP clients on the "
+    "counts calls made by this package only; calls from other MCP clients on the "
     "same account are not included"
 )
 

@@ -91,11 +91,12 @@ Source tags: `B1`-`B8` = TDD baseline, `PRJ-*` = project-mandatory (`AGENTS.md`)
 | ledger-5 | Given an unwritable state directory, when a tool call runs, then the call still succeeds and one warning is printed; nothing raises. | PRJ-degraded | T5 | pass |
 | ledger-6 | Given entries older than the retention window, when the ledger is written, then only the window remains. | PRJ-degraded, D7 | T6 | pass |
 | ledger-7 | Given any ledger file, when inspected, then it holds no token material. | PRJ-secrets | T7 | pass |
+| ledger-8 | Given any caller of the client — the CLI, the gated e2e, or anything embedding it — when a tool call completes, then the ledger records it **exactly once**. | B1 | T33 | pass |
 | usage-1 | Given calls recorded today (UTC), when `budget usage` runs, then it reports the count against the cap and exits 0. | B1 | T8 | pass |
 | usage-2 | Given calls recorded yesterday, when `budget usage` runs, then they are excluded from today's count. | B1, D3 | T9 | pass |
 | usage-3 | Given no ledger file, when `budget usage` runs, then it reports `0 of 50` and exits 0. | B3 | T10 | pass |
 | usage-4 | Given a ledger, when `budget usage --json` runs, then stdout parses as JSON carrying the count, cap, remaining and the covered UTC day. | B6 | T11 | pass |
-| usage-5 | Given `budget usage`, when it reports, then the payload flags that only this CLI's calls are included. | B6, X | T12 | pass |
+| usage-5 | Given `budget usage`, when it reports, then the payload flags that only this package's calls are included. | B6, X | T12 | pass |
 | warn-1 | Given the count crosses 80%, when that call finishes, then one warning is written to stderr. | B1, D4 | T13 | pass |
 | warn-2 | Given the count reaches the cap, when that call finishes, then the cap warning is written to stderr. | B1, D4 | T14 | pass |
 | warn-3 | Given a warning fires, when the call completes, then it still ran and its exit code is unchanged. | B3, D4 | T15 | pass |
@@ -151,7 +152,7 @@ Source tags: `B1`-`B8` = TDD baseline, `PRJ-*` = project-mandatory (`AGENTS.md`)
 | T9 | `test_usage.py` | `test_usage_excludes_previous_days` | Yesterday's entries are not counted. | usage-2 |
 | T10 | `test_usage.py` | `test_usage_without_a_ledger` | `0 of 50`, exit 0. | usage-3 |
 | T11 | `test_usage.py` | `test_usage_json` | Object with count, cap, remaining, day. | usage-4 |
-| T12 | `test_usage.py` | `test_usage_flags_its_scope` | The payload marks the count as this-CLI-only. | usage-5 |
+| T12 | `test_usage.py` | `test_usage_flags_its_scope` | The payload marks the count as this-package-only. | usage-5 |
 | T13 | `test_budget.py` | `test_warns_once_at_eighty_percent` | Exactly one stderr warning. | warn-1 |
 | T14 | `test_budget.py` | `test_warns_at_the_cap` | The cap warning names the cap. | warn-2 |
 | T15 | `test_budget.py` | `test_warning_does_not_change_the_outcome` | The call ran; exit code unchanged. | warn-3 |
@@ -172,6 +173,7 @@ Source tags: `B1`-`B8` = TDD baseline, `PRJ-*` = project-mandatory (`AGENTS.md`)
 | T30 | `test_dry_run.py` | `test_dry_run_json` | JSON plan with the tool and arguments; no ledger entry. | dryrun-4 |
 | T31 | `test_cli.py` | `test_flags_are_accepted_after_the_subcommand`, `test_flags_before_the_subcommand_still_win` | A flag works in either position. | flags-1 |
 | T32 | `test_cli.py` | `test_auth_status_reports_an_expired_token` | `expired`, and the refresh token is mentioned. | status-1 |
+| T33 | `test_budget.py` | `test_a_direct_call_is_recorded`, `test_a_cli_call_is_recorded_exactly_once` | One entry for a direct client call; one (not two) for a CLI call. | ledger-8 |
 
 ## Risks and deferred work
 
@@ -179,7 +181,7 @@ Source tags: `B1`-`B8` = TDD baseline, `PRJ-*` = project-mandatory (`AGENTS.md`)
 
 | ID | Item | Disposition | Status |
 | --- | --- | --- | --- |
-| R1 | The count is this-CLI-only; other MCP clients are invisible, so 50 recorded calls is not 50 account calls. | `usage` says so explicitly (`usage-5`). | accepted |
+| R1 | The count is this-package-only; other MCP clients are invisible, so 50 recorded calls is not 50 account calls. | `usage` says so explicitly (`usage-5`). | accepted |
 | R2 | The UTC reset may not match TradingView's boundary; a call near midnight could be miscounted. | Documented in the runbook; the ledger keeps timestamps so a boundary change is a one-line fix. | open |
 | R3 | Two CLI runs at once could race the read-modify-write. | Write to a temp file and `os.replace` (atomic); last writer wins. A lock file is deferred. | mitigated |
 | R4 | `tools list` may also consume a server request. | Neither counted nor recorded (D2); revisit if evidence appears. | open |
@@ -194,13 +196,14 @@ Source tags: `B1`-`B8` = TDD baseline, `PRJ-*` = project-mandatory (`AGENTS.md`)
 | ID | Evidence | Result |
 | --- | --- | --- |
 | ledger-1..7 | `test_budget.py` (T1–T7) pass. Mutation: dropping the recording on success flips `test_successful_call_is_recorded` to fail. | pass |
+| ledger-8 | T33 passes. Mutation: removing the recording from `client.call_tool` flips `test_a_direct_call_is_recorded`. Verified live once #40 merged: the gated e2e's `search_symbols` moved `budget usage` from 0 to 1 for 2026-12-02 UTC. | pass |
 | usage-1..5, cap-1 | `test_usage.py` (T8–T12, T19) pass. | pass |
 | warn-1..3 | T13–T15 pass. Mutation: emptying the threshold list flips `test_warns_once_at_eighty_percent` to fail. | pass |
 | dryrun-1..3 | `test_dry_run.py` (T16–T18) pass. Mutation: disabling the `--dry-run` branch flips all three to fail. | pass |
 | config-1..6 | `test_budget_config.py` (T20–T25) pass. Mutations: a no-op `save_config` flips `test_config_writes_plan_and_cap`; removing the TTY guard flips `test_no_tty_and_no_flags_is_an_error`. | pass |
 | show-1..2, stale-1..2 | `test_budget_show.py` (T26–T29) pass. Mutation: forcing `is_stale` to `False` flips `test_stale_config_is_flagged`. | pass |
 | dryrun-4, flags-1, status-1 | T30–T32 pass. Mutation: removing the `SUPPRESS` default on the subcommand flags flips `test_flags_before_the_subcommand_still_win` and the dry-run tests to fail. | pass |
-| suite-1 | `make test` passes offline — 413 passed, 9 skipped across the four projects; `make coverage` runs (tradingview 87%, `budget.py` 91%). | pass |
+| suite-1 | `make test` passes offline — 423 passed, 9 skipped across the four projects; `make coverage` runs (tradingview 87%). | pass |
 
 ## Build log
 
@@ -233,3 +236,10 @@ Source tags: `B1`-`B8` = TDD baseline, `PRJ-*` = project-mandatory (`AGENTS.md`)
   as `expired (a refresh token is stored)` instead of `expires_in: 0s`. The
   other three are documented in the README: exit codes (0/1/2), credentials keyed
   by server URL, and the UTC budget day.
+- Live finding from the full journey: `budget usage` reported 9 while the account
+  had seen ~10, because the gated e2e calls `client.call_tool` directly and the
+  CLI was the only place recording. Recording moved into `client.call_tool`, so
+  every caller — the CLI, the e2e, anything embedding the client — is counted
+  exactly once; the CLI no longer records, and `--dry-run` still records nothing.
+  The "this CLI only" caveat therefore now reads "this package only": calls from
+  other MCP clients on the account remain invisible.

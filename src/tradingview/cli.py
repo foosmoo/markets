@@ -24,6 +24,7 @@ from tradingview.client import (
     TransportError,
     call_tool,
     list_tools,
+    structured_content,
 )
 
 
@@ -31,17 +32,6 @@ def _content_text(result: CallToolResult) -> str:
     return "\n".join(
         block.text for block in result.content if isinstance(block, TextContent)
     )
-
-
-def _structured(result: CallToolResult) -> Any:
-    if result.structured_content is not None:
-        return result.structured_content
-    # Some servers (and the test double) return the payload as JSON text only.
-    text = _content_text(result)
-    try:
-        return json.loads(text)
-    except json.JSONDecodeError:
-        return text
 
 
 def _failure(result: CallToolResult, payload: Any) -> str | None:
@@ -59,7 +49,7 @@ def _failure(result: CallToolResult, payload: Any) -> str | None:
 def _emit(result: CallToolResult | None, *, as_json: bool, tool: str) -> int:
     if result is None:  # --dry-run printed the plan; nothing was sent
         return 0
-    payload = _structured(result)
+    payload = structured_content(result)
     failure = _failure(result, payload)
     if failure is not None:
         print(f"error: {failure}", file=sys.stderr)
@@ -72,23 +62,18 @@ def _emit(result: CallToolResult | None, *, as_json: bool, tool: str) -> int:
     return 0
 
 
-def _outcome(result: CallToolResult) -> str:
-    if result.is_error:
-        return "error"
-    if tools.envelope_error(_structured(result)) is not None:
-        return "rejected"
-    return "ok"
-
-
 def _run(
     args: argparse.Namespace,
     url: str,
     tool: str,
     arguments: dict[str, Any],
 ) -> CallToolResult | None:
-    """Dispatch one tool call, recording it against the daily budget.
+    """Dispatch one tool call.
 
     ``None`` means ``--dry-run``: the plan was printed and nothing was sent.
+    Recording lives in :func:`tradingview.client.call_tool`, so that every caller
+    — the CLI, the gated e2e, anything embedding the client — is counted exactly
+    once against the daily budget.
     """
     if args.dry_run:
         plan = {"tool": tool, "arguments": arguments}
@@ -99,16 +84,7 @@ def _run(
                 f"dry run: would call {tool} with {json.dumps(arguments, sort_keys=True)}"
             )
         return None
-    try:
-        result = asyncio.run(call_tool(url, tool, arguments))
-    except AuthRequired:
-        # No call was attempted, so it does not count against the budget.
-        raise
-    except RateLimitError, TransportError:
-        budget.note_call(tool, "error", limit=args.daily_cap)
-        raise
-    budget.note_call(tool, _outcome(result), limit=args.daily_cap)
-    return result
+    return asyncio.run(call_tool(url, tool, arguments, limit=args.daily_cap))
 
 
 # --- auth -------------------------------------------------------------------
