@@ -21,6 +21,7 @@ from mcp.types import CallToolResult, Tool
 from tradingview.auth import (
     DEFAULT_SERVER_URL,
     AuthRequired,
+    DiscoveryFailed,
     KeyringTokenStorage,
     LoopbackCallback,
     TokenStorage,
@@ -60,6 +61,9 @@ def _leaves(exc: BaseException):
 
 def _translate(exc: BaseException) -> RuntimeError | None:
     """Map one exception to the CLI's vocabulary, or ``None`` if it is not ours."""
+    if isinstance(exc, DiscoveryFailed):
+        # Pass it through unchanged: it must not be flattened into "not logged in".
+        return exc
     if isinstance(exc, OAuthFlowError):
         return AuthRequired("not logged in; run `tradingview auth login`")
     if isinstance(exc, httpx2.HTTPStatusError):

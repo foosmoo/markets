@@ -509,6 +509,9 @@ def main(argv: list[str] | None = None) -> int:
     except auth.KeyringUnavailable as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
+    except auth.DiscoveryFailed as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
     except AuthRequired as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1

@@ -93,6 +93,7 @@ class FakeAuthServer:
         self.authorize_requests: list[dict] = []
         self.resource_requests: list[str] = []
         self.user_agents: list[str | None] = []
+        self.discovery_requests: list[str] = []
         self._httpd: http.server.ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
 
@@ -129,6 +130,8 @@ class FakeAuthServer:
                 if not self._record_agent():
                     return
                 query = {k: v[0] for k, v in parse_qs(parsed.query).items()}
+                if parsed.path.startswith("/.well-known"):
+                    outer.discovery_requests.append(parsed.path)
                 if parsed.path == "/.well-known/oauth-protected-resource":
                     return self._json(
                         200,
