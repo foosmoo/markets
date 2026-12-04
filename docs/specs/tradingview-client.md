@@ -82,6 +82,9 @@ Source tags: `B1`-`B8` = TDD baseline, `PRJ-*` = project-mandatory
 | auth-7 | Given a stored session whose access token has lapsed, when a command runs, then it refreshes silently — discovering the token endpoint first if it has to — rather than demanding a new login. | B1, PRJ-degraded | T26 | pass |
 | auth-8 | Given the endpoints learned at login are stored, when the access token lapses, then the refresh reuses them with no discovery round trip. | B1 | T27 | pass |
 | auth-9 | Given discovery is needed and fails, when the refresh cannot proceed, then the error names discovery rather than telling the user to log in. | PRJ-degraded | T28 | pass |
+| human-1 | Given `-H|--human`, when a daily, weekly or monthly `ohlcv` runs, then `t` renders as `YYYY-MM-DD` (UTC) and no epoch appears. | B1 | T29 | pass |
+| human-2 | Given `-H|--human`, when an intraday `ohlcv` runs, then `t` renders as `YYYY-MM-DD HH:MM` (UTC). | B1 | T29 | pass |
+| human-3 | Given `-H|--human`, when `news` runs, then `published` renders as `YYYY-MM-DD HH:MM`; without the flag both keep their epochs. | B1 | T30 | pass |
 | client-1 | Given the fake MCP server, when the session is entered, then initialize + `tools/list` run and the tool list is returned. | PRJ-exec | T8 | pass |
 | client-2 | Given the fake server, when `call <tool> --args` runs, then the tool's `structured_content` is returned. | B1 | T9 | pass |
 | client-3 | Given the server returns `is_error=True`, when a tool is called, then the CLI exits non-zero and prints the error text; no data is fabricated. | B3, PRJ-degraded | T10 | pass |
@@ -153,6 +156,8 @@ Source tags: `B1`-`B8` = TDD baseline, `PRJ-*` = project-mandatory
 | T26 | `test_auth_flow.py` | `test_an_expired_token_is_refreshed_not_re_authorized` | The token endpoint is called with `grant_type=refresh_token`; no browser opens. | auth-7 |
 | T27 | `test_auth_flow.py` | `test_login_persists_the_metadata_for_later_refreshes`, `test_refresh_uses_the_stored_metadata_without_discovery` | The endpoints are stored at login and reused, with no discovery request. | auth-8 |
 | T28 | `test_auth_flow.py` | `test_discovery_failure_is_named_not_reported_as_logged_out` | A discovery failure raises an error naming discovery. | auth-9 |
+| T29 | `test_human_dates.py` | `test_daily_and_longer_intervals_print_a_date_only`, `test_intraday_intervals_print_the_time`, `test_the_human_flag_renders_dates`, `test_the_human_flag_works_after_the_subcommand` | Daily+ prints a date, intraday prints date + time, and the flag works on either side of the subcommand. | human-1, human-2 |
+| T30 | `test_human_dates.py` | `test_news_always_shows_the_time`, `test_without_the_flag_the_epochs_are_untouched` | News shows date + time; without the flag nothing changes. | human-3 |
 
 ### Dependencies
 
@@ -188,6 +193,7 @@ Source tags: `B1`-`B8` = TDD baseline, `PRJ-*` = project-mandatory
 | e2e-1 | Live login verified as far as the authorize step: discovery, dynamic client registration (a `client_id` is issued) and the authorization URL — with the loopback redirect and `scope=mcp:read mcp:tools` — all succeed. The gated test itself awaits the browser approval. | partial |
 | auth-7 | T26 passes. Verified live: `tools list` succeeds against the real server from a two-day-old session, i.e. the refresh really fired. | pass |
 | auth-8, auth-9 | T27/T28 pass. Mutation: ignoring the stored metadata flips T27 to fail. Verified live: `oauth_metadata` was absent, `tools list` refreshed and persisted `token_endpoint: https://www.tradingview.com/mcp/oauth/token`, so later refreshes need no discovery. | pass |
+| human-1..3 | T29/T30 pass. Mutation: making `format_ohlcv` ignore `human` flips the date tests. | pass |
 | live-r5 | Live run exposed the UA-less 403 (R5); `test_oauth_requests_carry_a_user_agent` and `test_login_runs_the_full_flow` fail when the hook is removed. | pass |
 | env-1 | T11 covers the limit path; review note: TradingView publishes no testnet. | pass |
 | suite-1 | `make test` → 303 + 29 + 13 + 26 passed, 9 skipped (4 projects); `make coverage` runs; tradingview coverage 82%. | pass |
@@ -260,3 +266,9 @@ Source tags: `B1`-`B8` = TDD baseline, `PRJ-*` = project-mandatory
   Live-verified: the endpoint
   (`https://www.tradingview.com/mcp/oauth/token`) is written on the first refresh
   and reused after.
+- Added `-H|--human` after the e2e showed raw epoch columns: `t` renders as
+  `YYYY-MM-DD` for daily and longer bars and `YYYY-MM-DD HH:MM` for intraday, and
+  news `published` always gets date + time. The **interval** decides, not a
+  midnight check, because daily bars carry the session open — 14:30 UTC for NYSE,
+  13:30 across the DST boundary. The short form is `-H` because argparse reserves
+  `-h` for help, and `--json` is untouched (it stays raw).

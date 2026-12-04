@@ -125,10 +125,11 @@ make -C src/tradingview test
 .venv/bin/tradingview budget show          # the stored settings, and where the cap came from
 .venv/bin/tradingview budget usage         # today's MCP call count against the cap
 .venv/bin/tradingview --dry-run ohlcv NASDAQ:AAPL   # print the call; send nothing
+.venv/bin/tradingview -H ohlcv NASDAQ:AAPL --count 5  # dates, not epoch seconds
 ```
 
 Every command prints a table by default; add `--json` for the raw payload.
-Global flags (`--url`, `--json`, `--daily-cap`, `--dry-run`) are accepted
+Global flags (`--url`, `--json`, `--daily-cap`, `--dry-run`, `-H/--human`) are accepted
 **before or after** the subcommand. `call <tool> --args <json>` reaches any tool
 the server exposes, so the typed wrappers (`ohlcv`, `search`, `symbol`,
 `technicals`, `screener`, `news`) are a convenience, not a gate.
