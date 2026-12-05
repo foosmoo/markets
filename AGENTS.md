@@ -25,6 +25,14 @@ help` lists them (`test`, `coverage`, `run`, plus the CLI wrappers for Paradex).
 Coverage lives in `pyproject.toml`. Run project commands from the repository
 root with `make -C`.
 
+## Scratch space
+
+Put throwaway artifacts — research and decision notes, one-off scripts, drafts —
+in `.scratch/` at the repository root, which is gitignored. Keep durable docs in
+`docs/` (`docs/specs/` for specs), and promote an artifact out of `.scratch/`
+into `docs/` if it turns out to be worth keeping. `.scratch/` is per-clone and
+never shared, so nothing there is backed up.
+
 ## Branching and merging
 
 Long-lived branches:

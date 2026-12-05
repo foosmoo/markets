@@ -15,3 +15,7 @@ data/
 
 # Editable-install metadata
 *.egg-info/
+
+# Ephemeral scratch: research and decision notes, one-off scripts and drafts.
+# Never committed; promote anything worth keeping into docs/ instead.
+.scratch/
