@@ -9,8 +9,8 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parents[2]
-PROJECT = HERE / "src" / "ibp"
+HERE = Path(__file__).resolve().parents[3]
+PROJECT = HERE / "src" / "quant" / "ibp"
 
 
 def make_echo(target: str | None = None) -> str:
@@ -39,4 +39,4 @@ def test_expected_targets_exist():
 def test_run_uses_the_package():
     printed = make_echo("run")
 
-    assert "-m ibp" in printed
+    assert "-m quant.ibp" in printed

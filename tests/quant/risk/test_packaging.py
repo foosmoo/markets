@@ -43,7 +43,10 @@ def test_module_and_script_entrypoints() -> None:
 
 def test_root_aggregates_risk() -> None:
     root = _make_print("test", HERE)
-    assert "for project in paradex_cli rebalance_arb ibp clients/tvc quant/risk" in root
+    assert (
+        "for project in paradex_cli clients/tvc quant/ibp quant/rebalance_arb "
+        "quant/risk" in root
+    )
 
     package = _make_print("test", PROJECT)
     assert "pytest tests/quant/risk" in package

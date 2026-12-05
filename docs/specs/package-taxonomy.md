@@ -3,7 +3,7 @@
 - **Slug:** package-taxonomy
 - **Project:** monorepo (all packages)
 - **Date:** 2026-12-05
-- **Status:** building — Stage A merged (#45); Stage B in review; Stage C pending.
+- **Status:** done — Stages A (#45) and B (#46) merged; Stage C in review.
 
 ## Request
 
@@ -134,10 +134,10 @@ Source tags: `B1`-`B8` = TDD baseline, `PRJ-*` = project-mandatory (`AGENTS.md`)
 
 | ID | Criterion (Given/When/Then) | Source | Test | Status |
 | --- | --- | --- | --- | --- |
-| layout-3 | Given the tree, when inspected, then `ibp` and `rebalance_arb` live under `src/quant/` with tests under `tests/quant/`, and nothing is tracked under `src/ibp/` or `src/rebalance_arb/`. | X | `git ls-files` check | pending |
-| pkg-3 | Given the packages, when installed, then `ibp` and `rebalance-arb` console scripts and `python -m quant.ibp` / `python -m quant.rebalance_arb` all run. | B5, PRJ-exec | `test_make_targets.py` | pending |
-| tool-2 | Given the moved `Makefile`s, when each package's targets run, then paths resolve and the suite passes. | B5 | `make test` | pending |
-| suite-2 | Given the moves, when the suite runs, then the same behaviour is covered (no test weakened or removed). | B5 | `make test` counts unchanged | pending |
+| layout-3 | Given the tree, when inspected, then `ibp` and `rebalance_arb` live under `src/quant/` with tests under `tests/quant/`, and nothing is tracked under `src/ibp/` or `src/rebalance_arb/`. | X | `git ls-files` check | pass |
+| pkg-3 | Given the packages, when installed, then `ibp` and `rebalance-arb` console scripts and `python -m quant.ibp` / `python -m quant.rebalance_arb` all run. | B5, PRJ-exec | `test_make_targets.py` | pass |
+| tool-2 | Given the moved `Makefile`s, when each package's targets run, then paths resolve and the suite passes. | B5 | `make test` | pass |
+| suite-2 | Given the moves, when the suite runs, then the same behaviour is covered (no test weakened or removed). | B5 | `make test` counts unchanged | pass |
 
 **Recorded as not applicable**
 
@@ -179,7 +179,8 @@ Source tags: `B1`-`B8` = TDD baseline, `PRJ-*` = project-mandatory (`AGENTS.md`)
 | --- | --- | --- |
 | Stage A (layout-1/2, pkg-1/2, tool-1, doc-1, suite-1) | PR #45. `make test` 456 passed / 10 skipped; no `tradingview` console script and `import tradingview` fails; `make -C src/clients/tvc coverage` 89%; `pre-commit` clean. | pass |
 | Stage B (risk-1..risk-6) | `make test` 478 passed / 10 skipped (clients/tvc 90, quant/risk 43); `make -C src/quant/risk coverage` 93%; the opt-in live test (`MARKETS_E2E=1`) matches the script; `pre-commit` clean. `risk-4` proven by a subprocess asserting `clients.tvc` is absent from `sys.modules` after building a non-tvc source. | pass |
-| suite (A + B) | No test removed: the client's `risk_metric` tests moved to `tests/quant/risk` and pass; total grew 456 → 478. | pass |
+| Stage C (layout-3, pkg-3, tool-2, suite-2) | `git mv` of both packages + tests under `src/quant/` / `tests/quant/`; `ibp` and `rebalance-arb` console scripts and `python -m quant.ibp` / `python -m quant.rebalance_arb` run; `ibp` `DATA_DIR` still resolves to `<repo>/data` (parents[3]); `make test` 478 passed / 10 skipped (quant/ibp 13, quant/rebalance_arb 29 — counts unchanged); `pre-commit` clean. | pass |
+| suite (A + B + C) | No test removed: the client's `risk_metric` tests moved to `tests/quant/risk`; total grew 456 → 478. | pass |
 
 ## Build log
 
@@ -194,4 +195,9 @@ Source tags: `B1`-`B8` = TDD baseline, `PRJ-*` = project-mandatory (`AGENTS.md`)
   and `sources/{tvc,binance,yahoo,csv}` behind `build_source`, which imports only
   the chosen source. `risk-metric` console script + `python -m quant.risk`.
   `clients.tvc` no longer holds the analysis.
-- Stage C (pending): move `ibp` and `rebalance_arb` under `src/quant/`.
+- Stage C: moved `ibp` and `rebalance_arb` (with their tests) under
+  `src/quant/`; `ibp`'s `DATA_DIR` deepened to `parents[3]` so it still resolves
+  to `<repo>/data`; `pyproject`, the root and package Makefiles, README,
+  AGENTS.md, the runbooks and the path-pinning tests updated. The root
+  aggregator runs five projects: `paradex_cli clients/tvc quant/ibp
+  quant/rebalance_arb quant/risk`.

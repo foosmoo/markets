@@ -33,13 +33,13 @@ runbook per project.
 
 ## rebalance-arb
 
-Projects Nasdaq-100 weights at the next quarterly rebalance and flags names with large expected index flows, plus earnings collisions around the trade date. The package lives in `src/rebalance_arb/` and its tests in `tests/rebalance_arb/`.
+Projects Nasdaq-100 weights at the next quarterly rebalance and flags names with large expected index flows, plus earnings collisions around the trade date. The package lives in `src/quant/rebalance_arb/` and its tests in `tests/quant/rebalance_arb/`.
 
 ```bash
 # from the repository root
 make install
-make -C src/rebalance_arb test
-make -C src/rebalance_arb run
+make -C src/quant/rebalance_arb test
+make -C src/quant/rebalance_arb run
 ```
 
 `scanner.py` options (pass via `.venv/bin/rebalance-arb ...` or `python -m rebalance_arb ...`):
@@ -82,13 +82,13 @@ Concrete findings worth keeping:
 
 ## ibp
 
-Slices Binance BTCUSDT 5-minute klines into US, APAC, London, and CME fixing sessions. The package lives in `src/ibp/` and its tests in `tests/ibp/`. Downloaded klines (monthly gzipped CSVs) and run snapshots land in the repository-root `data/`, which is gitignored; override with `IBP_DATA_DIR`.
+Slices Binance BTCUSDT 5-minute klines into US, APAC, London, and CME fixing sessions. The package lives in `src/quant/ibp/` and its tests in `tests/quant/ibp/`. Downloaded klines (monthly gzipped CSVs) and run snapshots land in the repository-root `data/`, which is gitignored; override with `IBP_DATA_DIR`.
 
 ```bash
 # from the repository root
 make install
-make -C src/ibp test
-make -C src/ibp run
+make -C src/quant/ibp test
+make -C src/quant/ibp run
 ```
 
 Only NYSE sessions appear in the daily table: holidays are skipped, 13:00 early closes shorten US_RTH, and each overnight gap runs from the previous NYSE session's close. If that session's klines are incomplete the gap is left blank.

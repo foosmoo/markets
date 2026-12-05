@@ -29,7 +29,7 @@ NY_TZ: Final[str] = "America/New_York"
 NY_ZONE: Final[ZoneInfo] = ZoneInfo(NY_TZ)
 # Data lives at the repository root (gitignored); override with IBP_DATA_DIR.
 DATA_DIR: Final[Path] = Path(
-    os.environ.get("IBP_DATA_DIR", Path(__file__).resolve().parents[2] / "data")
+    os.environ.get("IBP_DATA_DIR", Path(__file__).resolve().parents[3] / "data")
 )
 RTH_OPEN_MINS: Final[int] = 9 * 60 + 30
 RTH_CLOSE_MINS: Final[int] = 16 * 60

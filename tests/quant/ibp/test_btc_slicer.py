@@ -4,8 +4,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from ibp import btc_slicer
-from ibp.btc_slicer import (
+from quant.ibp import btc_slicer
+from quant.ibp.btc_slicer import (
     NY_TZ,
     assign_sessions,
     build_daily_session_table,

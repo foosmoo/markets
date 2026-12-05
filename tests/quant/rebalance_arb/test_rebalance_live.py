@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from datetime import date
 
-from rebalance_arb.ndx_methodology import schedule_for
-from rebalance_arb.scanner import NDXScanner
+from quant.rebalance_arb.ndx_methodology import schedule_for
+from quant.rebalance_arb.scanner import NDXScanner
 from tests.e2e_gate import LIVE
 
 pytestmark = LIVE

@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 import requests
 
-from ibp import btc_slicer
+from quant.ibp import btc_slicer
 
 
 class _Response:
