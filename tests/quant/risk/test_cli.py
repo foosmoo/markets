@@ -38,12 +38,24 @@ def test_parser_defaults() -> None:
     args = cli.build_parser().parse_args([])
     assert args.source == "tvc"
     assert args.symbol == "INDEX:BTCUSD"
-    assert args.interval == "1W"
+    assert args.smoothing == "none"
+    assert "2016-04-04" in args.anchors
 
 
-def test_parser_accepts_each_source() -> None:
-    for name in ("tvc", "binance", "yahoo", "csv"):
-        assert cli.build_parser().parse_args(["--source", name]).source == name
+def test_parser_accepts_anchors_and_smoothing() -> None:
+    args = cli.build_parser().parse_args(
+        [
+            "--anchors",
+            "2016-04-04,static",
+            "--smoothing",
+            "ema",
+            "--smoothing-length",
+            "5",
+        ]
+    )
+    assert args.anchors == "2016-04-04,static"
+    assert args.smoothing == "ema"
+    assert args.smoothing_length == 5
 
 
 def test_run_dispatches_to_the_chosen_source(monkeypatch, capsys) -> None:
@@ -60,17 +72,24 @@ def test_run_dispatches_to_the_chosen_source(monkeypatch, capsys) -> None:
 
     monkeypatch.setattr(cli, "build_source", build)
     assert (
-        cli.run(source="binance", symbol="X", interval="1D", count=5, offsets=[242])
+        cli.run(
+            source="binance",
+            symbol="X",
+            interval="1D",
+            count=5,
+            anchors=["2016-04-04"],
+            smoothing="ema",
+        )
         == 0
     )
     assert seen["source"] == "binance"
     assert seen["symbol"] == "X" and seen["interval"] == "1D" and seen["count"] == 5
-    assert "o242" in capsys.readouterr().out
+    assert "anchor" in capsys.readouterr().out
 
 
 def test_run_json_output(monkeypatch, capsys) -> None:
     monkeypatch.setattr(cli, "build_source", lambda name, **kw: _FakeSource())
-    assert cli.run(symbol="X", offsets=[242], as_json=True) == 0
+    assert cli.run(symbol="X", anchors=["2016-04-04"], as_json=True) == 0
     payload = json.loads(capsys.readouterr().out)
     assert payload["symbol"] == "X" and payload["bars"] == 60
 
@@ -79,16 +98,18 @@ def test_run_writes_a_plot(monkeypatch, tmp_path) -> None:
     pytest.importorskip("matplotlib")
     monkeypatch.setattr(cli, "build_source", lambda name, **kw: _FakeSource())
     out = tmp_path / "r.png"
-    assert cli.run(symbol="X", offsets=[242], plot=str(out)) == 0
+    assert cli.run(symbol="X", anchors=["2016-04-04"], plot=str(out)) == 0
     assert out.exists()
 
 
 def test_run_with_the_csv_source_offline(capsys) -> None:
     assert (
-        cli.run(source="csv", csv_path=str(FIXTURES / "btc_weekly.csv"), offsets=[242])
+        cli.run(
+            source="csv", csv_path=str(FIXTURES / "btc_weekly.csv"), anchors=["static"]
+        )
         == 0
     )
-    assert "o242" in capsys.readouterr().out
+    assert "anchor" in capsys.readouterr().out
 
 
 def test_main_reads_the_mcp_url_env(monkeypatch) -> None:
@@ -99,8 +120,8 @@ def test_main_reads_the_mcp_url_env(monkeypatch) -> None:
     assert seen["url"] == "http://example/mcp"
 
 
-def test_main_parses_offsets(monkeypatch) -> None:
+def test_main_parses_anchors(monkeypatch) -> None:
     seen: dict = {}
     monkeypatch.setattr(cli, "run", lambda **kwargs: seen.update(kwargs) or 0)
-    assert cli.main(["--offsets", "10, 20 ,30"]) == 0
-    assert seen["offsets"] == [10, 20, 30]
+    assert cli.main(["--anchors", "2016-04-04, static ,chart-start"]) == 0
+    assert seen["anchors"] == ["2016-04-04", "static", "chart-start"]

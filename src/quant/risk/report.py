@@ -1,7 +1,9 @@
-"""Reporting for the risk tool: the offset sweep, cycle readings and overlay.
+"""Reporting for the risk tool: the anchor sweep, cycle readings and overlay.
 
-Pure given bars: :func:`analyse` computes the metric per offset and renders both
-a plain-text report and a JSON shape. No source is touched here.
+Pure given bars: :func:`analyse` computes the metric per anchor spec and renders
+both a plain-text report and a JSON shape. The overlay also draws the
+price-independent baseline (and the smoothed line when asked). No source is
+touched here.
 """
 
 from __future__ import annotations
@@ -13,7 +15,13 @@ from datetime import datetime, timezone
 from typing import Any
 
 from quant.risk.candles import Bar
-from quant.risk.metric import DEFAULTS, relative_risk_metric
+from quant.risk.errors import RiskMetricError
+from quant.risk.metric import (
+    METRIC_DEFAULTS,
+    baseline_risk_metric,
+    relative_risk_metric,
+    smoothed_risk_metric,
+)
 
 SCRIPT_ID = "USER;d75ebf346d9b440f99c09f1d479a8270"
 SYMBOL = "INDEX:BTCUSD"
@@ -45,6 +53,38 @@ def _unix(date: str) -> int:
     return int(
         datetime.strptime(date, "%Y-%m-%d").replace(tzinfo=timezone.utc).timestamp()
     )
+
+
+def resolve_anchor(spec: str | int | None, bars: Sequence[Bar]) -> int | None:
+    """Turn an anchor spec into a unix epoch, or ``None`` for static.
+
+    Accepts an ISO date (``2016-04-04``), ``chart-start`` (the first bar) or
+    ``static``/``none`` (decay off). An unparseable spec is a clear error.
+    """
+    if spec is None:
+        return None
+    if isinstance(spec, int):
+        return spec
+    text = spec.strip()
+    lowered = text.lower()
+    if lowered in ("static", "none"):
+        return None
+    if lowered in ("chart-start", "chart_start", "chartstart"):
+        if not bars:
+            raise RiskMetricError("the chart-start anchor needs at least one bar")
+        return bars[0].t
+    try:
+        return _unix(text)
+    except ValueError as exc:
+        raise RiskMetricError(
+            f"invalid anchor {spec!r}: use YYYY-MM-DD, 'chart-start' or 'static'"
+        ) from exc
+
+
+def _label(spec: str | int | None) -> str:
+    if isinstance(spec, int):
+        return datetime.fromtimestamp(spec, tz=timezone.utc).strftime("%Y-%m-%d")
+    return str(spec)
 
 
 def nearest(bars: Sequence[Bar], date: str) -> int:
@@ -148,23 +188,34 @@ def render_table(
 def analyse(
     symbol: str,
     bars: Sequence[Bar],
-    offsets: Sequence[int],
+    anchors: Sequence[str | int | None],
     *,
     eras: Sequence[tuple[str, str, str]] = ERAS,
     points: Sequence[tuple[str, str]] = CYCLE_POINTS,
     params: Mapping[str, float] | None = None,
+    smoothing: str | None = None,
+    smoothing_len: int = 10,
 ) -> dict[str, Any]:
-    """Compute the offset sweep once and return both a text and a JSON report."""
-    settings = {**DEFAULTS, **(params or {})}
+    """Compute the anchor sweep and return a text + JSON report, plus the series.
+
+    The baseline (for the first anchor) and, when ``smoothing`` is set, the
+    smoothed line are returned for the overlay.
+    """
+    settings = {**METRIC_DEFAULTS, **(params or {})}
     closes = [bar.close for bar in bars]
-    metrics = [
-        (offset, relative_risk_metric(closes, offset=offset, **settings))
-        for offset in offsets
-    ]
+    times = [bar.t for bar in bars]
+    specs = [_label(anchor) for anchor in anchors]
+
+    series: list[tuple[str, list[float | None]]] = []
+    for spec, raw_anchor in zip(specs, anchors):
+        anchor = resolve_anchor(raw_anchor, bars)
+        series.append(
+            (spec, relative_risk_metric(closes, times, anchor=anchor, **settings))
+        )
 
     era_rows: list[dict[str, Any]] = []
-    for offset, metric in metrics:
-        row: dict[str, Any] = {"offset": offset}
+    for spec, metric in series:
+        row: dict[str, Any] = {"anchor": spec}
         for stat in era_stats(bars, metric, eras):
             row[stat["era"]] = None if stat["std"] is None else round(stat["std"], 3)
         era_rows.append(row)
@@ -173,22 +224,28 @@ def analyse(
     for label, date in points:
         i = nearest(bars, date)
         row = {"point": label, "date": bars[i].date, "close": round(bars[i].close, 2)}
-        for offset, metric in metrics:
+        for spec, metric in series:
             value = metric[i]
-            row[f"o{offset}"] = None if value is None else round(value, 3)
+            row[spec] = None if value is None else round(value, 3)
         point_rows.append(row)
+
+    primary_anchor = resolve_anchor(anchors[0], bars) if anchors else None
+    baseline_params = {k: v for k, v in settings.items() if k != "sma_len"}
+    baseline = baseline_risk_metric(times, anchor=primary_anchor, **baseline_params)
+    smoothed = None
+    if smoothing and series:
+        smoothed = smoothed_risk_metric(
+            series[0][1], smoothing_len=smoothing_len, ma=smoothing
+        )
 
     header = f"{symbol}: {len(bars)} weekly bars, {bars[0].date} .. {bars[-1].date}"
     text = "\n\n".join(
         (
             header,
             "Metric std dev per era (lower = less drift and noise):\n"
-            + render_table(["offset", *(name for name, _, _ in eras)], era_rows),
+            + render_table(["anchor", *(name for name, _, _ in eras)], era_rows),
             "Metric at cycle extremes:\n"
-            + render_table(
-                ["point", "date", "close", *(f"o{o}" for o in offsets)],
-                point_rows,
-            ),
+            + render_table(["point", "date", "close", *specs], point_rows),
         )
     )
     return {
@@ -201,15 +258,19 @@ def analyse(
             "era_std": era_rows,
             "cycle_readings": point_rows,
         },
-        "metrics": metrics,
+        "series": series,
+        "baseline": baseline,
+        "smoothed": smoothed,
     }
 
 
 def plot_overlay(
     bars: Sequence[Bar],
-    metrics: Sequence[tuple[int, Sequence[float | None]]],
+    series: Sequence[tuple[str, Sequence[float | None]]],
     out_path: os.PathLike[str] | str,
     *,
+    baseline: Sequence[float | None] | None = None,
+    smoothed: Sequence[float | None] | None = None,
     symbol: str = SYMBOL,
     points: Sequence[tuple[str, str]] = CYCLE_POINTS,
 ) -> str:
@@ -227,13 +288,31 @@ def plot_overlay(
     top.plot(dates, closes, color="black", linewidth=0.8, label="Close")
     top.set_yscale("log")
     top.set_ylabel("Price (log)")
-    top.set_title(f"{symbol} — Relative Risk Metric offset sweep")
+    top.set_title(f"{symbol} — Relative Risk Metric anchor sweep")
     for label, date in points:
         i = nearest(bars, date)
         top.axvline(dates[i], color="grey", linewidth=0.5, alpha=0.4)
         top.annotate(label, (dates[i], closes[i]), fontsize=6, rotation=90, alpha=0.6)
-    for offset, metric in metrics:
-        bottom.plot(dates, metric, linewidth=0.9, label=f"offset {offset}")
+    for label, metric in series:
+        bottom.plot(dates, metric, linewidth=0.9, label=f"anchor {label}")
+    if baseline is not None:
+        bottom.plot(
+            dates,
+            baseline,
+            color="orange",
+            linewidth=0.9,
+            linestyle=":",
+            label="baseline",
+        )
+    if smoothed is not None:
+        bottom.plot(
+            dates,
+            smoothed,
+            color="purple",
+            linewidth=0.9,
+            linestyle="--",
+            label="smoothed",
+        )
     bottom.axhline(0.3, color="green", linewidth=0.6, linestyle="--")
     bottom.axhline(0.6, color="red", linewidth=0.6, linestyle="--")
     bottom.set_ylabel("Risk metric")
