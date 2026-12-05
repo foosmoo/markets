@@ -6,8 +6,8 @@ import json
 
 import pytest
 
-from tradingview.auth import KeyringTokenStorage
-from tests.tradingview.fakes import (
+from clients.tvc.auth import KeyringTokenStorage
+from tests.clients.tvc.fakes import (
     ACCESS_TOKEN,
     FakeAuthServer,
     FakeKeyring,
@@ -108,7 +108,7 @@ def test_screener_needs_a_filter_locally(
 
 
 def test_help_lists_subcommands(capsys: pytest.CaptureFixture[str]) -> None:
-    import tradingview.cli as cli
+    import clients.tvc.cli as cli
 
     with pytest.raises(SystemExit) as excinfo:
         cli.main(["--help"])

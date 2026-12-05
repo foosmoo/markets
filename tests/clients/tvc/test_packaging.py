@@ -7,8 +7,8 @@ import sys
 import tomllib
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parents[2]
-PROJECT = HERE / "src" / "tradingview"
+HERE = Path(__file__).resolve().parents[3]
+PROJECT = HERE / "src" / "clients" / "tvc"
 
 
 def make_print(target: str, *, project: Path) -> str:
@@ -24,7 +24,7 @@ def make_print(target: str, *, project: Path) -> str:
 
 def test_module_and_script_entrypoints() -> None:
     module = subprocess.run(
-        [sys.executable, "-m", "tradingview", "--help"],
+        [sys.executable, "-m", "clients.tvc", "--help"],
         cwd=HERE,
         capture_output=True,
         text=True,
@@ -32,7 +32,7 @@ def test_module_and_script_entrypoints() -> None:
     assert module.returncode == 0
     assert "ohlcv" in module.stdout
 
-    script = HERE / ".venv" / "bin" / "tradingview"
+    script = HERE / ".venv" / "bin" / "tvc"
     assert script.exists(), "the console script was not installed"
     installed = subprocess.run(
         [str(script), "--help"], cwd=HERE, capture_output=True, text=True
@@ -41,16 +41,16 @@ def test_module_and_script_entrypoints() -> None:
     assert "ohlcv" in installed.stdout
 
 
-def test_root_aggregates_tradingview() -> None:
+def test_root_aggregates_tvc() -> None:
     root = make_print("test", project=HERE)
-    assert "for project in paradex_cli rebalance_arb ibp tradingview" in root
+    assert "for project in paradex_cli rebalance_arb ibp clients/tvc" in root
 
     package = make_print("test", project=PROJECT)
-    assert "pytest tests/tradingview" in package
+    assert "pytest tests/clients/tvc" in package
 
 
 def test_packaging_declared() -> None:
     data = tomllib.loads((HERE / "pyproject.toml").read_text())
-    assert data["project"]["scripts"]["tradingview"] == "tradingview.cli:main"
-    assert "tradingview*" in data["tool"]["setuptools"]["packages"]["find"]["include"]
+    assert data["project"]["scripts"]["tvc"] == "clients.tvc.cli:main"
+    assert "clients*" in data["tool"]["setuptools"]["packages"]["find"]["include"]
     assert data["tool"]["coverage"]["run"]["source"] == ["src"]

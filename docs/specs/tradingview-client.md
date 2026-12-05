@@ -1,4 +1,9 @@
-# Spec: TradingView MCP client (`tradingview`)
+# Spec: TradingView MCP client (`tvc`)
+
+> **Renamed (2026-12-05):** this client now lives at `src/clients/tvc/` (package
+> `clients.tvc`, console script `tvc`); see
+> [`package-taxonomy.md`](package-taxonomy.md). The `src/tradingview/` paths
+> below are kept as the record of the original build.
 
 - **Slug:** tradingview-client
 - **Project:** tradingview (new package)

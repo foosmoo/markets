@@ -6,7 +6,7 @@ import json
 import time
 from pathlib import Path
 
-from tradingview import budget
+from clients.tvc import budget
 
 
 def _write(state: Path, calls: list[dict]) -> None:

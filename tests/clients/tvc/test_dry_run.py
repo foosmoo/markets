@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from tests.tradingview.fakes import FakeKeyring, closed_port
+from tests.clients.tvc.fakes import FakeKeyring, closed_port
 
 
 def _dead_url() -> str:

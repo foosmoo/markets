@@ -7,9 +7,9 @@ import time
 
 import pytest
 
-from tradingview.auth import DiscoveryFailed, KeyringTokenStorage, login
-from tradingview.client import list_tools
-from tests.tradingview.fakes import (
+from clients.tvc.auth import DiscoveryFailed, KeyringTokenStorage, login
+from clients.tvc.client import list_tools
+from tests.clients.tvc.fakes import (
     ACCESS_TOKEN,
     STALE_TOKEN,
     FakeAuthServer,
@@ -66,7 +66,7 @@ def test_oauth_requests_carry_a_user_agent(keyring: FakeKeyring) -> None:
         )
     assert server.user_agents, "the fake saw no requests"
     assert all(server.user_agents), f"a request had no User-Agent: {server.user_agents}"
-    assert any("markets-tradingview" in (ua or "") for ua in server.user_agents)
+    assert any("markets-tvc" in (ua or "") for ua in server.user_agents)
 
 
 def test_login_tolerates_a_405_on_the_post_auth_probe(keyring: FakeKeyring) -> None:

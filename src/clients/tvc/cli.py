@@ -17,8 +17,8 @@ from typing import Any
 
 from mcp.types import CallToolResult, TextContent
 
-from tradingview import auth, budget, tools
-from tradingview.client import (
+from clients.tvc import auth, budget, tools
+from clients.tvc.client import (
     AuthRequired,
     RateLimitError,
     TransportError,
@@ -78,7 +78,7 @@ def _run(
     """Dispatch one tool call.
 
     ``None`` means ``--dry-run``: the plan was printed and nothing was sent.
-    Recording lives in :func:`tradingview.client.call_tool`, so that every caller
+    Recording lives in :func:`clients.tvc.client.call_tool`, so that every caller
     — the CLI, the gated e2e, anything embedding the client — is counted exactly
     once against the daily budget.
     """
@@ -130,7 +130,7 @@ def _cmd_auth_logout(args: argparse.Namespace, url: str) -> int:
 def _warn_stale() -> None:
     budget.warn(
         "the budget configuration is over 90 days old — re-run "
-        "`tradingview budget config` to check the plan's allowance"
+        "`tvc budget config` to check the plan's allowance"
     )
 
 
@@ -420,7 +420,7 @@ def _add_global_flags(parser: argparse.ArgumentParser, *, subcommand: bool) -> N
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="tradingview",
+        prog="tvc",
         description="Read-only client for the TradingView MCP server.",
     )
     _add_global_flags(parser, subcommand=False)

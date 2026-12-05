@@ -45,7 +45,7 @@ CALLBACK_PATH = "/callback"
 # User-Agent. The SDK builds the OAuth discovery and registration requests from
 # scratch, so they arrive without one; a request hook fills it in for every
 # request, including those the auth flow yields.
-USER_AGENT = "markets-tradingview/0.1 (+https://github.com/foosmoo/markets)"
+USER_AGENT = "markets-tvc/0.1 (+https://github.com/foosmoo/markets)"
 
 
 class KeyringUnavailable(RuntimeError):
@@ -291,7 +291,7 @@ class ExpiryAwareProvider(OAuthClientProvider):
         if self.context.oauth_metadata is None:
             raise DiscoveryFailed(
                 "could not discover the TradingView authorization server to refresh "
-                "the stored token; run `tradingview auth login` to start a fresh session"
+                "the stored token; run `tvc auth login` to start a fresh session"
             )
         _save_metadata(self.context.storage, self.context.oauth_metadata)
 
@@ -348,7 +348,7 @@ def build_provider(
         else [f"http://127.0.0.1{CALLBACK_PATH}"]
     )
     metadata = OAuthClientMetadata(
-        client_name="markets tradingview",
+        client_name="markets tvc",
         redirect_uris=redirect_uris,
         grant_types=["authorization_code", "refresh_token"],
         response_types=["code"],

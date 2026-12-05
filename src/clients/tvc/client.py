@@ -19,8 +19,8 @@ from mcp.client.streamable_http import StreamableHTTPError, streamable_http_clie
 from mcp.shared.exceptions import MCPError
 from mcp.types import CallToolResult, TextContent, Tool
 
-from tradingview import budget, tools
-from tradingview.auth import (
+from clients.tvc import budget, tools
+from clients.tvc.auth import (
     DEFAULT_SERVER_URL,
     AuthRequired,
     DiscoveryFailed,
@@ -67,7 +67,7 @@ def _translate(exc: BaseException) -> RuntimeError | None:
         # Pass it through unchanged: it must not be flattened into "not logged in".
         return exc
     if isinstance(exc, OAuthFlowError):
-        return AuthRequired("not logged in; run `tradingview auth login`")
+        return AuthRequired("not logged in; run `tvc auth login`")
     if isinstance(exc, httpx2.HTTPStatusError):
         if exc.response.status_code == 429:
             return RateLimitError(

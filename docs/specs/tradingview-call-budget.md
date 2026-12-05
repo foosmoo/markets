@@ -1,5 +1,9 @@
 # Spec: TradingView call-budget ledger and `--dry-run`
 
+> **Renamed (2026-12-05):** the client now lives at `src/clients/tvc/` (package
+> `clients.tvc`, console script `tvc`); see
+> [`package-taxonomy.md`](package-taxonomy.md).
+
 - **Slug:** tradingview-call-budget
 - **Project:** tradingview
 - **Date:** 2026-11-30

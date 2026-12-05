@@ -6,9 +6,9 @@ import asyncio
 
 import pytest
 
-from tradingview.auth import KeyringTokenStorage
-from tradingview.client import RateLimitError, TransportError, list_tools
-from tests.tradingview.fakes import (
+from clients.tvc.auth import KeyringTokenStorage
+from clients.tvc.client import RateLimitError, TransportError, list_tools
+from tests.clients.tvc.fakes import (
     FakeKeyring,
     FakeMcpServer,
     StatusServer,

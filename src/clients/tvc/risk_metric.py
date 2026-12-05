@@ -31,8 +31,8 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
 
-from tradingview import tools
-from tradingview.auth import DEFAULT_SERVER_URL
+from clients.tvc import tools
+from clients.tvc.auth import DEFAULT_SERVER_URL
 
 WEEK = 604_800
 SCRIPT_ID = "USER;d75ebf346d9b440f99c09f1d479a8270"
@@ -286,14 +286,14 @@ def fetch_ohlcv(
     """Fetch OHLCV bars via the TradingView MCP, or an injected ``call``.
 
     ``call`` is ``(tool, arguments) -> structured payload`` and is what tests
-    stub; the default reaches the real MCP through :mod:`tradingview.client`.
+    stub; the default reaches the real MCP through :mod:`clients.tvc.client`.
     Raises :class:`RiskMetricError` on an error envelope or an empty result, so
     a degraded fetch is never silently substituted.
     """
     if call is None:
 
         def call(tool: str, arguments: Mapping[str, Any]) -> Any:
-            from tradingview.client import call_tool, structured_content
+            from clients.tvc.client import call_tool, structured_content
 
             result = asyncio.run(call_tool(url, tool, dict(arguments), limit=limit))
             return structured_content(result)
@@ -407,7 +407,7 @@ def run(
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="tradingview risk-metric",
+        prog="clients.tvc risk-metric",
         description="Relative Risk Metric offset sweep and cycle overlay.",
     )
     parser.add_argument("--symbol", default=SYMBOL)

@@ -11,9 +11,9 @@ from pathlib import Path
 
 import pytest
 
-from tradingview import tools
-from tradingview.auth import KeyringTokenStorage
-from tests.tradingview.fakes import FakeKeyring, FakeMcpServer, seed_tokens
+from clients.tvc import tools
+from clients.tvc.auth import KeyringTokenStorage
+from tests.clients.tvc.fakes import FakeKeyring, FakeMcpServer, seed_tokens
 
 FIXTURES = json.loads(
     (Path(__file__).parent / "fixtures" / "live_payloads.json").read_text()
