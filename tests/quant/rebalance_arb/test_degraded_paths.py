@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from datetime import date
 
-from rebalance_arb import scanner
-from rebalance_arb.ndx_methodology import schedule_for
+from quant.rebalance_arb import scanner
+from quant.rebalance_arb.ndx_methodology import schedule_for
 
 DEC_2026 = schedule_for(2026, 12)
 LAST_REBALANCE = date(2026, 9, 18)

@@ -9,25 +9,25 @@ the live test pulls prices and company data. The automated layers are enough.
 | Layer | Command | Touches the network |
 | --- | --- | --- |
 | Offline suite | `make test` | no |
-| Live suite (opt-in) | `make -C src/rebalance_arb e2e` | yes, Yahoo / Wikipedia |
-| Manual run | `make -C src/rebalance_arb run` | yes |
+| Live suite (opt-in) | `make -C src/quant/rebalance_arb e2e` | yes, Yahoo / Wikipedia |
+| Manual run | `make -C src/quant/rebalance_arb run` | yes |
 
 ## 1. Offline sanity first
 
 ```bash
-make -C src/rebalance_arb test
+make -C src/quant/rebalance_arb test
 ```
 
 ## 2. The live suite
 
 ```bash
-make -C src/rebalance_arb e2e
+make -C src/quant/rebalance_arb e2e
 ```
 
 ## 3. The manual run (optional)
 
 ```bash
-make -C src/rebalance_arb run
+make -C src/quant/rebalance_arb run
 ```
 
 Useful flags: `--as-of YYYY-MM-DD`, `--min-change`, `--max-candidates`,

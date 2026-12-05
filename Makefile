@@ -6,7 +6,7 @@ PYTHON := $(VENV)/bin/python
 PIP := $(VENV)/bin/pip
 PYTEST := $(VENV)/bin/pytest
 
-PROJECTS := paradex_cli rebalance_arb ibp clients/tvc quant/risk
+PROJECTS := paradex_cli clients/tvc quant/ibp quant/rebalance_arb quant/risk
 
 .PHONY: help venv install test coverage coverage-html e2e run run-rebalance-arb run-ibp run-tvc run-risk freeze help-commands
 
@@ -51,10 +51,10 @@ run:
 	$(MAKE) -C src/paradex_cli run
 
 run-rebalance-arb:
-	$(MAKE) -C src/rebalance_arb run
+	$(MAKE) -C src/quant/rebalance_arb run
 
 run-ibp:
-	$(MAKE) -C src/ibp run
+	$(MAKE) -C src/quant/ibp run
 
 run-tvc:
 	$(MAKE) -C src/clients/tvc run

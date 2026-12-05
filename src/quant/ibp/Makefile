@@ -1,9 +1,10 @@
-# Rebalance-arb targets. Run from the repository root:
-#     make -C src/rebalance_arb <target>
+# ibp targets. Run from the repository root:
+#     make -C src/quant/ibp <target>
 #
 # The package lives in this directory; the virtualenv is the monorepo root's.
+# Runtime data goes to <repo>/data (override with IBP_DATA_DIR).
 
-ROOT ?= ../..
+ROOT ?= ../../..
 VENV ?= $(ROOT)/.venv
 VENV_ABS := $(abspath $(VENV))
 PYTHON ?= $(VENV_ABS)/bin/python
@@ -19,31 +20,31 @@ endef
 .PHONY: help test coverage coverage-html e2e run
 
 help:
-	@echo "Rebalance-arb targets. Run from the repository root:"
-	@echo "    make -C src/rebalance_arb <target>"
+	@echo "ibp targets. Run from the repository root:"
+	@echo "    make -C src/quant/ibp <target>"
 	@echo ""
-	@echo "  test            run tests/rebalance_arb"
-	@echo "  coverage        line coverage for src/rebalance_arb"
+	@echo "  test            run tests/quant/ibp"
+	@echo "  coverage        line coverage for src/quant/ibp"
 	@echo "  coverage-html   write an HTML coverage report"
-	@echo "  run             run the NDX rebalance scanner"
+	@echo "  run             run the Binance BTCUSDT session slicer"
 	@echo "  e2e             run the live (network) tests"
 	@echo ""
 	@echo "Add -n to print a target's command without running it."
 
 test:
 	@test -x "$(PYTHON)" || { echo "no $(PYTHON) — run 'make install' at the repository root first" >&2; exit 1; }
-	@cd $(ROOT) && $(PYTEST_ABS) tests/rebalance_arb -v
+	@cd $(ROOT) && $(PYTEST_ABS) tests/quant/ibp -v
 
 coverage:
 	@test -x "$(PYTHON)" || { echo "no $(PYTHON) — run 'make install' at the repository root first" >&2; exit 1; }
-	@cd $(ROOT) && $(PYTEST_ABS) tests/rebalance_arb --cov=src/rebalance_arb --cov-report=term-missing
+	@cd $(ROOT) && $(PYTEST_ABS) tests/quant/ibp --cov=src/quant/ibp --cov-report=term-missing
 
 coverage-html:
-	@cd $(ROOT) && $(PYTEST_ABS) tests/rebalance_arb --cov=src/rebalance_arb --cov-report=html
+	@cd $(ROOT) && $(PYTEST_ABS) tests/quant/ibp --cov=src/quant/ibp --cov-report=html
 
 run:
-	$(call run,$(PYTHON) -m rebalance_arb)
+	$(call run,$(PYTHON) -m quant.ibp)
 
 e2e:
 	@test -x "$(PYTHON)" || { echo "no $(PYTHON) — run 'make install' at the repository root first" >&2; exit 1; }
-	@cd $(ROOT) && MARKETS_E2E=1 $(PYTEST_ABS) tests/rebalance_arb -m e2e -v
+	@cd $(ROOT) && MARKETS_E2E=1 $(PYTEST_ABS) tests/quant/ibp -m e2e -v

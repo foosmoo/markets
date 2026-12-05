@@ -11,14 +11,12 @@ A Python 3.14 monorepo. Packages live under `src/` and their tests under
 - `src/paradex_cli/` — Paradex REST client, deposit planner and limit-order CLI.
 - `src/clients/tvc/` — read-only client for the TradingView MCP server (`tvc`
   CLI; OAuth login, tokens in the OS keyring).
+- `src/quant/ibp/` — Binance BTCUSDT 5-minute session slicer.
+- `src/quant/rebalance_arb/` — NDX rebalance flow scanner.
 - `src/quant/risk/` — Relative Risk Metric analysis (`risk-metric` CLI) with
   pluggable price sources (tvc / binance / yahoo / csv).
-- `src/rebalance_arb/` — NDX rebalance flow scanner.
-- `src/ibp/` — Binance BTCUSDT 5-minute session slicer.
-- `tests/paradex_cli/`, `tests/clients/tvc/`, `tests/quant/risk/`,
-  `tests/rebalance_arb/`, `tests/ibp/` — their tests.
-
-`ibp` and `rebalance_arb` are slated to move under `src/quant/` too.
+- `tests/paradex_cli/`, `tests/clients/tvc/`, `tests/quant/ibp/`,
+  `tests/quant/rebalance_arb/`, `tests/quant/risk/` — their tests.
 
 At the root, `make install` creates `.venv` and installs the packages;
 `make test`, `make coverage` and `make run` aggregate the project targets. Each

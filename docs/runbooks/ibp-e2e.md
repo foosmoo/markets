@@ -9,19 +9,19 @@ klines from Binance and slices them. The automated layers are enough.
 | Layer | Command | Touches the network |
 | --- | --- | --- |
 | Offline suite | `make test` | no |
-| Live suite (opt-in) | `make -C src/ibp e2e` | yes, Binance |
-| Manual run | `make -C src/ibp run` | yes (unless klines are cached) |
+| Live suite (opt-in) | `make -C src/quant/ibp e2e` | yes, Binance |
+| Manual run | `make -C src/quant/ibp run` | yes (unless klines are cached) |
 
 ## 1. Offline sanity first
 
 ```bash
-make -C src/ibp test
+make -C src/quant/ibp test
 ```
 
 ## 2. The live suite
 
 ```bash
-make -C src/ibp e2e
+make -C src/quant/ibp e2e
 ```
 
 This downloads recent monthly klines and checks the slicer end to end.
@@ -29,7 +29,7 @@ This downloads recent monthly klines and checks the slicer end to end.
 ## 3. The manual run (optional)
 
 ```bash
-make -C src/ibp run
+make -C src/quant/ibp run
 ```
 
 Downloaded klines (monthly gzipped CSVs) and run snapshots land in the

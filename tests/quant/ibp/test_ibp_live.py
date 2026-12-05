@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ibp import btc_slicer
+from quant.ibp import btc_slicer
 from tests.e2e_gate import LIVE
 
 pytestmark = LIVE
