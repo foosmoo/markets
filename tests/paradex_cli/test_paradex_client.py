@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 
 import httpx
+import pytest
 
 from paradex_cli import client as pc
 from paradex_cli.credentials import Credential
@@ -36,7 +37,9 @@ def test_make_public_client_builds_for_the_environment(monkeypatch):
 
 def test_make_public_client_defaults_to_the_module_timeout(monkeypatch):
     captured = {}
-    monkeypatch.setattr(pc, "ParadexApiClient", lambda **kwargs: captured.update(kwargs))
+    monkeypatch.setattr(
+        pc, "ParadexApiClient", lambda **kwargs: captured.update(kwargs)
+    )
 
     pc.make_public_client("mainnet")
     try:
@@ -46,7 +49,9 @@ def test_make_public_client_defaults_to_the_module_timeout(monkeypatch):
         captured["http_client"].close()
 
 
-def test_make_authenticated_client_disables_websockets_and_forwards_the_key(monkeypatch):
+def test_make_authenticated_client_disables_websockets_and_forwards_the_key(
+    monkeypatch,
+):
     captured = {}
 
     class Recorder:
@@ -90,3 +95,44 @@ def test_jsonable_converts_dataclasses_dicts_and_sequences():
     assert pc.jsonable("s") == "s"
     # A dataclass *type*, not an instance, must pass through untouched.
     assert pc.jsonable(_Point) is _Point
+
+
+def _guard_client(handler):
+    client = pc._JsonGuardClient(transport=httpx.MockTransport(handler))
+    return client
+
+
+def test_http_client_rejects_a_non_json_2xx_body():
+    """resp-1/4: a 2xx body that is not JSON raises ApiResponseError."""
+    client = _guard_client(
+        lambda request: httpx.Response(200, text="<html>nope</html>")
+    )
+    try:
+        with pytest.raises(pc.ApiResponseError, match="non-JSON"):
+            client.get("https://api.testnet.paradex.trade/v1/markets")
+    finally:
+        client.close()
+
+
+def test_http_client_passes_valid_json_and_204_through():
+    """resp-4."""
+    valid = _guard_client(lambda request: httpx.Response(200, json={"ok": True}))
+    no_content = _guard_client(lambda request: httpx.Response(204))
+    try:
+        assert valid.get("https://x/v1/markets").json() == {"ok": True}
+        assert no_content.get("https://x/v1/orders/1").status_code == 204
+    finally:
+        valid.close()
+        no_content.close()
+
+
+def test_http_client_leaves_error_statuses_to_the_sdk():
+    """resp-3: the guard only inspects 2xx, so a 5xx is returned, not raised."""
+    client = _guard_client(
+        lambda request: httpx.Response(500, text="<html>boom</html>")
+    )
+    try:
+        response = client.get("https://x/v1/markets")
+        assert response.status_code == 500
+    finally:
+        client.close()

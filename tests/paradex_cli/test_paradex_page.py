@@ -75,7 +75,9 @@ def test_serve_page_accepts_a_result_from_the_page(capsys):
     def opener(url):
         def post():
             time.sleep(0.3)
-            body = json.dumps({"account": "0x1", "txs": [{"label": "deposit USDC", "hash": "0xabc"}]})
+            body = json.dumps(
+                {"account": "0x1", "txs": [{"label": "deposit USDC", "hash": "0xabc"}]}
+            )
             request = urllib.request.Request(
                 url + "result",
                 data=body.encode(),
@@ -85,7 +87,9 @@ def test_serve_page_accepts_a_result_from_the_page(capsys):
 
         threading.Thread(target=post, daemon=True).start()
 
-    payload = serve_page("<html>ok</html>", port=0, open_browser=True, timeout=10, opener=opener)
+    payload = serve_page(
+        "<html>ok</html>", port=0, open_browser=True, timeout=10, opener=opener
+    )
 
     assert payload["txs"][0]["hash"] == "0xabc"
     assert "signing page: http://127.0.0.1:" in capsys.readouterr().out
@@ -97,6 +101,7 @@ def test_serve_page_returns_none_on_timeout(capsys):
     assert payload is None
     assert "signing page:" in capsys.readouterr().out
 
+
 def test_rendered_script_has_no_unterminated_string_literals():
     """A newline inside a JS string silently kills the whole page."""
     html = render_page(PLAN)
@@ -104,14 +109,23 @@ def test_rendered_script_has_no_unterminated_string_literals():
     for number, line in enumerate(script.splitlines(), start=1):
         for quote in ("'", '"'):
             if line.count(quote) % 2:
-                raise AssertionError(f"line {number} has an odd number of {quote}: {line!r}")
+                raise AssertionError(
+                    f"line {number} has an odd number of {quote}: {line!r}"
+                )
 
 
 def test_page_pins_the_fee_fields_from_the_plan():
-    plan = {**PLAN, "steps": [
-        {**PLAN["steps"][1], "eip1559": True, "max_fee_per_gas": 211748642,
-         "max_priority_fee_per_gas": 105874321},
-    ]}
+    plan = {
+        **PLAN,
+        "steps": [
+            {
+                **PLAN["steps"][1],
+                "eip1559": True,
+                "max_fee_per_gas": 211748642,
+                "max_priority_fee_per_gas": 105874321,
+            },
+        ],
+    }
 
     html = render_page(plan)
 
@@ -135,7 +149,7 @@ def test_page_can_switch_the_wallet_network():
     assert 'id="switch"' in html
     assert "wallet_switchEthereumChain" in html
     assert "wallet_addEthereumChain" in html
-    assert '"0xaa36a7"' in html          # Sepolia, the plan's chain
+    assert '"0xaa36a7"' in html  # Sepolia, the plan's chain
     assert "el('switch').addEventListener" in html
 
 
@@ -146,7 +160,9 @@ def test_page_is_marked_as_testnet():
     html = render_page(dict(TESTNET_PLAN), env="testnet")
 
     assert '<html lang="en" class="env-testnet">' in html
-    assert 'class="env-mainnet"' not in html  # the CSS mentions it; the page must not use it
+    assert (
+        'class="env-mainnet"' not in html
+    )  # the CSS mentions it; the page must not use it
     assert "SEPOLIA TESTNET" in html and "no real funds" in html
 
 
@@ -222,7 +238,9 @@ def test_handler_serves_index_and_404s_unknown_paths():
 
         threading.Thread(target=run, daemon=True).start()
 
-    payload = serve_page("<html>ok</html>", port=0, open_browser=True, timeout=10, opener=opener)
+    payload = serve_page(
+        "<html>ok</html>", port=0, open_browser=True, timeout=10, opener=opener
+    )
 
     assert seen["root"] == b"<html>ok</html>"
     assert seen["index"] == b"<html>ok</html>"
@@ -250,7 +268,9 @@ def test_handler_rejects_posts_to_other_paths():
 
         threading.Thread(target=run, daemon=True).start()
 
-    payload = serve_page("<html>ok</html>", port=0, open_browser=True, timeout=10, opener=opener)
+    payload = serve_page(
+        "<html>ok</html>", port=0, open_browser=True, timeout=10, opener=opener
+    )
 
     assert seen["wrong"] == 404
     assert payload == {"ok": True}
@@ -264,7 +284,9 @@ def test_handler_treats_an_invalid_json_body_as_an_error_payload():
 
         threading.Thread(target=run, daemon=True).start()
 
-    payload = serve_page("<html>ok</html>", port=0, open_browser=True, timeout=10, opener=opener)
+    payload = serve_page(
+        "<html>ok</html>", port=0, open_browser=True, timeout=10, opener=opener
+    )
 
     assert payload == {"error": "invalid JSON"}
 

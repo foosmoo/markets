@@ -158,7 +158,9 @@ def test_mismatched_account_keeps_send_disabled():
     """The historic bug: Send must stay disabled for a different wallet."""
     js = PageJs(PLAN)
 
-    js.eval("account = '0x2222222222222222222222222222222222222222'; applyAccount('0x1');")
+    js.eval(
+        "account = '0x2222222222222222222222222222222222222222'; applyAccount('0x1');"
+    )
     js.eval("el('ack').checked = true; refreshSend();")
 
     assert "does not match" in js.text("status")
@@ -190,13 +192,17 @@ def test_send_builds_one_transaction_per_step_and_reports_the_hashes():
     assert first["data"] == PLAN["steps"][0]["data"]
     assert first["gas"] == hex(PLAN["steps"][0]["gas"])
     assert first["maxFeePerGas"] == hex(PLAN["steps"][0]["max_fee_per_gas"])
-    assert first["maxPriorityFeePerGas"] == hex(PLAN["steps"][0]["max_priority_fee_per_gas"])
+    assert first["maxPriorityFeePerGas"] == hex(
+        PLAN["steps"][0]["max_priority_fee_per_gas"]
+    )
 
     posted = json.loads(js.eval("JSON.stringify(posts)"))
     results = [p for p in posted if p["url"] == "/result"]
     assert len(results) == 1
     body = json.loads(results[0]["opts"]["body"])
-    assert [tx["label"] for tx in body["txs"]] == [step["label"] for step in PLAN["steps"]]
+    assert [tx["label"] for tx in body["txs"]] == [
+        step["label"] for step in PLAN["steps"]
+    ]
     assert all(tx["hash"].startswith("0xhash") for tx in body["txs"])
 
 

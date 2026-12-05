@@ -41,8 +41,18 @@ _ADDRESS_RE: Final[re.Pattern[str]] = re.compile(r"^0x[0-9a-fA-F]{40}$")
 
 # Dotenv variable names accepted by `auth import`, lowercased for matching.
 ENV_FILE_ALIASES: Final[dict[str, tuple[str, ...]]] = {
-    "l1_address": ("l1_eth_address", "l1_metamask_eth_address", "l1_address", "paradex_l1_address"),
-    "l2_address": ("l2_paradex_address", "l2_address", "paradex_l2_address", "paradex_starknet_account"),
+    "l1_address": (
+        "l1_eth_address",
+        "l1_metamask_eth_address",
+        "l1_address",
+        "paradex_l1_address",
+    ),
+    "l2_address": (
+        "l2_paradex_address",
+        "l2_address",
+        "paradex_l2_address",
+        "paradex_starknet_account",
+    ),
     "l2_private_key": ("l2_paradex_key", "l2_private_key", "paradex_l2_private_key"),
 }
 
@@ -65,8 +75,14 @@ class Credential:
     l1_address: str | None = None
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "l2_address", _normalise_hex(self.l2_address, "l2_address"))
-        object.__setattr__(self, "l2_private_key", _normalise_hex(self.l2_private_key, "l2_private_key"))
+        object.__setattr__(
+            self, "l2_address", _normalise_hex(self.l2_address, "l2_address")
+        )
+        object.__setattr__(
+            self,
+            "l2_private_key",
+            _normalise_hex(self.l2_private_key, "l2_private_key"),
+        )
         if self.l1_address is not None:
             object.__setattr__(self, "l1_address", _normalise_l1(self.l1_address))
 
@@ -76,7 +92,9 @@ def _normalise_l1(value: object) -> str:
         raise CredentialError("l1_address must be a 0x-prefixed 20-byte address")
     value = value.strip()
     if not _ADDRESS_RE.match(value):
-        raise CredentialError(f"{value!r} is not a 0x-prefixed 20-byte Ethereum address")
+        raise CredentialError(
+            f"{value!r} is not a 0x-prefixed 20-byte Ethereum address"
+        )
     return value
 
 
@@ -102,7 +120,9 @@ def _normalise_hex(value: object, field: str) -> str:
         raise CredentialError(f"{field} must be a 0x-prefixed hex string")
     value = value.strip()
     if not _HEX_RE.match(value):
-        raise CredentialError(f"{field} must be a 0x-prefixed hex string of 1-64 hex characters")
+        raise CredentialError(
+            f"{field} must be a 0x-prefixed hex string of 1-64 hex characters"
+        )
     return value
 
 
@@ -183,7 +203,9 @@ def load_credential(path: Path, env: str) -> Credential:
     if not isinstance(entry, dict):
         raise CredentialError(f"{path}: {env!r} entry must be a JSON object")
 
-    missing = [field for field in ("l2_address", "l2_private_key") if field not in entry]
+    missing = [
+        field for field in ("l2_address", "l2_private_key") if field not in entry
+    ]
     if missing:
         raise CredentialError(f"{path}: {env!r} entry is missing {', '.join(missing)}")
 
@@ -194,7 +216,9 @@ def load_credential(path: Path, env: str) -> Credential:
     )
 
 
-def save_credential(path: Path, env: str, credential: Credential, *, force: bool = False) -> None:
+def save_credential(
+    path: Path, env: str, credential: Credential, *, force: bool = False
+) -> None:
     """Write *credential* for *env*, preserving other environments unless *force* is set."""
     env = normalise_env(env)
 
@@ -224,7 +248,9 @@ def parse_env_file(path: Path) -> dict[str, str]:
     except OSError as exc:
         raise CredentialError(f"cannot read {path}: {exc}") from exc
 
-    lookup = {alias: field for field, aliases in ENV_FILE_ALIASES.items() for alias in aliases}
+    lookup = {
+        alias: field for field, aliases in ENV_FILE_ALIASES.items() for alias in aliases
+    }
     found: dict[str, str] = {}
     for line in text.splitlines():
         line = line.strip()
@@ -233,14 +259,16 @@ def parse_env_file(path: Path) -> dict[str, str]:
         name, value = line.split("=", 1)
         name = name.strip()
         if name.startswith("export "):
-            name = name[len("export "):].strip()
+            name = name[len("export ") :].strip()
         field = lookup.get(name.lower())
         if field:
             found.setdefault(field, value.strip().strip('"').strip("'"))
     if not found:
         raise CredentialError(
             f"{path}: no recognised credential variables (expected names like "
-            + ", ".join(sorted({a for aliases in ENV_FILE_ALIASES.values() for a in aliases}))
+            + ", ".join(
+                sorted({a for aliases in ENV_FILE_ALIASES.values() for a in aliases})
+            )
             + ")"
         )
     return found
@@ -303,7 +331,12 @@ def migrate_store(path: Path, *, dry_run: bool = False) -> dict:
         raise CredentialError(f"{path}: 'environments' must be a JSON object")
 
     if version == CREDENTIALS_VERSION:
-        return {"status": "current", "path": str(path), "version": version, "changes": []}
+        return {
+            "status": "current",
+            "path": str(path),
+            "version": version,
+            "changes": [],
+        }
     if version != 1:
         raise CredentialError(
             f"{path} uses credential format version {version!r}; only version 1 can be migrated "
@@ -336,7 +369,9 @@ def migrate_store(path: Path, *, dry_run: bool = False) -> dict:
     if dry_run:
         return report
 
-    _write_document(path, {"version": CREDENTIALS_VERSION, "environments": environments})
+    _write_document(
+        path, {"version": CREDENTIALS_VERSION, "environments": environments}
+    )
     return report
 
 
@@ -344,12 +379,16 @@ def _write_document(path: Path, document: dict) -> None:
     try:
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     except OSError as exc:
-        raise CredentialError(f"cannot create credential directory {path.parent}: {exc}") from exc
+        raise CredentialError(
+            f"cannot create credential directory {path.parent}: {exc}"
+        ) from exc
 
     fd = -1
     temporary: str | None = None
     try:
-        fd, temporary = tempfile.mkstemp(prefix=".credentials.", suffix=".tmp", dir=path.parent)
+        fd, temporary = tempfile.mkstemp(
+            prefix=".credentials.", suffix=".tmp", dir=path.parent
+        )
         os.fchmod(fd, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             fd = -1

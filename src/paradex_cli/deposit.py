@@ -108,7 +108,11 @@ def deposit_calls(
                 value,
             )
         )
-    calls.append(DepositCall(encode_token_deposit(token.token, amount_units, l2_recipient), value))
+    calls.append(
+        DepositCall(
+            encode_token_deposit(token.token, amount_units, l2_recipient), value
+        )
+    )
     calls.append(DepositCall(encode_deposit(amount_units, l2_recipient), value))
     return tuple(calls)
 
@@ -236,7 +240,9 @@ def _normalise_l2(address: str) -> str:
 
 def _require_contract(rpc: Any, address: str, label: str) -> None:
     if rpc.get_code(address) in ("0x", "0x0"):
-        raise DepositError(f"no contract code at {address} ({label}); refusing to build a plan")
+        raise DepositError(
+            f"no contract code at {address} ({label}); refusing to build a plan"
+        )
 
 
 def _gas(
@@ -376,7 +382,9 @@ def build_plan(
     asset = asset.lower()
     if asset not in ("auto", "usdc", "eth"):
         raise DepositError(f"unknown asset {asset!r}; expected auto, usdc or eth")
-    if msg_fee_wei is not None and (msg_fee_wei < 0 or msg_fee_wei > MAX_L1_MSG_FEE_WEI):
+    if msg_fee_wei is not None and (
+        msg_fee_wei < 0 or msg_fee_wei > MAX_L1_MSG_FEE_WEI
+    ):
         raise DepositError("message fee must be between 0 and 1 ETH")
 
     l1 = normalise_address(l1_address)
@@ -568,7 +576,11 @@ def build_plan(
         warnings.append("could not read the ETH price; overhead checks were skipped")
     else:
         overhead_usd = overhead_wei / 10**18 * eth_price_usd
-        if min_deposit_usd is not None and amount_usd is not None and amount_usd < min_deposit_usd:
+        if (
+            min_deposit_usd is not None
+            and amount_usd is not None
+            and amount_usd < min_deposit_usd
+        ):
             pct = overhead_usd / amount_usd * 100 if amount_usd else 0.0
             warnings.append(
                 f"deposit is about ${amount_usd:,.2f}; the ${overhead_usd:,.2f} gas and message "
@@ -600,7 +612,9 @@ def build_plan(
         observations={
             "eth_balance_wei": eth_balance,
             "usdc_balance_units": usdc_balance,
-            "usdc_allowance_units": rpc.call_uint(usdc.token, encode_allowance(l1, usdc.bridge)),
+            "usdc_allowance_units": rpc.call_uint(
+                usdc.token, encode_allowance(l1, usdc.bridge)
+            ),
             "usdc_approve_units": target_units if needs_approve else None,
             "base_fee_wei": fees.base_fee_wei,
             "max_fee_per_gas_wei": fees.max_fee_per_gas,

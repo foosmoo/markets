@@ -1,6 +1,6 @@
 # markets
 
-Three Python 3.14 tools, all packages at the repository root (`src/<project>`, tests under `tests/<project>`) sharing one `.venv`.
+Four Python 3.14 tools, all packages at the repository root (`src/<project>`, tests under `tests/<project>`) sharing one `.venv`.
 
 ## Development
 
@@ -11,7 +11,7 @@ make test         # run every project's tests
 make coverage     # per-project line coverage
 ```
 
-CI (`.github/workflows/ci.yml`) runs on Python 3.14 for pull requests and pushes to `develop` and `main`: `make install` + `make test`, a `pre-commit` lint job, and a `pip-audit` job over `requirements.txt`.
+CI runs on Python 3.14 for pull requests and pushes to `develop` and `main`: `make install` + `make test`, a `pre-commit` lint job, plus **bandit** (SAST) and **gitleaks** (secrets, full history). Dependencies are audited with **pip-audit** (`.github/workflows/audit.yml`) on PRs, pushes and a daily schedule. Dependabot alerts and security updates are also enabled.
 
 Install the git hooks once per clone:
 
@@ -21,17 +21,25 @@ pre-commit install
 pre-commit run --all-files
 ```
 
-The hooks are whitespace/EOF/YAML hygiene plus `ruff` (lint). `ruff format` is not enforced yet.
+The hooks are whitespace/EOF/YAML hygiene plus `ruff` (lint) and `ruff format`.
+
+## Testing
+
+`make test` runs the offline suite (unit + integration) for every package.
+`make e2e` runs the opt-in live tests against real services — Paradex **testnet**,
+Binance, Yahoo and the TradingView MCP server — gated by `MARKETS_E2E=1`. The
+manual, human-side journeys are in [`docs/runbooks/`](docs/runbooks/), one
+runbook per project.
 
 ## rebalance-arb
 
-Projects Nasdaq-100 weights at the next quarterly rebalance and flags names with large expected index flows, plus earnings collisions around the trade date. The package lives in `src/rebalance_arb/` and its tests in `tests/rebalance_arb/`.
+Projects Nasdaq-100 weights at the next quarterly rebalance and flags names with large expected index flows, plus earnings collisions around the trade date. The package lives in `src/quant/rebalance_arb/` and its tests in `tests/quant/rebalance_arb/`.
 
 ```bash
 # from the repository root
 make install
-make -C src/rebalance_arb test
-make -C src/rebalance_arb run
+make -C src/quant/rebalance_arb test
+make -C src/quant/rebalance_arb run
 ```
 
 `scanner.py` options (pass via `.venv/bin/rebalance-arb ...` or `python -m rebalance_arb ...`):
@@ -74,16 +82,114 @@ Concrete findings worth keeping:
 
 ## ibp
 
-Slices Binance BTCUSDT 5-minute klines into US, APAC, London, and CME fixing sessions. The package lives in `src/ibp/` and its tests in `tests/ibp/`. Downloaded klines (monthly gzipped CSVs) and run snapshots land in the repository-root `data/`, which is gitignored; override with `IBP_DATA_DIR`.
+Slices Binance BTCUSDT 5-minute klines into US, APAC, London, and CME fixing sessions. The package lives in `src/quant/ibp/` and its tests in `tests/quant/ibp/`. Downloaded klines (monthly gzipped CSVs) and run snapshots land in the repository-root `data/`, which is gitignored; override with `IBP_DATA_DIR`.
 
 ```bash
 # from the repository root
 make install
-make -C src/ibp test
-make -C src/ibp run
+make -C src/quant/ibp test
+make -C src/quant/ibp run
 ```
 
 Only NYSE sessions appear in the daily table: holidays are skipped, 13:00 early closes shorten US_RTH, and each overnight gap runs from the previous NYSE session's close. If that session's klines are incomplete the gap is left blank.
+
+## tvc
+
+A personal, read-only client for the official [TradingView MCP
+server](https://www.tradingview.com/mcp/docs) (`https://mcp.tradingview.com/mcp`).
+It logs in with a TradingView account over OAuth 2.1 — the browser flow, with the
+tokens held in the **OS keyring**, never on disk — and exposes the server's
+read-only tools through a `tvc` CLI. The package lives in
+`src/clients/tvc/` and its tests in `tests/clients/tvc/`.
+
+We *consume* an MCP, not build one, so nothing is named after the protocol; the
+wire work rides on the official MCP Python SDK (`mcp`).
+
+```bash
+# from the repository root
+make install
+make -C src/clients/tvc test
+```
+
+```bash
+.venv/bin/tvc auth login          # opens the browser; tokens -> OS keyring
+.venv/bin/tvc auth status
+.venv/bin/tvc tools list
+.venv/bin/tvc search apple
+.venv/bin/tvc ohlcv NASDAQ:AAPL --interval 1D --count 100
+.venv/bin/tvc technicals NASDAQ:AAPL
+.venv/bin/tvc screener --market america --filters '{"index":"S&P 500"}' --limit 10
+.venv/bin/tvc news NASDAQ:AAPL
+.venv/bin/tvc call mcp-tv-get-economic-calendar --args '{"countries":"US"}'
+.venv/bin/tvc budget config        # plan, AI add-on, cap -> stored locally
+.venv/bin/tvc budget show          # the stored settings, and where the cap came from
+.venv/bin/tvc budget usage         # today's MCP call count against the cap
+.venv/bin/tvc --dry-run ohlcv NASDAQ:AAPL   # print the call; send nothing
+.venv/bin/tvc -H ohlcv NASDAQ:AAPL --count 5  # dates, not epoch seconds
+```
+
+Every command prints a table by default; add `--json` for the raw payload.
+Global flags (`--url`, `--json`, `--daily-cap`, `--dry-run`, `-H/--human`) are accepted
+**before or after** the subcommand. `call <tool> --args <json>` reaches any tool
+the server exposes, so the typed wrappers (`ohlcv`, `search`, `symbol`,
+`technicals`, `screener`, `news`) are a convenience, not a gate.
+
+Notes:
+
+- **Personal use, on demand.** The TradingView terms forbid bulk downloads,
+  storing data into a dataset, automated trading and sharing the data; the tool
+  fetches, prints and discards, and v1 is read-only (no watchlist or alert
+  writes).
+- Call volume counts against the TradingView plan's daily limit, and the wire
+  exposes no balance (the `x-ratelimit-*` headers are a short-window counter).
+  Because the allowance varies by plan and drifts, it is **configured rather
+  than hardcoded**: `tvc budget config` walks through plan → AI add-on →
+  cap override and stores the answer at
+  `$XDG_STATE_HOME/tradingview/budget.json` (`$TRADINGVIEW_STATE_DIR`
+  overrides). The cap resolves as `--daily-cap`, then
+  `$TRADINGVIEW_DAILY_LIMIT`, then that configuration, then 50; `budget show`
+  names the source, and a configuration older than 90 days prints a re-run hint.
+- The CLI records its own calls in the XDG state directory and `budget usage`
+  reports them; warnings at 80% and at the cap go to stderr. The count covers
+  **only calls this package makes**, so treat it as a lower bound.
+- A rate or plan limit returned by the server is reported and exits non-zero
+  rather than retrying.
+- **Exit codes:** `0` on success, `1` for an application error (no credentials, a
+  rejected tool, a rate limit), `2` for a usage error (unknown flag, missing
+  argument).
+- **Credentials are keyed by server URL**, so pointing `--url` somewhere else
+  means logging in again for that endpoint.
+- The budget day is **UTC**, so the count resets at 00:00 UTC — a different
+  calendar day from AEDT, where that is 11:00 local.
+- There is no testnet, so the opt-in live test (`MARKETS_E2E=1`) hits the real
+  account and needs a prior `auth login`. The remaining OAuth and failure paths
+  run offline against loopback fakes.
+
+## risk-metric
+
+Relative Risk Metric analysis: reimplements the saved Pine script "Relative Risk
+Metric" (v502) as a pure function, then sweeps its `offset` and reports the
+metric at each cycle top and low. It runs offline, so the offset can be varied
+freely. The package lives in `src/quant/risk/` and its tests in
+`tests/quant/risk/`.
+
+Price data is **pluggable** via `--source`:
+
+| Source | Symbol form | Notes |
+| --- | --- | --- |
+| `tvc` (default) | `INDEX:BTCUSD` | TradingView MCP; deep history (2009+); needs a login |
+| `binance` | `BTCUSDT` | public REST, no credentials; history starts Aug 2017 |
+| `yahoo` | `BTC-USD` | via yfinance; deep history |
+| `csv` | `--csv PATH` | a `date` column and a `close` (optional OHLCV) |
+
+```bash
+make -C src/quant/risk test
+.venv/bin/risk-metric --source binance --symbol BTCUSDT --offsets 0,242,444,600,800
+.venv/bin/risk-metric --source csv --csv data/btc-weekly.csv --plot risk.png
+```
+
+The metric is defined by the saved script (v502); an opt-in live test
+(`MARKETS_E2E=1`, `--source tvc`) pins this reimplementation against it.
 
 ## paradex-cli
 

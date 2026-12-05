@@ -28,14 +28,20 @@ SELECTOR_ALLOWANCE = "dd62ed3e"  # allowance(address,address)
 SELECTOR_BALANCE_OF = "70a08231"  # balanceOf(address)
 SELECTOR_DECIMALS = "313ce567"  # decimals()
 SELECTOR_DEPOSIT = "e2bbb158"  # deposit(uint256,uint256): legacy / single-token bridge
-SELECTOR_DEPOSIT_TOKEN = "0efe6a8b"  # deposit(address,uint256,uint256): multi-token bridge
-SELECTOR_DEPOSIT_WITH_MESSAGE = "be58b18e"  # depositWithMessage(address,uint256,uint256,uint256[])
+SELECTOR_DEPOSIT_TOKEN = (
+    "0efe6a8b"  # deposit(address,uint256,uint256): multi-token bridge
+)
+SELECTOR_DEPOSIT_WITH_MESSAGE = (
+    "be58b18e"  # depositWithMessage(address,uint256,uint256,uint256[])
+)
 
 _ADDRESS_RE = re.compile(r"^0x[0-9a-fA-F]{40}$")
 
 # LogMessageToL2(address,uint256,uint256,uint256[],uint256,uint256) on the
 # Starknet core contract: the L1->L2 message a deposit emits.
-TOPIC_LOG_MESSAGE_TO_L2 = "0xdb80dd488acf86d17c747445b0eabb5d57c541d3bd7b6b87af987858e5066b2b"
+TOPIC_LOG_MESSAGE_TO_L2 = (
+    "0xdb80dd488acf86d17c747445b0eabb5d57c541d3bd7b6b87af987858e5066b2b"
+)
 
 
 class RpcError(ValueError):
@@ -103,7 +109,9 @@ def encode_deposit_with_message(
     """
     recipient = int(l2_recipient, 16) if isinstance(l2_recipient, str) else l2_recipient
     words = [pad_address(token), pad_uint(amount), pad_uint(recipient)]
-    words.append(pad_uint(128))  # offset to the dynamic array, past the 3 heads + this word
+    words.append(
+        pad_uint(128)
+    )  # offset to the dynamic array, past the 3 heads + this word
     words.append(pad_uint(len(message)))
     words.extend(pad_uint(item) for item in message)
     return "0x" + SELECTOR_DEPOSIT_WITH_MESSAGE + "".join(words)
@@ -117,7 +125,12 @@ def encode_token_deposit(token: str, amount: int, l2_recipient: str | int) -> st
     try both.
     """
     recipient = int(l2_recipient, 16) if isinstance(l2_recipient, str) else l2_recipient
-    return _encode_call(SELECTOR_DEPOSIT_TOKEN, pad_address(token), pad_uint(amount), pad_uint(recipient))
+    return _encode_call(
+        SELECTOR_DEPOSIT_TOKEN,
+        pad_address(token),
+        pad_uint(amount),
+        pad_uint(recipient),
+    )
 
 
 def transaction_detail(rpc: EthRpc, tx_hash: str, head: int) -> dict[str, Any]:
@@ -172,7 +185,7 @@ def transaction_detail(rpc: EthRpc, tx_hash: str, head: int) -> dict[str, Any]:
         topics = log.get("topics") or []
         if topics and str(topics[0]).lower() == TOPIC_LOG_MESSAGE_TO_L2:
             raw = log.get("data", "0x")[2:]
-            words = [int(raw[i:i + 64], 16) for i in range(0, len(raw) - 63, 64)]
+            words = [int(raw[i : i + 64], 16) for i in range(0, len(raw) - 63, 64)]
             # data is [payloadOffset, nonce, fee, ...], so the nonce is word 1
             if len(words) >= 2:
                 nonce = words[1]
@@ -216,7 +229,9 @@ class EthRpc:
     ) -> None:
         self.url = url
         self._owns_client = http_client is None
-        self._client = http_client or httpx.Client(timeout=timeout, follow_redirects=True)
+        self._client = http_client or httpx.Client(
+            timeout=timeout, follow_redirects=True
+        )
         self._request_id = 0
 
     def close(self) -> None:
@@ -232,7 +247,12 @@ class EthRpc:
     def call(self, method: str, params: list[Any] | None = None) -> Any:
         """Issue one JSON-RPC request and return its ``result`` field."""
         self._request_id += 1
-        payload = {"jsonrpc": "2.0", "id": self._request_id, "method": method, "params": params or []}
+        payload = {
+            "jsonrpc": "2.0",
+            "id": self._request_id,
+            "method": method,
+            "params": params or [],
+        }
         try:
             response = self._client.post(self.url, json=payload)
             response.raise_for_status()
@@ -242,7 +262,9 @@ class EthRpc:
         try:
             body = response.json()
         except (json.JSONDecodeError, ValueError) as exc:
-            raise RpcError(f"{method} returned a non-JSON response from {self.url}") from exc
+            raise RpcError(
+                f"{method} returned a non-JSON response from {self.url}"
+            ) from exc
 
         if not isinstance(body, dict):
             raise RpcError(f"{method} returned an unexpected payload: {body!r}")
@@ -261,14 +283,18 @@ class EthRpc:
         return int(self.call("eth_blockNumber"), 16)
 
     def get_balance(self, address: str) -> int:
-        return int(self.call("eth_getBalance", [normalise_address(address), "latest"]), 16)
+        return int(
+            self.call("eth_getBalance", [normalise_address(address), "latest"]), 16
+        )
 
     def get_code(self, address: str) -> str:
         result = self.call("eth_getCode", [normalise_address(address), "latest"])
         return str(result or "0x")
 
     def call_contract(self, to: str, data: str) -> str:
-        result = self.call("eth_call", [{"to": normalise_address(to), "data": data}, "latest"])
+        result = self.call(
+            "eth_call", [{"to": normalise_address(to), "data": data}, "latest"]
+        )
         return str(result or "0x")
 
     def call_uint(self, to: str, data: str) -> int:
@@ -281,7 +307,11 @@ class EthRpc:
             raise RpcError(f"eth_call to {to} returned {result!r}") from exc
 
     def estimate_gas(self, *, sender: str, to: str, data: str, value: int = 0) -> int:
-        tx: dict[str, Any] = {"from": normalise_address(sender), "to": normalise_address(to), "data": data}
+        tx: dict[str, Any] = {
+            "from": normalise_address(sender),
+            "to": normalise_address(to),
+            "data": data,
+        }
         if value:
             tx["value"] = hex(value)
         result = self.call("eth_estimateGas", [tx])
@@ -291,7 +321,12 @@ class EthRpc:
             raise RpcError(f"eth_estimateGas returned {result!r}") from exc
 
     def transaction_count(self, address: str) -> int:
-        return int(self.call("eth_getTransactionCount", [normalise_address(address), "latest"]), 16)
+        return int(
+            self.call(
+                "eth_getTransactionCount", [normalise_address(address), "latest"]
+            ),
+            16,
+        )
 
     def fee_data(self) -> FeeData:
         """Return an EIP-1559 fee snapshot, falling back to legacy gas pricing."""

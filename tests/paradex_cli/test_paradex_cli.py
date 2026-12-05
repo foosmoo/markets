@@ -108,11 +108,15 @@ class FakeClient:
 
 @pytest.fixture
 def ctx(tmp_path):
-    return cli.Context(env="mainnet", credentials_path=tmp_path / "credentials.json", timeout=1.0)
+    return cli.Context(
+        env="mainnet", credentials_path=tmp_path / "credentials.json", timeout=1.0
+    )
 
 
 def store_credentials(ctx, address="0xabc", private_key="0xdef"):
-    creds.save_credential(ctx.credentials_path, ctx.env, Credential(address, private_key))
+    creds.save_credential(
+        ctx.credentials_path, ctx.env, Credential(address, private_key)
+    )
 
 
 def test_format_table_aligns_columns():
@@ -142,15 +146,25 @@ def test_markets_filters_by_kind_and_base(monkeypatch, ctx):
     api = FakeApi(
         markets={
             "results": [
-                {"symbol": "ETH-USD-PERP", "asset_kind": "PERP", "base_currency": "ETH"},
-                {"symbol": "BTC-USD-PERP", "asset_kind": "PERP", "base_currency": "BTC"},
+                {
+                    "symbol": "ETH-USD-PERP",
+                    "asset_kind": "PERP",
+                    "base_currency": "ETH",
+                },
+                {
+                    "symbol": "BTC-USD-PERP",
+                    "asset_kind": "PERP",
+                    "base_currency": "BTC",
+                },
                 {"symbol": "BTC-USD", "asset_kind": "SPOT", "base_currency": "BTC"},
             ]
         }
     )
     monkeypatch.setattr(cli, "make_public_client", lambda env, timeout: api)
 
-    out = cli.cmd_markets(ctx, SimpleNamespace(market=None, kind="PERP", base="BTC", limit=None))
+    out = cli.cmd_markets(
+        ctx, SimpleNamespace(market=None, kind="PERP", base="BTC", limit=None)
+    )
 
     assert [row[0] for row in out.rows] == ["BTC-USD-PERP"]
     assert api.calls == [("markets", None)]
@@ -167,7 +181,9 @@ def test_markets_limit(monkeypatch, ctx):
     )
     monkeypatch.setattr(cli, "make_public_client", lambda env, timeout: api)
 
-    out = cli.cmd_markets(ctx, SimpleNamespace(market=None, kind=None, base=None, limit=1))
+    out = cli.cmd_markets(
+        ctx, SimpleNamespace(market=None, kind=None, base=None, limit=1)
+    )
 
     assert [row[0] for row in out.rows] == ["A-USD-PERP"]
 
@@ -192,14 +208,23 @@ def test_summary_filters_only_apply_to_all(monkeypatch, ctx):
     )
     monkeypatch.setattr(cli, "make_public_client", lambda env, timeout: api)
 
-    out = cli.cmd_summary(ctx, SimpleNamespace(market="ALL", kind="PERP", base="BTC", limit=None))
+    out = cli.cmd_summary(
+        ctx, SimpleNamespace(market="ALL", kind="PERP", base="BTC", limit=None)
+    )
 
-    assert api.calls == [("markets_summary", {"market": "ALL", "asset_kind": "PERP", "base_asset": "BTC"})]
+    assert api.calls == [
+        (
+            "markets_summary",
+            {"market": "ALL", "asset_kind": "PERP", "base_asset": "BTC"},
+        )
+    ]
     assert out.rows[0][0] == "BTC-USD-PERP"
     assert out.rows[0][5] == "1.00%"
 
     api.calls.clear()
-    cli.cmd_summary(ctx, SimpleNamespace(market="BTC-USD-PERP", kind="PERP", base="BTC", limit=None))
+    cli.cmd_summary(
+        ctx, SimpleNamespace(market="BTC-USD-PERP", kind="PERP", base="BTC", limit=None)
+    )
     assert api.calls == [("markets_summary", {"market": "BTC-USD-PERP"})]
 
 
@@ -257,7 +282,9 @@ def test_klines_render_rows(monkeypatch, ctx):
         ),
     )
 
-    assert out.rows == (("1970-01-01 00:00:00Z", "1.0000", "2.0000", "0.5000", "1.5000", "10.00"),)
+    assert out.rows == (
+        ("1970-01-01 00:00:00Z", "1.0000", "2.0000", "0.5000", "1.5000", "10.00"),
+    )
     assert api.calls == [("klines", ("BTC-USD-PERP", "60", 0, 3_600_000))]
 
 
@@ -268,7 +295,9 @@ def test_klines_rejects_reversed_range(monkeypatch, ctx):
     with pytest.raises(ValueError, match="earlier"):
         cli.cmd_klines(
             ctx,
-            SimpleNamespace(market="BTC-USD-PERP", resolution=60, start="2000", end="1000", days=7),
+            SimpleNamespace(
+                market="BTC-USD-PERP", resolution=60, start="2000", end="1000", days=7
+            ),
         )
 
 
@@ -288,7 +317,9 @@ def test_account_summary_uses_authenticated_client(monkeypatch, ctx):
         seq_no=1,
     )
     api = FakeApi(account=summary)
-    monkeypatch.setattr(cli, "make_authenticated_client", lambda env, cred, timeout: FakeClient(api))
+    monkeypatch.setattr(
+        cli, "make_authenticated_client", lambda env, cred, timeout: FakeClient(api)
+    )
 
     out = cli.cmd_account(ctx, SimpleNamespace())
 
@@ -302,12 +333,24 @@ def test_positions_default_to_open_only(monkeypatch, ctx):
     api = FakeApi(
         positions={
             "results": [
-                {"market": "BTC-USD-PERP", "status": "OPEN", "side": "LONG", "size": "1"},
-                {"market": "ETH-USD-PERP", "status": "CLOSED", "side": "SHORT", "size": "2"},
+                {
+                    "market": "BTC-USD-PERP",
+                    "status": "OPEN",
+                    "side": "LONG",
+                    "size": "1",
+                },
+                {
+                    "market": "ETH-USD-PERP",
+                    "status": "CLOSED",
+                    "side": "SHORT",
+                    "size": "2",
+                },
             ]
         }
     )
-    monkeypatch.setattr(cli, "make_authenticated_client", lambda env, cred, timeout: FakeClient(api))
+    monkeypatch.setattr(
+        cli, "make_authenticated_client", lambda env, cred, timeout: FakeClient(api)
+    )
 
     open_only = cli.cmd_positions(ctx, SimpleNamespace(market=None, all=False))
     assert [row[0] for row in open_only.rows] == ["BTC-USD-PERP"]
@@ -326,7 +369,9 @@ def test_orders_are_newest_first(monkeypatch, ctx):
             ]
         }
     )
-    monkeypatch.setattr(cli, "make_authenticated_client", lambda env, cred, timeout: FakeClient(api))
+    monkeypatch.setattr(
+        cli, "make_authenticated_client", lambda env, cred, timeout: FakeClient(api)
+    )
 
     out = cli.cmd_orders(ctx, SimpleNamespace(market=None))
 
@@ -344,9 +389,13 @@ def test_fills_paginate_until_limit(monkeypatch, ctx):
             return {"results": [{"created_at": 2, "market": "B"}], "next": None}
 
     api = PagingApi()
-    monkeypatch.setattr(cli, "make_authenticated_client", lambda env, cred, timeout: FakeClient(api))
+    monkeypatch.setattr(
+        cli, "make_authenticated_client", lambda env, cred, timeout: FakeClient(api)
+    )
 
-    out = cli.cmd_fills(ctx, SimpleNamespace(market=None, limit=5, start=None, end=None))
+    out = cli.cmd_fills(
+        ctx, SimpleNamespace(market=None, limit=5, start=None, end=None)
+    )
 
     assert len(out.rows) == 2
     assert [call[1]["page_size"] for call in api.calls] == [5, 4]
@@ -415,7 +464,9 @@ def test_auth_status_check_failure_sets_exit_code(monkeypatch, ctx):
         def api_client(self):
             raise RuntimeError("boom")
 
-    monkeypatch.setattr(cli, "make_authenticated_client", lambda env, cred, timeout: FailingClient())
+    monkeypatch.setattr(
+        cli, "make_authenticated_client", lambda env, cred, timeout: FailingClient()
+    )
 
     out = cli.cmd_auth_status(ctx, SimpleNamespace(check=True))
 
@@ -547,7 +598,11 @@ def plan_args(**overrides):
 
 
 def install_deposit_fakes(monkeypatch, rpc, config=None, price="1600"):
-    summary = {"results": [{"symbol": "ETH-USD-PERP", "mark_price": price}]} if price else None
+    summary = (
+        {"results": [{"symbol": "ETH-USD-PERP", "mark_price": price}]}
+        if price
+        else None
+    )
     api = FakeApi(config=config or deposit_config())
     if summary is not None:
         api.responses["markets_summary"] = summary
@@ -584,7 +639,9 @@ def test_deposit_plan_reports_a_blocked_plan_with_exit_1(monkeypatch, ctx):
     assert "deposit page" not in out.message  # nothing to sign
 
 
-def test_deposit_plan_warns_when_the_l2_override_differs_from_the_store(monkeypatch, ctx):
+def test_deposit_plan_warns_when_the_l2_override_differs_from_the_store(
+    monkeypatch, ctx
+):
     store_credentials(ctx)
     install_deposit_fakes(monkeypatch, FakeEthRpc())
 
@@ -594,7 +651,9 @@ def test_deposit_plan_warns_when_the_l2_override_differs_from_the_store(monkeypa
     assert any("does not match" in warning for warning in out.data["warnings"])
 
 
-def test_deposit_status_flags_an_undeployed_account_and_lists_transfers(monkeypatch, ctx):
+def test_deposit_status_flags_an_undeployed_account_and_lists_transfers(
+    monkeypatch, ctx
+):
     store_credentials(ctx)
     summary = AccountSummary(
         account="0xabc",
@@ -627,7 +686,9 @@ def test_deposit_status_flags_an_undeployed_account_and_lists_transfers(monkeypa
             ]
         },
     )
-    monkeypatch.setattr(cli, "make_authenticated_client", lambda env, cred, timeout: FakeClient(api))
+    monkeypatch.setattr(
+        cli, "make_authenticated_client", lambda env, cred, timeout: FakeClient(api)
+    )
 
     out = cli.cmd_deposit_status(ctx, SimpleNamespace(limit=5))
 
@@ -709,9 +770,15 @@ def test_deposit_watch_detects_the_credit(monkeypatch, ctx):
             return {"results": [{"id": "t1", "kind": "DEPOSIT"}]}
 
     monkeypatch.setattr(cli, "_sleep", lambda _seconds: None)
-    monkeypatch.setattr(cli, "make_authenticated_client", lambda env, cred, timeout: FakeClient(SequencedApi()))
+    monkeypatch.setattr(
+        cli,
+        "make_authenticated_client",
+        lambda env, cred, timeout: FakeClient(SequencedApi()),
+    )
 
-    out = cli.cmd_deposit_watch(ctx, SimpleNamespace(watch_timeout=30, interval=1, limit=5))
+    out = cli.cmd_deposit_watch(
+        ctx, SimpleNamespace(watch_timeout=30, interval=1, limit=5)
+    )
 
     assert out.exit_code == 0
     assert out.data["landed"] is True
@@ -733,9 +800,15 @@ def test_deposit_watch_times_out(monkeypatch, ctx):
             return {"results": []}
 
     monkeypatch.setattr(cli, "_sleep", lambda _seconds: None)
-    monkeypatch.setattr(cli, "make_authenticated_client", lambda env, cred, timeout: FakeClient(FlatApi()))
+    monkeypatch.setattr(
+        cli,
+        "make_authenticated_client",
+        lambda env, cred, timeout: FakeClient(FlatApi()),
+    )
 
-    out = cli.cmd_deposit_watch(ctx, SimpleNamespace(watch_timeout=0, interval=15, limit=5))
+    out = cli.cmd_deposit_watch(
+        ctx, SimpleNamespace(watch_timeout=0, interval=15, limit=5)
+    )
 
     assert out.exit_code == 1
     assert out.data["landed"] is False
@@ -780,7 +853,6 @@ def test_subcommands_do_not_reset_global_defaults():
 
 
 class FakeReceiptRpc:
-
     def __init__(self, receipts, known=()):
         self.receipts = receipts
         self.known = set(known)
@@ -834,10 +906,15 @@ def test_deposit_page_reports_confirmed_hashes(monkeypatch, ctx):
     monkeypatch.setattr(
         cli,
         "serve_page",
-        lambda html, **kwargs: {"account": "0x1", "txs": [{"label": "deposit USDC", "hash": "0xok"}]},
+        lambda html, **kwargs: {
+            "account": "0x1",
+            "txs": [{"label": "deposit USDC", "hash": "0xok"}],
+        },
     )
     monkeypatch.setattr(
-        cli, "verify_hashes", lambda url, hashes, **kwargs: [{"hash": "0xok", "status": "mined", "block": 7}]
+        cli,
+        "verify_hashes",
+        lambda url, hashes, **kwargs: [{"hash": "0xok", "status": "mined", "block": 7}],
     )
 
     out = cli.cmd_deposit_page(ctx, page_args())
@@ -854,12 +931,17 @@ def test_deposit_page_fails_when_a_hash_is_not_on_chain(monkeypatch, ctx):
     monkeypatch.setattr(
         cli,
         "serve_page",
-        lambda html, **kwargs: {"account": "0x1", "txs": [{"label": "deposit USDC", "hash": "0xdead"}]},
+        lambda html, **kwargs: {
+            "account": "0x1",
+            "txs": [{"label": "deposit USDC", "hash": "0xdead"}],
+        },
     )
     monkeypatch.setattr(
         cli,
         "verify_hashes",
-        lambda url, hashes, **kwargs: [{"hash": "0xdead", "status": "not found", "block": None}],
+        lambda url, hashes, **kwargs: [
+            {"hash": "0xdead", "status": "not found", "block": None}
+        ],
     )
 
     out = cli.cmd_deposit_page(ctx, page_args())
@@ -907,17 +989,33 @@ class FakeChainRpc:
 
 
 def test_deposit_check_reports_bridges_and_exit_code(monkeypatch, ctx):
-    monkeypatch.setattr(cli, "make_public_client", lambda env, timeout: FakeClient(FakeApi(config=deposit_config())))
-    monkeypatch.setattr(cli, "EthRpc", lambda url, timeout: FakeEthRpcContext(FakeChainRpc()))
+    monkeypatch.setattr(
+        cli,
+        "make_public_client",
+        lambda env, timeout: FakeClient(FakeApi(config=deposit_config())),
+    )
+    monkeypatch.setattr(
+        cli, "EthRpc", lambda url, timeout: FakeEthRpcContext(FakeChainRpc())
+    )
     monkeypatch.setattr(
         cli,
         "bridge_health",
-        lambda rpc, token, **kwargs: _health(token.symbol, honest=token.symbol == "ETH"),
+        lambda rpc, token, **kwargs: _health(
+            token.symbol, honest=token.symbol == "ETH"
+        ),
     )
 
-    blocked = cli.cmd_deposit_check(ctx, SimpleNamespace(
-        l1_address=L1_WALLET, usdc_amount="10", eth_amount="0.001", blocks=100, asset="auto", rpc_url=None
-    ))
+    blocked = cli.cmd_deposit_check(
+        ctx,
+        SimpleNamespace(
+            l1_address=L1_WALLET,
+            usdc_amount="10",
+            eth_amount="0.001",
+            blocks=100,
+            asset="auto",
+            rpc_url=None,
+        ),
+    )
 
     assert blocked.exit_code == 1
     assert "USDC blocked" in blocked.message
@@ -925,20 +1023,44 @@ def test_deposit_check_reports_bridges_and_exit_code(monkeypatch, ctx):
     assert blocked.data["usable"] is False
     assert [c["symbol"] for c in blocked.data["checks"]] == ["USDC", "ETH"]
 
-    allowed = cli.cmd_deposit_check(ctx, SimpleNamespace(
-        l1_address=L1_WALLET, usdc_amount="10", eth_amount="0.001", blocks=100, asset="eth", rpc_url=None
-    ))
+    allowed = cli.cmd_deposit_check(
+        ctx,
+        SimpleNamespace(
+            l1_address=L1_WALLET,
+            usdc_amount="10",
+            eth_amount="0.001",
+            blocks=100,
+            asset="eth",
+            rpc_url=None,
+        ),
+    )
     assert allowed.exit_code == 0
 
 
 def test_deposit_check_names_the_notes_it_found(monkeypatch, ctx):
-    monkeypatch.setattr(cli, "make_public_client", lambda env, timeout: FakeClient(FakeApi(config=deposit_config())))
-    monkeypatch.setattr(cli, "EthRpc", lambda url, timeout: FakeEthRpcContext(FakeChainRpc()))
-    monkeypatch.setattr(cli, "bridge_health", lambda rpc, token, **kwargs: _health(token.symbol))
+    monkeypatch.setattr(
+        cli,
+        "make_public_client",
+        lambda env, timeout: FakeClient(FakeApi(config=deposit_config())),
+    )
+    monkeypatch.setattr(
+        cli, "EthRpc", lambda url, timeout: FakeEthRpcContext(FakeChainRpc())
+    )
+    monkeypatch.setattr(
+        cli, "bridge_health", lambda rpc, token, **kwargs: _health(token.symbol)
+    )
 
-    out = cli.cmd_deposit_check(ctx, SimpleNamespace(
-        l1_address=None, usdc_amount="10", eth_amount="0.001", blocks=100, asset="auto", rpc_url=None
-    ))
+    out = cli.cmd_deposit_check(
+        ctx,
+        SimpleNamespace(
+            l1_address=None,
+            usdc_amount="10",
+            eth_amount="0.001",
+            blocks=100,
+            asset="auto",
+            rpc_url=None,
+        ),
+    )
 
     assert "simulations skipped" in out.message
     assert "USDC:" in out.message and "something to note" in out.message
@@ -956,12 +1078,19 @@ def test_deposit_page_explains_a_dropped_transaction(monkeypatch, ctx):
     store_credentials(ctx)
     install_deposit_fakes(monkeypatch, FakeEthRpc())
     monkeypatch.setattr(
-        cli, "serve_page",
-        lambda html, **kwargs: {"account": "0x1", "txs": [{"label": "deposit USDC", "hash": "0xdead"}]},
+        cli,
+        "serve_page",
+        lambda html, **kwargs: {
+            "account": "0x1",
+            "txs": [{"label": "deposit USDC", "hash": "0xdead"}],
+        },
     )
     monkeypatch.setattr(
-        cli, "verify_hashes",
-        lambda url, hashes, **kwargs: [{"hash": "0xdead", "status": "not found", "block": None}],
+        cli,
+        "verify_hashes",
+        lambda url, hashes, **kwargs: [
+            {"hash": "0xdead", "status": "not found", "block": None}
+        ],
     )
 
     out = cli.cmd_deposit_page(ctx, page_args())
@@ -985,9 +1114,15 @@ def test_deposit_watch_ignores_a_pending_deposit(monkeypatch, ctx):
             return {"results": [{"id": "t1", "kind": "DEPOSIT", "status": "AVAILABLE"}]}
 
     monkeypatch.setattr(cli, "_sleep", lambda _seconds: None)
-    monkeypatch.setattr(cli, "make_authenticated_client", lambda env, cred, timeout: FakeClient(PendingApi()))
+    monkeypatch.setattr(
+        cli,
+        "make_authenticated_client",
+        lambda env, cred, timeout: FakeClient(PendingApi()),
+    )
 
-    out = cli.cmd_deposit_watch(ctx, SimpleNamespace(watch_timeout=0, interval=15, limit=5))
+    out = cli.cmd_deposit_watch(
+        ctx, SimpleNamespace(watch_timeout=0, interval=15, limit=5)
+    )
 
     assert out.exit_code == 1
     assert out.data["landed"] is False
@@ -1008,9 +1143,15 @@ def test_deposit_watch_reports_a_deposit_that_already_landed(monkeypatch, ctx):
             return {"results": [{"id": "t1", "kind": "DEPOSIT", "status": "COMPLETED"}]}
 
     monkeypatch.setattr(cli, "_sleep", lambda _seconds: None)
-    monkeypatch.setattr(cli, "make_authenticated_client", lambda env, cred, timeout: FakeClient(LandedApi()))
+    monkeypatch.setattr(
+        cli,
+        "make_authenticated_client",
+        lambda env, cred, timeout: FakeClient(LandedApi()),
+    )
 
-    out = cli.cmd_deposit_watch(ctx, SimpleNamespace(watch_timeout=30, interval=1, limit=5))
+    out = cli.cmd_deposit_watch(
+        ctx, SimpleNamespace(watch_timeout=30, interval=1, limit=5)
+    )
 
     assert out.exit_code == 0
     assert out.data["landed"] is True
@@ -1034,13 +1175,21 @@ def test_deposit_status_can_show_the_l1_wallet(monkeypatch, ctx):
         seq_no=1,
     )
     l2 = FakeApi(account=summary, balances={"results": []}, transfers={"results": []})
-    monkeypatch.setattr(cli, "make_authenticated_client", lambda env, cred, timeout: FakeClient(l2))
     monkeypatch.setattr(
-        cli, "make_public_client", lambda env, timeout: FakeClient(FakeApi(config=deposit_config()))
+        cli, "make_authenticated_client", lambda env, cred, timeout: FakeClient(l2)
     )
-    monkeypatch.setattr(cli, "EthRpc", lambda url, timeout: FakeEthRpcContext(FakeEthRpc()))
+    monkeypatch.setattr(
+        cli,
+        "make_public_client",
+        lambda env, timeout: FakeClient(FakeApi(config=deposit_config())),
+    )
+    monkeypatch.setattr(
+        cli, "EthRpc", lambda url, timeout: FakeEthRpcContext(FakeEthRpc())
+    )
 
-    out = cli.cmd_deposit_status(ctx, SimpleNamespace(limit=5, l1_address=L1_WALLET, rpc_url=None))
+    out = cli.cmd_deposit_status(
+        ctx, SimpleNamespace(limit=5, l1_address=L1_WALLET, rpc_url=None)
+    )
 
     assert "l1 eth    " in out.message or "l1 eth " in out.message
     assert "l1 usdc" in out.message
@@ -1064,7 +1213,9 @@ def test_deposit_status_skips_l1_without_an_address(monkeypatch, ctx):
         seq_no=1,
     )
     api = FakeApi(account=summary, balances={"results": []}, transfers={"results": []})
-    monkeypatch.setattr(cli, "make_authenticated_client", lambda env, cred, timeout: FakeClient(api))
+    monkeypatch.setattr(
+        cli, "make_authenticated_client", lambda env, cred, timeout: FakeClient(api)
+    )
 
     out = cli.cmd_deposit_status(ctx, SimpleNamespace(limit=5))
 
@@ -1096,9 +1247,15 @@ def test_deposit_watch_survives_transient_api_errors(monkeypatch, ctx):
             return {"results": []}
 
     monkeypatch.setattr(cli, "_sleep", lambda _seconds: None)
-    monkeypatch.setattr(cli, "make_authenticated_client", lambda env, cred, timeout: FakeClient(FlakyApi()))
+    monkeypatch.setattr(
+        cli,
+        "make_authenticated_client",
+        lambda env, cred, timeout: FakeClient(FlakyApi()),
+    )
 
-    out = cli.cmd_deposit_watch(ctx, SimpleNamespace(watch_timeout=60, interval=15, limit=5))
+    out = cli.cmd_deposit_watch(
+        ctx, SimpleNamespace(watch_timeout=60, interval=15, limit=5)
+    )
 
     assert out.exit_code == 0
     assert out.data["landed"] is True
@@ -1126,10 +1283,16 @@ def test_deposit_watch_gives_up_after_persistent_errors(monkeypatch, ctx):
             return {"results": []}
 
     monkeypatch.setattr(cli, "_sleep", lambda _seconds: None)
-    monkeypatch.setattr(cli, "make_authenticated_client", lambda env, cred, timeout: FakeClient(BrokenApi()))
+    monkeypatch.setattr(
+        cli,
+        "make_authenticated_client",
+        lambda env, cred, timeout: FakeClient(BrokenApi()),
+    )
 
     with pytest.raises(httpx.ReadTimeout):
-        cli.cmd_deposit_watch(ctx, SimpleNamespace(watch_timeout=600, interval=15, limit=5))
+        cli.cmd_deposit_watch(
+            ctx, SimpleNamespace(watch_timeout=600, interval=15, limit=5)
+        )
 
 
 def test_deposit_status_reports_l1_confirmations_and_message_nonce(monkeypatch, ctx):
@@ -1147,7 +1310,11 @@ def test_deposit_status_reports_l1_confirmations_and_message_nonce(monkeypatch, 
             {
                 "topics": [TOPIC_LOG_MESSAGE_TO_L2],
                 # [payloadOffset, nonce, fee, length]
-                "data": "0x" + word(0x60) + word(34474) + word(200_000_000_000_000) + word(0),
+                "data": "0x"
+                + word(0x60)
+                + word(34474)
+                + word(200_000_000_000_000)
+                + word(0),
             }
         ],
     }
@@ -1168,20 +1335,38 @@ def test_deposit_status_reports_l1_confirmations_and_message_nonce(monkeypatch, 
     api = FakeApi(
         account=summary,
         balances={"results": []},
-        transfers={"results": [{"id": "t1", "kind": "DEPOSIT", "status": "AVAILABLE",
-                                "token": "USDC", "amount": "10", "external_txn_hash": "0xl1tx"}]},
+        transfers={
+            "results": [
+                {
+                    "id": "t1",
+                    "kind": "DEPOSIT",
+                    "status": "AVAILABLE",
+                    "token": "USDC",
+                    "amount": "10",
+                    "external_txn_hash": "0xl1tx",
+                }
+            ]
+        },
     )
-    monkeypatch.setattr(cli, "make_authenticated_client", lambda env, cred, timeout: FakeClient(api))
     monkeypatch.setattr(
-        cli, "make_public_client", lambda env, timeout: FakeClient(FakeApi(config=deposit_config()))
+        cli, "make_authenticated_client", lambda env, cred, timeout: FakeClient(api)
+    )
+    monkeypatch.setattr(
+        cli,
+        "make_public_client",
+        lambda env, timeout: FakeClient(FakeApi(config=deposit_config())),
     )
     monkeypatch.setattr(
         cli,
         "EthRpc",
-        lambda url, timeout: FakeEthRpcContext(FakeEthRpc(head=1000, receipts={"0xl1tx": receipt})),
+        lambda url, timeout: FakeEthRpcContext(
+            FakeEthRpc(head=1000, receipts={"0xl1tx": receipt})
+        ),
     )
 
-    out = cli.cmd_deposit_status(ctx, SimpleNamespace(limit=5, l1_address=L1_WALLET, rpc_url=None))
+    out = cli.cmd_deposit_status(
+        ctx, SimpleNamespace(limit=5, l1_address=L1_WALLET, rpc_url=None)
+    )
 
     assert "L1 CONF" in out.message and "MSG NONCE" in out.message
     assert "34474" in out.message
@@ -1194,10 +1379,14 @@ def test_deposit_status_survives_an_unreachable_rpc(monkeypatch, ctx):
 
     class BrokenRpc:
         def get_balance(self, address):
-            raise httpx.ConnectError("no route", request=httpx.Request("POST", "http://x"))
+            raise httpx.ConnectError(
+                "no route", request=httpx.Request("POST", "http://x")
+            )
 
         def block_number(self):
-            raise httpx.ConnectError("no route", request=httpx.Request("POST", "http://x"))
+            raise httpx.ConnectError(
+                "no route", request=httpx.Request("POST", "http://x")
+            )
 
     summary = AccountSummary(
         account="0xabc",
@@ -1215,16 +1404,34 @@ def test_deposit_status_survives_an_unreachable_rpc(monkeypatch, ctx):
     api = FakeApi(
         account=summary,
         balances={"results": []},
-        transfers={"results": [{"id": "t1", "kind": "DEPOSIT", "status": "AVAILABLE",
-                                "token": "USDC", "amount": "10", "external_txn_hash": "0xl1tx"}]},
+        transfers={
+            "results": [
+                {
+                    "id": "t1",
+                    "kind": "DEPOSIT",
+                    "status": "AVAILABLE",
+                    "token": "USDC",
+                    "amount": "10",
+                    "external_txn_hash": "0xl1tx",
+                }
+            ]
+        },
     )
-    monkeypatch.setattr(cli, "make_authenticated_client", lambda env, cred, timeout: FakeClient(api))
     monkeypatch.setattr(
-        cli, "make_public_client", lambda env, timeout: FakeClient(FakeApi(config=deposit_config()))
+        cli, "make_authenticated_client", lambda env, cred, timeout: FakeClient(api)
     )
-    monkeypatch.setattr(cli, "EthRpc", lambda url, timeout: FakeEthRpcContext(BrokenRpc()))
+    monkeypatch.setattr(
+        cli,
+        "make_public_client",
+        lambda env, timeout: FakeClient(FakeApi(config=deposit_config())),
+    )
+    monkeypatch.setattr(
+        cli, "EthRpc", lambda url, timeout: FakeEthRpcContext(BrokenRpc())
+    )
 
-    out = cli.cmd_deposit_status(ctx, SimpleNamespace(limit=5, l1_address=L1_WALLET, rpc_url=None))
+    out = cli.cmd_deposit_status(
+        ctx, SimpleNamespace(limit=5, l1_address=L1_WALLET, rpc_url=None)
+    )
 
     assert out.exit_code == 0
     assert "L1 detail unavailable" in out.message
@@ -1235,7 +1442,9 @@ def test_deposit_plan_can_set_a_standing_allowance(monkeypatch, ctx):
     store_credentials(ctx)
     install_deposit_fakes(monkeypatch, FakeEthRpc(allowance=0))
 
-    out = cli.cmd_deposit_plan(ctx, plan_args(amount="1.1", allowance="15", max_fee_pct=50))
+    out = cli.cmd_deposit_plan(
+        ctx, plan_args(amount="1.1", allowance="15", max_fee_pct=50)
+    )
 
     assert "approve target 15 USDC" in out.message
     approve = [s for s in out.data["steps"] if s["function"] == "approve"][0]
@@ -1257,8 +1466,18 @@ def test_auth_import_moves_a_dotenv_file_into_the_store(tmp_path, capsys):
     source.chmod(0o664)
     path = tmp_path / "credentials.json"
 
-    rc = cli.main(["--env", "testnet", "--credentials", str(path), "auth", "import",
-                   "--from", str(source)])
+    rc = cli.main(
+        [
+            "--env",
+            "testnet",
+            "--credentials",
+            str(path),
+            "auth",
+            "import",
+            "--from",
+            str(source),
+        ]
+    )
 
     out = capsys.readouterr().out
     assert rc == 0
@@ -1282,7 +1501,9 @@ def test_auth_status_reports_the_l1_address(tmp_path, capsys):
 
 
 def test_plan_defaults_the_l1_address_from_the_store(monkeypatch, ctx):
-    creds.save_credential(ctx.credentials_path, ctx.env, Credential("0xabc", "0xdef", L1_WALLET))
+    creds.save_credential(
+        ctx.credentials_path, ctx.env, Credential("0xabc", "0xdef", L1_WALLET)
+    )
     install_deposit_fakes(monkeypatch, FakeEthRpc())
 
     out = cli.cmd_deposit_plan(ctx, plan_args(l1_address=None, max_fee_pct=50))
@@ -1302,7 +1523,9 @@ def test_auth_import_merges_an_l1_only_file(tmp_path, capsys):
     path = tmp_path / "credentials.json"
     creds.save_credential(path, "mainnet", Credential("0x4079", "0xdead"))
     source = tmp_path / ".env"
-    source.write_text("L1_metamask_eth_address=0x0e0D537566d706353Dcb98Ce9E8706f25A7bd24b\n")
+    source.write_text(
+        "L1_metamask_eth_address=0x0e0D537566d706353Dcb98Ce9E8706f25A7bd24b\n"
+    )
 
     rc = cli.main(["--credentials", str(path), "auth", "import", "--from", str(source)])
 
@@ -1328,13 +1551,29 @@ def test_auth_import_needs_a_stored_credential_to_merge_into(tmp_path, capsys):
 def test_deposit_check_reports_a_chain_mismatch(monkeypatch, ctx):
     config = deposit_config()
     config.l1_chain_id = "11155111"  # testnet config against a mainnet RPC
-    monkeypatch.setattr(cli, "make_public_client", lambda env, timeout: FakeClient(FakeApi(config=config)))
-    monkeypatch.setattr(cli, "EthRpc", lambda url, timeout: FakeEthRpcContext(FakeChainRpc(chain_id=1)))
+    monkeypatch.setattr(
+        cli,
+        "make_public_client",
+        lambda env, timeout: FakeClient(FakeApi(config=config)),
+    )
+    monkeypatch.setattr(
+        cli, "EthRpc", lambda url, timeout: FakeEthRpcContext(FakeChainRpc(chain_id=1))
+    )
 
-    with pytest.raises(ValueError, match="RPC is on chain 1 but mainnet uses chain 11155111"):
-        cli.cmd_deposit_check(ctx, SimpleNamespace(
-            l1_address=None, usdc_amount="10", eth_amount="0.001", blocks=100, asset="auto", rpc_url=None
-        ))
+    with pytest.raises(
+        ValueError, match="RPC is on chain 1 but mainnet uses chain 11155111"
+    ):
+        cli.cmd_deposit_check(
+            ctx,
+            SimpleNamespace(
+                l1_address=None,
+                usdc_amount="10",
+                eth_amount="0.001",
+                blocks=100,
+                asset="auto",
+                rpc_url=None,
+            ),
+        )
 
 
 def test_l1_rpc_defaults_follow_the_environment():
@@ -1346,12 +1585,13 @@ def test_l1_rpc_defaults_follow_the_environment():
     assert cli._rpc_url(testnet, "https://example.invalid") == "https://example.invalid"
 
 
-
 def test_plan_says_how_to_sign_it(monkeypatch, ctx):
     store_credentials(ctx)
     install_deposit_fakes(monkeypatch, FakeEthRpc())
 
-    out = cli.cmd_deposit_plan(ctx, plan_args(amount="1.1", asset="eth", allowance="15", max_fee_pct=50))
+    out = cli.cmd_deposit_plan(
+        ctx, plan_args(amount="1.1", asset="eth", allowance="15", max_fee_pct=50)
+    )
 
     assert "plan only: nothing is signed" in out.message
     assert "deposit page" in out.message
@@ -1372,20 +1612,22 @@ def test_page_port_is_distinct_per_environment(monkeypatch, ctx):
 
     monkeypatch.setattr(cli, "serve_page", capture)
     monkeypatch.setattr(
-        cli, "verify_hashes", lambda url, hashes, **kwargs: [{"hash": "0xok", "status": "mined", "block": 1}]
+        cli,
+        "verify_hashes",
+        lambda url, hashes, **kwargs: [{"hash": "0xok", "status": "mined", "block": 1}],
     )
 
     cli.cmd_deposit_page(ctx, page_args())
-    assert seen["port"] == 8765          # mainnet
+    assert seen["port"] == 8765  # mainnet
     assert "mainnet" in seen["label"]
 
     testnet = replace(ctx, env="testnet")
     cli.cmd_deposit_page(testnet, page_args())
-    assert seen["port"] == 8865          # testnet
+    assert seen["port"] == 8865  # testnet
     assert "testnet" in seen["label"]
 
     cli.cmd_deposit_page(ctx, page_args(port=9999))
-    assert seen["port"] == 9999          # explicit wins
+    assert seen["port"] == 9999  # explicit wins
 
 
 def test_deposit_watch_detects_a_non_usdc_credit(monkeypatch, ctx):
@@ -1398,8 +1640,9 @@ def test_deposit_watch_detects_a_non_usdc_credit(monkeypatch, ctx):
             self.rounds = 0
 
         def fetch_account_summary(self):
-            return SimpleNamespace(account="0xabc",
-                                   status="UNSPECIFIED" if self.rounds < 1 else "ACTIVE")
+            return SimpleNamespace(
+                account="0xabc", status="UNSPECIFIED" if self.rounds < 1 else "ACTIVE"
+            )
 
         def fetch_balances(self):
             if self.rounds < 1:
@@ -1411,9 +1654,15 @@ def test_deposit_watch_detects_a_non_usdc_credit(monkeypatch, ctx):
             return {"results": []}
 
     monkeypatch.setattr(cli, "_sleep", lambda _seconds: None)
-    monkeypatch.setattr(cli, "make_authenticated_client", lambda env, cred, timeout: FakeClient(EthApi()))
+    monkeypatch.setattr(
+        cli,
+        "make_authenticated_client",
+        lambda env, cred, timeout: FakeClient(EthApi()),
+    )
 
-    out = cli.cmd_deposit_watch(ctx, SimpleNamespace(watch_timeout=30, interval=1, limit=5))
+    out = cli.cmd_deposit_watch(
+        ctx, SimpleNamespace(watch_timeout=30, interval=1, limit=5)
+    )
 
     assert out.exit_code == 0
     assert out.data["landed"] is True
@@ -1430,8 +1679,9 @@ def test_deposit_watch_reports_a_deployment_with_no_balance(monkeypatch, ctx):
             self.rounds = 0
 
         def fetch_account_summary(self):
-            return SimpleNamespace(account="0xabc",
-                                   status="UNSPECIFIED" if self.rounds < 1 else "ACTIVE")
+            return SimpleNamespace(
+                account="0xabc", status="UNSPECIFIED" if self.rounds < 1 else "ACTIVE"
+            )
 
         def fetch_balances(self):
             return {"results": []}
@@ -1441,9 +1691,15 @@ def test_deposit_watch_reports_a_deployment_with_no_balance(monkeypatch, ctx):
             return {"results": []}
 
     monkeypatch.setattr(cli, "_sleep", lambda _seconds: None)
-    monkeypatch.setattr(cli, "make_authenticated_client", lambda env, cred, timeout: FakeClient(DeployOnlyApi()))
+    monkeypatch.setattr(
+        cli,
+        "make_authenticated_client",
+        lambda env, cred, timeout: FakeClient(DeployOnlyApi()),
+    )
 
-    out = cli.cmd_deposit_watch(ctx, SimpleNamespace(watch_timeout=30, interval=1, limit=5))
+    out = cli.cmd_deposit_watch(
+        ctx, SimpleNamespace(watch_timeout=30, interval=1, limit=5)
+    )
 
     assert out.data["landed"] is True
     assert "unchanged" in out.message
@@ -1455,22 +1711,50 @@ def test_deposit_watch_reports_a_deployment_with_no_balance(monkeypatch, ctx):
 
 OPTION_MARKETS = {
     "results": [
-        {"symbol": "BTC-USD-11DEC26-55000-C", "asset_kind": "OPTION", "base_currency": "BTC",
-         "quote_currency": "USD", "option_type": "CALL", "strike_price": 55000,
-         "expiry_at": 1796976000000, "price_tick_size": "0.01", "order_size_increment": "0.001",
-         "min_notional": "20", "position_limit": "50", "settlement_currency": "USDC"},
-        {"symbol": "BTC-USD-11DEC26-55000-P", "asset_kind": "OPTION", "base_currency": "BTC",
-         "quote_currency": "USD", "option_type": "PUT", "strike_price": 55000,
-         "expiry_at": 1796976000000, "price_tick_size": "0.01", "order_size_increment": "0.001",
-         "min_notional": "20", "position_limit": "50", "settlement_currency": "USDC"},
+        {
+            "symbol": "BTC-USD-11DEC26-55000-C",
+            "asset_kind": "OPTION",
+            "base_currency": "BTC",
+            "quote_currency": "USD",
+            "option_type": "CALL",
+            "strike_price": 55000,
+            "expiry_at": 1796976000000,
+            "price_tick_size": "0.01",
+            "order_size_increment": "0.001",
+            "min_notional": "20",
+            "position_limit": "50",
+            "settlement_currency": "USDC",
+        },
+        {
+            "symbol": "BTC-USD-11DEC26-55000-P",
+            "asset_kind": "OPTION",
+            "base_currency": "BTC",
+            "quote_currency": "USD",
+            "option_type": "PUT",
+            "strike_price": 55000,
+            "expiry_at": 1796976000000,
+            "price_tick_size": "0.01",
+            "order_size_increment": "0.001",
+            "min_notional": "20",
+            "position_limit": "50",
+            "settlement_currency": "USDC",
+        },
         {"symbol": "BTC-USD-PERP", "asset_kind": "PERP", "base_currency": "BTC"},
     ]
 }
 
 
 def option_list_args(**overrides):
-    values = dict(underlying=None, type=None, expiry=None, min_dte=None, max_dte=None,
-                  strike=None, sort="expiry", limit=40)
+    values = dict(
+        underlying=None,
+        type=None,
+        expiry=None,
+        min_dte=None,
+        max_dte=None,
+        strike=None,
+        sort="expiry",
+        limit=40,
+    )
     values.update(overrides)
     return SimpleNamespace(**values)
 
@@ -1491,7 +1775,11 @@ def test_options_list_filters_and_renders(monkeypatch, ctx):
 
 
 def test_options_list_handles_no_matches(monkeypatch, ctx):
-    monkeypatch.setattr(cli, "make_public_client", lambda env, timeout: FakeClient(FakeApi(markets=OPTION_MARKETS)))
+    monkeypatch.setattr(
+        cli,
+        "make_public_client",
+        lambda env, timeout: FakeClient(FakeApi(markets=OPTION_MARKETS)),
+    )
 
     out = cli.cmd_options_list(ctx, option_list_args(underlying="DOGE"))
 
@@ -1501,7 +1789,11 @@ def test_options_list_handles_no_matches(monkeypatch, ctx):
 
 
 def test_options_list_says_when_truncated(monkeypatch, ctx):
-    monkeypatch.setattr(cli, "make_public_client", lambda env, timeout: FakeClient(FakeApi(markets=OPTION_MARKETS)))
+    monkeypatch.setattr(
+        cli,
+        "make_public_client",
+        lambda env, timeout: FakeClient(FakeApi(markets=OPTION_MARKETS)),
+    )
 
     out = cli.cmd_options_list(ctx, option_list_args(limit=1))
 
@@ -1509,12 +1801,26 @@ def test_options_list_says_when_truncated(monkeypatch, ctx):
 
 
 def test_options_show_renders_greeks_and_an_empty_book(monkeypatch, ctx):
-    summary = {"results": [{
-        "symbol": "BTC-USD-11DEC26-55000-C", "mark_price": "5808.30", "mark_iv": "0.59204",
-        "bid": "", "ask": "", "open_interest": "0", "volume_24h": "0",
-        "underlying_price": "59780.01",
-        "greeks": {"delta": "0.7646", "gamma": "0.000041", "vega": "38.98", "theta": "-68.86"},
-    }]}
+    summary = {
+        "results": [
+            {
+                "symbol": "BTC-USD-11DEC26-55000-C",
+                "mark_price": "5808.30",
+                "mark_iv": "0.59204",
+                "bid": "",
+                "ask": "",
+                "open_interest": "0",
+                "volume_24h": "0",
+                "underlying_price": "59780.01",
+                "greeks": {
+                    "delta": "0.7646",
+                    "gamma": "0.000041",
+                    "vega": "38.98",
+                    "theta": "-68.86",
+                },
+            }
+        ]
+    }
     api = FakeApi(markets=OPTION_MARKETS, markets_summary=summary)
     monkeypatch.setattr(cli, "make_public_client", lambda env, timeout: FakeClient(api))
 
@@ -1523,19 +1829,27 @@ def test_options_show_renders_greeks_and_an_empty_book(monkeypatch, ctx):
     assert "CALL" in out.message
     assert "no book (mark/IV only)" in out.message
     assert "greek delta" in out.message and "0.764600" in out.message
-    assert "59.20%" in out.message          # IV shown as a percentage
+    assert "59.20%" in out.message  # IV shown as a percentage
     assert out.data["summary"]["mark_price"] == "5808.30"
 
 
 def test_options_show_rejects_an_unknown_symbol(monkeypatch, ctx):
-    monkeypatch.setattr(cli, "make_public_client", lambda env, timeout: FakeClient(FakeApi(markets=OPTION_MARKETS)))
+    monkeypatch.setattr(
+        cli,
+        "make_public_client",
+        lambda env, timeout: FakeClient(FakeApi(markets=OPTION_MARKETS)),
+    )
 
     with pytest.raises(ValueError, match="no option market"):
         cli.cmd_options_show(ctx, SimpleNamespace(symbol="BTC-USD-11DEC26-1-C"))
 
 
 def test_options_show_rejects_a_perp_symbol(monkeypatch, ctx):
-    monkeypatch.setattr(cli, "make_public_client", lambda env, timeout: FakeClient(FakeApi(markets=OPTION_MARKETS)))
+    monkeypatch.setattr(
+        cli,
+        "make_public_client",
+        lambda env, timeout: FakeClient(FakeApi(markets=OPTION_MARKETS)),
+    )
 
     with pytest.raises(ValueError, match="no option market"):
         cli.cmd_options_show(ctx, SimpleNamespace(symbol="BTC-USD-PERP"))
@@ -1564,7 +1878,10 @@ def test_write_on_mainnet_is_refused_without_the_flag():
 
 def test_allow_mainnet_permits_the_write():
     """guard-2: with the flag the guard does not block."""
-    assert cli.require_write_permission(_ctx("mainnet"), _write_args(allow_mainnet=True)) is None
+    assert (
+        cli.require_write_permission(_ctx("mainnet"), _write_args(allow_mainnet=True))
+        is None
+    )
 
 
 def test_testnet_writes_need_no_flag():
@@ -1581,6 +1898,7 @@ def test_read_commands_are_not_guarded():
 
 def test_deposit_page_is_guarded_before_any_plan_or_page(monkeypatch, tmp_path, capsys):
     """guard-1/guard-5: refused on mainnet before a plan is built or a page served."""
+
     def forbidden(*_args, **_kwargs):
         raise AssertionError("the guard must refuse before any plan or page")
 
@@ -1589,8 +1907,12 @@ def test_deposit_page_is_guarded_before_any_plan_or_page(monkeypatch, tmp_path, 
 
     rc = cli.main(
         [
-            "--credentials", str(tmp_path / "credentials.json"),
-            "deposit", "page", "--amount", "1",
+            "--credentials",
+            str(tmp_path / "credentials.json"),
+            "deposit",
+            "page",
+            "--amount",
+            "1",
         ]
     )
 
@@ -1601,7 +1923,9 @@ def test_deposit_page_is_guarded_before_any_plan_or_page(monkeypatch, tmp_path, 
 
 def test_allow_mainnet_flag_is_accepted_after_the_subcommand():
     """The flag is on the write command itself, wherever it is written."""
-    args = cli.build_parser().parse_args(["deposit", "page", "--amount", "1", "--allow-mainnet"])
+    args = cli.build_parser().parse_args(
+        ["deposit", "page", "--amount", "1", "--allow-mainnet"]
+    )
 
     assert args.allow_mainnet is True
     assert args.writes is True
@@ -1609,6 +1933,7 @@ def test_allow_mainnet_flag_is_accepted_after_the_subcommand():
 
 def test_testnet_deposit_page_reaches_planning(monkeypatch, tmp_path, capsys):
     """guard-3 at the CLI: a testnet write is not stopped by the guard."""
+
     def reached_planning(*_args, **_kwargs):
         raise ValueError("reached planning")
 
@@ -1616,9 +1941,14 @@ def test_testnet_deposit_page_reaches_planning(monkeypatch, tmp_path, capsys):
 
     rc = cli.main(
         [
-            "--env", "testnet",
-            "--credentials", str(tmp_path / "credentials.json"),
-            "deposit", "page", "--amount", "1",
+            "--env",
+            "testnet",
+            "--credentials",
+            str(tmp_path / "credentials.json"),
+            "deposit",
+            "page",
+            "--amount",
+            "1",
         ]
     )
 
@@ -1628,7 +1958,9 @@ def test_testnet_deposit_page_reaches_planning(monkeypatch, tmp_path, capsys):
 
 def test_read_command_on_mainnet_is_not_guarded(monkeypatch, tmp_path, capsys):
     """guard-4 at the CLI: a mainnet read runs, with no --allow-mainnet."""
-    creds.save_credential(tmp_path / "credentials.json", "mainnet", Credential("0xabc", "0xdef"))
+    creds.save_credential(
+        tmp_path / "credentials.json", "mainnet", Credential("0xabc", "0xdef")
+    )
     summary = AccountSummary(
         account="0xabc",
         initial_margin_requirement="0",
@@ -1662,7 +1994,14 @@ def test_read_command_on_mainnet_is_not_guarded(monkeypatch, tmp_path, capsys):
 def test_auth_migrate_renames_a_v1_store(tmp_path, capsys):
     path = tmp_path / "credentials.json"
     path.write_text(
-        json.dumps({"version": 1, "environments": {"prod": {"l2_address": "0x1", "l2_private_key": "0x2"}}}),
+        json.dumps(
+            {
+                "version": 1,
+                "environments": {
+                    "prod": {"l2_address": "0x1", "l2_private_key": "0x2"}
+                },
+            }
+        ),
         encoding="utf-8",
     )
 
@@ -1676,7 +2015,14 @@ def test_auth_migrate_renames_a_v1_store(tmp_path, capsys):
 def test_auth_migrate_dry_run_reports_without_writing(tmp_path, capsys):
     path = tmp_path / "credentials.json"
     path.write_text(
-        json.dumps({"version": 1, "environments": {"prod": {"l2_address": "0x1", "l2_private_key": "0x2"}}}),
+        json.dumps(
+            {
+                "version": 1,
+                "environments": {
+                    "prod": {"l2_address": "0x1", "l2_private_key": "0x2"}
+                },
+            }
+        ),
         encoding="utf-8",
     )
     before = path.read_text(encoding="utf-8")
@@ -1691,7 +2037,14 @@ def test_auth_migrate_dry_run_reports_without_writing(tmp_path, capsys):
 def test_any_command_reports_a_v1_store_and_points_at_migrate(tmp_path, capsys):
     path = tmp_path / "credentials.json"
     path.write_text(
-        json.dumps({"version": 1, "environments": {"prod": {"l2_address": "0x1", "l2_private_key": "0x2"}}}),
+        json.dumps(
+            {
+                "version": 1,
+                "environments": {
+                    "prod": {"l2_address": "0x1", "l2_private_key": "0x2"}
+                },
+            }
+        ),
         encoding="utf-8",
     )
 
@@ -1703,7 +2056,9 @@ def test_any_command_reports_a_v1_store_and_points_at_migrate(tmp_path, capsys):
 
 def test_readme_documents_naming_migration_and_guard():
     """doc-1: the vocabulary choice, the migration and the guard are documented."""
-    readme = (Path(__file__).resolve().parent.parent.parent / "README.md").read_text(encoding="utf-8")
+    readme = (Path(__file__).resolve().parent.parent.parent / "README.md").read_text(
+        encoding="utf-8"
+    )
 
     assert "mainnet" in readme
     # the choice is explained, including why Paradex and Ethereum disagree
@@ -1733,7 +2088,12 @@ ORDER_ACCOUNT = AccountSummary(
 
 
 def order_market(symbol="BTC-USD-PERP", **overrides):
-    values = dict(symbol=symbol, order_size_increment="0.001", price_tick_size="0.1", min_notional="10")
+    values = dict(
+        symbol=symbol,
+        order_size_increment="0.001",
+        price_tick_size="0.1",
+        min_notional="10",
+    )
     values.update(overrides)
     return values
 
@@ -1741,7 +2101,9 @@ def order_market(symbol="BTC-USD-PERP", **overrides):
 def order_api(**overrides):
     responses = dict(
         markets={"results": [order_market()]},
-        markets_summary={"results": [{"symbol": "BTC-USD-PERP", "mark_price": "50000.0"}]},
+        markets_summary={
+            "results": [{"symbol": "BTC-USD-PERP", "mark_price": "50000.0"}]
+        },
         account=ORDER_ACCOUNT,
         submit_order={"id": "ord-1", "status": "OPEN"},
         order={
@@ -1755,7 +2117,9 @@ def order_api(**overrides):
             "status": "OPEN",
             "instruction": "GTC",
         },
-        onboarding={"address": "0xabc"},  # the key resolves to the account -> main signer
+        onboarding={
+            "address": "0xabc"
+        },  # the key resolves to the account -> main signer
     )
     responses.update(overrides)
     return FakeApi(**responses)
@@ -1776,11 +2140,22 @@ def order_args(**overrides):
 
 
 def install_order_client(monkeypatch, api):
-    monkeypatch.setattr(cli, "make_authenticated_client", lambda env, credential, timeout: FakeClient(api))
+    monkeypatch.setattr(
+        cli,
+        "make_authenticated_client",
+        lambda env, credential, timeout: FakeClient(api),
+    )
 
 
 def order_argv(ctx, *args, env=None, allow_mainnet=False):
-    argv = ["--env", env or ctx.env, "--credentials", str(ctx.credentials_path), "order", *args]
+    argv = [
+        "--env",
+        env or ctx.env,
+        "--credentials",
+        str(ctx.credentials_path),
+        "order",
+        *args,
+    ]
     if allow_mainnet:
         argv.append("--allow-mainnet")
     return argv
@@ -1835,7 +2210,9 @@ def test_plan_and_place_validate_identically(monkeypatch, ctx):
 def test_place_surfaces_api_errors(monkeypatch, ctx, capsys):
     """cli-4: the API error is surfaced verbatim and the exit code is non-zero."""
     store_credentials(ctx)
-    api = order_api(submit_order=httpx.HTTPError("Paradex rejected the order: ORDER_REJECTED"))
+    api = order_api(
+        submit_order=httpx.HTTPError("Paradex rejected the order: ORDER_REJECTED")
+    )
     install_order_client(monkeypatch, api)
 
     rc = cli.main(
@@ -1922,7 +2299,17 @@ def test_plan_and_place_json_are_machine_readable(monkeypatch, ctx, capsys):
 
     rc = cli.main(
         order_argv(
-            ctx, "plan", "--market", "BTC-USD-PERP", "--side", "buy", "--size", "0.01", "--price", "50000", "--json"
+            ctx,
+            "plan",
+            "--market",
+            "BTC-USD-PERP",
+            "--side",
+            "buy",
+            "--size",
+            "0.01",
+            "--price",
+            "50000",
+            "--json",
         )
     )
     assert rc == 0
@@ -1962,7 +2349,17 @@ def test_place_is_guarded_on_mainnet(monkeypatch, ctx, capsys):
 
     rc = cli.main(
         order_argv(
-            ctx, "place", "--market", "BTC-USD-PERP", "--side", "buy", "--size", "0.01", "--price", "50000", env="mainnet"
+            ctx,
+            "place",
+            "--market",
+            "BTC-USD-PERP",
+            "--side",
+            "buy",
+            "--size",
+            "0.01",
+            "--price",
+            "50000",
+            env="mainnet",
         )
     )
 
@@ -1998,7 +2395,9 @@ def test_subkey_reports_no_warning(monkeypatch, ctx):
 
 def test_readme_documents_the_order_commands():
     """doc-1: the order commands, the plan/place split and the key warning are documented."""
-    readme = (Path(__file__).resolve().parent.parent.parent / "README.md").read_text(encoding="utf-8")
+    readme = (Path(__file__).resolve().parent.parent.parent / "README.md").read_text(
+        encoding="utf-8"
+    )
 
     assert "order plan" in readme and "order place" in readme
     assert "limit-only" in readme or "limit" in readme.lower()
@@ -2013,13 +2412,21 @@ def test_readme_documents_the_order_commands():
 
 def test_confirmations_renders_a_mined_number():
     """conf-1."""
-    assert cli._confirmations({"state": "mined", "mined": True, "confirmations": 13}) == "13"
+    assert (
+        cli._confirmations({"state": "mined", "mined": True, "confirmations": 13})
+        == "13"
+    )
 
 
 def test_confirmations_names_a_missing_receipt():
     """conf-2: never call a missing receipt 'not mined'."""
     rendered = cli._confirmations(
-        {"state": "receipt-unavailable", "mined": True, "confirmations": 13, "message_nonce": None}
+        {
+            "state": "receipt-unavailable",
+            "mined": True,
+            "confirmations": 13,
+            "message_nonce": None,
+        }
     )
 
     assert "13" in rendered and "receipt unavailable" in rendered
@@ -2028,8 +2435,16 @@ def test_confirmations_names_a_missing_receipt():
 
 def test_confirmations_renders_pending_and_not_found():
     """conf-3."""
-    assert cli._confirmations({"state": "pending", "mined": False, "confirmations": None}) == "pending"
-    assert cli._confirmations({"state": "not-found", "mined": False, "confirmations": None}) == "not found"
+    assert (
+        cli._confirmations({"state": "pending", "mined": False, "confirmations": None})
+        == "pending"
+    )
+    assert (
+        cli._confirmations(
+            {"state": "not-found", "mined": False, "confirmations": None}
+        )
+        == "not found"
+    )
 
 
 class FakePrunedEthRpc(FakeEthRpc):
@@ -2075,15 +2490,23 @@ def test_deposit_status_marks_a_pruned_receipt(monkeypatch, ctx):
             ]
         },
     )
-    monkeypatch.setattr(cli, "make_authenticated_client", lambda env, cred, timeout: FakeClient(api))
     monkeypatch.setattr(
-        cli, "make_public_client", lambda env, timeout: FakeClient(FakeApi(config=deposit_config()))
+        cli, "make_authenticated_client", lambda env, cred, timeout: FakeClient(api)
     )
     monkeypatch.setattr(
-        cli, "EthRpc", lambda url, timeout: FakeEthRpcContext(FakePrunedEthRpc(head=1000))
+        cli,
+        "make_public_client",
+        lambda env, timeout: FakeClient(FakeApi(config=deposit_config())),
+    )
+    monkeypatch.setattr(
+        cli,
+        "EthRpc",
+        lambda url, timeout: FakeEthRpcContext(FakePrunedEthRpc(head=1000)),
     )
 
-    out = cli.cmd_deposit_status(ctx, SimpleNamespace(limit=5, l1_address=L1_WALLET, rpc_url=None))
+    out = cli.cmd_deposit_status(
+        ctx, SimpleNamespace(limit=5, l1_address=L1_WALLET, rpc_url=None)
+    )
 
     assert "not mined" not in out.message
     assert "receipt unavailable" in out.message
@@ -2093,7 +2516,9 @@ def test_deposit_status_marks_a_pruned_receipt(monkeypatch, ctx):
 
 def test_readme_explains_l1_gating_and_receipts():
     """doc-1."""
-    readme = (Path(__file__).resolve().parent.parent.parent / "README.md").read_text(encoding="utf-8")
+    readme = (Path(__file__).resolve().parent.parent.parent / "README.md").read_text(
+        encoding="utf-8"
+    )
 
     assert "receipt" in readme.lower()
     assert "L1 address" in readme or "--l1-address" in readme
@@ -2230,7 +2655,9 @@ def test_modify_carries_a_client_id(monkeypatch, ctx):
 
 def test_readme_documents_modify_and_wrappers():
     """doc-1."""
-    readme = (Path(__file__).resolve().parent.parent.parent / "README.md").read_text(encoding="utf-8")
+    readme = (Path(__file__).resolve().parent.parent.parent / "README.md").read_text(
+        encoding="utf-8"
+    )
 
     assert "order modify" in readme
     assert "make order-plan" in readme or "order-plan" in readme

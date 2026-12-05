@@ -35,7 +35,7 @@ define run
 	@$(1)
 endef
 
-.PHONY: help help-commands test coverage coverage-html run cli auth auth-check auth-migrate markets summary bbo orderbook klines system \
+.PHONY: help help-commands test coverage coverage-html e2e run cli auth auth-check auth-migrate markets summary bbo orderbook klines system \
         account balances positions orders fills options option \
         order-plan order-place order-modify order-show order-cancel order-cancel-all \
         deposit-check deposit-plan deposit-page deposit-status deposit-watch
@@ -49,6 +49,7 @@ help:
 	@echo "  coverage        line coverage for src/paradex_cli (missing lines shown)"
 	@echo "  coverage-html   write an HTML coverage report"
 	@echo "  run             show the CLI usage"
+	@echo "  e2e             run the live (network) tests"
 	@echo ""
 	@echo "CLI targets (PARADEX_ENV defaults to testnet; override with PARADEX_ENV=mainnet):"
 	@echo "  cli ARGS=\"options list --underlying BTC\"      any invocation"
@@ -189,3 +190,7 @@ deposit-status:
 
 deposit-watch:
 	$(call run,$(CLI) deposit watch$(if $(WATCH_TIMEOUT), --watch-timeout $(WATCH_TIMEOUT))$(if $(INTERVAL), --interval $(INTERVAL))$(if $(LIMIT), --limit $(LIMIT)))
+
+e2e:
+	@test -x "$(PYTHON)" || { echo "no $(PYTHON) — run 'make install' at the repository root first" >&2; exit 1; }
+	@cd $(ROOT) && MARKETS_E2E=1 $(PYTEST_ABS) tests/paradex_cli -m e2e -v

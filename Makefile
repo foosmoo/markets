@@ -6,9 +6,9 @@ PYTHON := $(VENV)/bin/python
 PIP := $(VENV)/bin/pip
 PYTEST := $(VENV)/bin/pytest
 
-PROJECTS := paradex_cli rebalance_arb ibp
+PROJECTS := paradex_cli clients/tvc quant/ibp quant/rebalance_arb quant/risk
 
-.PHONY: help venv install test coverage coverage-html run run-rebalance-arb run-ibp freeze help-commands
+.PHONY: help venv install test coverage coverage-html e2e run run-rebalance-arb run-ibp run-tvc run-risk freeze help-commands
 
 help:
 	@echo "Available targets:"
@@ -16,9 +16,12 @@ help:
 	@echo "  make test           - Run each project's tests"
 	@echo "  make coverage       - Coverage for each project"
 	@echo "  make coverage-html  - Write an HTML coverage report"
+	@echo "  make e2e            - Run the opt-in live (network) tests for each project"
 	@echo "  make run            - Show the Paradex CLI usage"
 	@echo "  make run-rebalance-arb - Run the NDX rebalance scanner"
 	@echo "  make run-ibp        - Run the Binance BTCUSDT session slicer"
+	@echo "  make run-tvc        - Show the tvc (TradingView MCP) client usage"
+	@echo "  make run-risk       - Show the risk-metric (Relative Risk Metric) usage"
 	@echo "  make freeze         - Save exact installed versions to requirements.txt"
 	@echo "  make help-commands  - Point at the Paradex CLI make targets"
 
@@ -41,14 +44,23 @@ coverage:
 coverage-html:
 	@for project in $(PROJECTS); do $(MAKE) -C src/$$project coverage-html || exit 1; done
 
+e2e:
+	@for project in $(PROJECTS); do $(MAKE) -C src/$$project e2e || exit 1; done
+
 run:
 	$(MAKE) -C src/paradex_cli run
 
 run-rebalance-arb:
-	$(MAKE) -C src/rebalance_arb run
+	$(MAKE) -C src/quant/rebalance_arb run
 
 run-ibp:
-	$(MAKE) -C src/ibp run
+	$(MAKE) -C src/quant/ibp run
+
+run-tvc:
+	$(MAKE) -C src/clients/tvc run
+
+run-risk:
+	$(MAKE) -C src/quant/risk run
 
 freeze:
 	$(PIP) freeze > requirements.txt

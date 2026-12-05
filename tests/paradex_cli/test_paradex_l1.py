@@ -59,7 +59,13 @@ class RoutedHttp(FakeHttp):
         self.payloads.append(json)
         value = self.results[json["method"]]
         if value is RPC_ERROR:
-            return FakeResponse({"jsonrpc": "2.0", "id": json["id"], "error": {"code": -32000, "message": "no"}})
+            return FakeResponse(
+                {
+                    "jsonrpc": "2.0",
+                    "id": json["id"],
+                    "error": {"code": -32000, "message": "no"},
+                }
+            )
         return FakeResponse({"jsonrpc": "2.0", "id": json["id"], "result": value})
 
 
@@ -112,7 +118,9 @@ def test_rpc_call_returns_the_result_and_sends_the_method():
 
 
 def test_rpc_errors_are_wrapped_with_the_method_name():
-    http = FakeHttp({"jsonrpc": "2.0", "id": 1, "error": {"code": -32000, "message": "boom"}})
+    http = FakeHttp(
+        {"jsonrpc": "2.0", "id": 1, "error": {"code": -32000, "message": "boom"}}
+    )
     rpc = EthRpc("http://rpc.invalid", http_client=http)
 
     with pytest.raises(RpcError, match="eth_call rejected"):
@@ -141,11 +149,17 @@ def test_fee_data_adds_headroom_over_the_base_fee():
             self.payloads.append(json)
             if json["method"] == "eth_getBlockByNumber":
                 block = {"baseFeePerGas": hex(10 * l1.GWEI)}
-                return FakeResponse({"jsonrpc": "2.0", "id": json["id"], "result": block})
+                return FakeResponse(
+                    {"jsonrpc": "2.0", "id": json["id"], "result": block}
+                )
             if json["method"] == "eth_gasPrice":
-                return FakeResponse({"jsonrpc": "2.0", "id": json["id"], "result": hex(12 * l1.GWEI)})
+                return FakeResponse(
+                    {"jsonrpc": "2.0", "id": json["id"], "result": hex(12 * l1.GWEI)}
+                )
             if json["method"] == "eth_maxPriorityFeePerGas":
-                return FakeResponse({"jsonrpc": "2.0", "id": json["id"], "result": hex(l1.GWEI)})
+                return FakeResponse(
+                    {"jsonrpc": "2.0", "id": json["id"], "result": hex(l1.GWEI)}
+                )
             raise AssertionError(json["method"])
 
     fees = EthRpc("http://rpc.invalid", http_client=FeeHttp({})).fee_data()
@@ -163,23 +177,32 @@ def test_fee_data_falls_back_to_legacy_pricing():
             if json["method"] == "eth_getBlockByNumber":
                 return FakeResponse({"jsonrpc": "2.0", "id": json["id"], "result": {}})
             if json["method"] == "eth_gasPrice":
-                return FakeResponse({"jsonrpc": "2.0", "id": json["id"], "result": hex(7 * l1.GWEI)})
+                return FakeResponse(
+                    {"jsonrpc": "2.0", "id": json["id"], "result": hex(7 * l1.GWEI)}
+                )
             raise AssertionError(json["method"])
 
     fees = EthRpc("http://rpc.invalid", http_client=LegacyHttp({})).fee_data()
 
     assert fees == FeeData(0, 7 * l1.GWEI, 7 * l1.GWEI, 7 * l1.GWEI)
 
+
 def test_negligible_node_tip_is_lifted_to_the_floor():
     class TinyTipHttp(FakeHttp):
         def post(self, url, json):
             if json["method"] == "eth_getBlockByNumber":
                 base = {"baseFeePerGas": hex(10 * l1.GWEI)}
-                return FakeResponse({"jsonrpc": "2.0", "id": json["id"], "result": base})
+                return FakeResponse(
+                    {"jsonrpc": "2.0", "id": json["id"], "result": base}
+                )
             if json["method"] == "eth_gasPrice":
-                return FakeResponse({"jsonrpc": "2.0", "id": json["id"], "result": hex(11 * l1.GWEI)})
+                return FakeResponse(
+                    {"jsonrpc": "2.0", "id": json["id"], "result": hex(11 * l1.GWEI)}
+                )
             if json["method"] == "eth_maxPriorityFeePerGas":
-                return FakeResponse({"jsonrpc": "2.0", "id": json["id"], "result": hex(12_716)})
+                return FakeResponse(
+                    {"jsonrpc": "2.0", "id": json["id"], "result": hex(12_716)}
+                )
             raise AssertionError(json["method"])
 
     fees = EthRpc("http://rpc.invalid", http_client=TinyTipHttp({})).fee_data()
@@ -212,18 +235,23 @@ def test_rpc_call_rejects_a_non_dict_payload():
 
 def test_chain_id_reports_a_malformed_result():
     for bad in ("not-hex", None):
-        rpc = EthRpc("http://rpc.invalid", http_client=FakeHttp({"jsonrpc": "2.0", "id": 1, "result": bad}))
+        rpc = EthRpc(
+            "http://rpc.invalid",
+            http_client=FakeHttp({"jsonrpc": "2.0", "id": 1, "result": bad}),
+        )
         with pytest.raises(RpcError, match="eth_chainId returned"):
             rpc.chain_id()
 
 
 def test_balance_code_and_nonce_reads():
-    http = RoutedHttp({
-        "eth_getBalance": hex(1234),
-        "eth_getCode": "0xabc",
-        "eth_getTransactionCount": hex(7),
-        "eth_blockNumber": hex(999),
-    })
+    http = RoutedHttp(
+        {
+            "eth_getBalance": hex(1234),
+            "eth_getCode": "0xabc",
+            "eth_getTransactionCount": hex(7),
+            "eth_blockNumber": hex(999),
+        }
+    )
     rpc = EthRpc("http://rpc.invalid", http_client=http)
 
     assert rpc.get_balance(L1) == 1234
@@ -258,18 +286,22 @@ def test_estimate_gas_includes_value_only_when_nonzero():
     assert rpc.estimate_gas(sender=L1, to=L1, data="0x00", value=0x10) == 21000
     assert http.payloads[-1]["params"][0]["value"] == hex(0x10)
 
-    bad = EthRpc("http://rpc.invalid", http_client=RoutedHttp({"eth_estimateGas": "nope"}))
+    bad = EthRpc(
+        "http://rpc.invalid", http_client=RoutedHttp({"eth_estimateGas": "nope"})
+    )
     with pytest.raises(RpcError, match="eth_estimateGas returned"):
         bad.estimate_gas(sender=L1, to=L1, data="0x00")
 
 
 def test_fee_data_falls_back_when_priority_fee_is_unsupported():
     base = 10 * l1.GWEI
-    http = RoutedHttp({
-        "eth_getBlockByNumber": {"baseFeePerGas": hex(base)},
-        "eth_gasPrice": hex(12 * l1.GWEI),
-        "eth_maxPriorityFeePerGas": RPC_ERROR,
-    })
+    http = RoutedHttp(
+        {
+            "eth_getBlockByNumber": {"baseFeePerGas": hex(base)},
+            "eth_gasPrice": hex(12 * l1.GWEI),
+            "eth_maxPriorityFeePerGas": RPC_ERROR,
+        }
+    )
 
     fees = EthRpc("http://rpc.invalid", http_client=http).fee_data()
 
@@ -280,11 +312,13 @@ def test_fee_data_falls_back_when_priority_fee_is_unsupported():
 
 def test_fee_data_floors_a_negligible_fallback_priority_fee():
     base = 10 * l1.GWEI
-    http = RoutedHttp({
-        "eth_getBlockByNumber": {"baseFeePerGas": hex(base)},
-        "eth_gasPrice": hex(base + 1),  # 1 wei, below the floor
-        "eth_maxPriorityFeePerGas": RPC_ERROR,
-    })
+    http = RoutedHttp(
+        {
+            "eth_getBlockByNumber": {"baseFeePerGas": hex(base)},
+            "eth_gasPrice": hex(base + 1),  # 1 wei, below the floor
+            "eth_maxPriorityFeePerGas": RPC_ERROR,
+        }
+    )
 
     fees = EthRpc("http://rpc.invalid", http_client=http).fee_data()
 
@@ -366,7 +400,9 @@ def test_transaction_detail_reports_a_missing_transaction():
     """tx-4: neither a receipt nor a transaction."""
     rpc = EthRpc(
         "http://rpc.invalid",
-        http_client=RoutedHttp({"eth_getTransactionReceipt": None, "eth_getTransactionByHash": None}),
+        http_client=RoutedHttp(
+            {"eth_getTransactionReceipt": None, "eth_getTransactionByHash": None}
+        ),
     )
 
     detail = l1.transaction_detail(rpc, "0xdead", head=100)
@@ -379,10 +415,15 @@ def test_transaction_detail_reports_a_missing_transaction():
 def test_transaction_detail_does_not_look_up_a_mined_tx_twice():
     """tx-5: the tx-by-hash fallback is only used when the receipt is absent."""
     http = RoutedHttp(
-        {"eth_getTransactionReceipt": {"blockNumber": hex(1)}, "eth_getTransactionByHash": None}
+        {
+            "eth_getTransactionReceipt": {"blockNumber": hex(1)},
+            "eth_getTransactionByHash": None,
+        }
     )
     rpc = EthRpc("http://rpc.invalid", http_client=http)
 
     l1.transaction_detail(rpc, "0xabc", head=2)
 
-    assert [payload["method"] for payload in http.payloads] == ["eth_getTransactionReceipt"]
+    assert [payload["method"] for payload in http.payloads] == [
+        "eth_getTransactionReceipt"
+    ]

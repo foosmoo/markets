@@ -4,13 +4,19 @@ Guidance for agents working in the `markets` monorepo.
 
 ## Layout
 
-A Python 3.14 monorepo. All three tools are packages at the repository root
-(`src/<project>`, tests under `tests/<project>`) sharing the root `.venv`.
+A Python 3.14 monorepo. Packages live under `src/` and their tests under
+`tests/`, sharing the root `.venv`. Service clients are grouped under
+`src/clients/`; analytics live under `src/quant/`.
 
 - `src/paradex_cli/` — Paradex REST client, deposit planner and limit-order CLI.
-- `src/rebalance_arb/` — NDX rebalance flow scanner.
-- `src/ibp/` — Binance BTCUSDT 5-minute session slicer.
-- `tests/paradex_cli/`, `tests/rebalance_arb/`, `tests/ibp/` — their tests.
+- `src/clients/tvc/` — read-only client for the TradingView MCP server (`tvc`
+  CLI; OAuth login, tokens in the OS keyring).
+- `src/quant/ibp/` — Binance BTCUSDT 5-minute session slicer.
+- `src/quant/rebalance_arb/` — NDX rebalance flow scanner.
+- `src/quant/risk/` — Relative Risk Metric analysis (`risk-metric` CLI) with
+  pluggable price sources (tvc / binance / yahoo / csv).
+- `tests/paradex_cli/`, `tests/clients/tvc/`, `tests/quant/ibp/`,
+  `tests/quant/rebalance_arb/`, `tests/quant/risk/` — their tests.
 
 At the root, `make install` creates `.venv` and installs the packages;
 `make test`, `make coverage` and `make run` aggregate the project targets. Each
@@ -18,6 +24,14 @@ package owns its own targets in `src/<project>/Makefile`; `make -C src/<project>
 help` lists them (`test`, `coverage`, `run`, plus the CLI wrappers for Paradex).
 Coverage lives in `pyproject.toml`. Run project commands from the repository
 root with `make -C`.
+
+## Scratch space
+
+Put throwaway artifacts — research and decision notes, one-off scripts, drafts —
+in `.scratch/` at the repository root, which is gitignored. Keep durable docs in
+`docs/` (`docs/specs/` for specs), and promote an artifact out of `.scratch/`
+into `docs/` if it turns out to be worth keeping. `.scratch/` is per-clone and
+never shared, so nothing there is backed up.
 
 ## Branching and merging
 
@@ -35,6 +49,15 @@ merges it), then open a PR from `develop` into `main` to release.
 - **Merging is a human step.** Agents open pull requests but never merge them; a
   person reviews and merges. This keeps a human in the loop even though no
   approval is required.
+- **Report the PR URL.** After opening a pull request, include its URL in the
+  reply so it can be opened directly.
+- **Keep the description about the change.** Do not add process commentary such
+  as "not merging" or "awaiting merge" to the PR body; the workflow already
+  covers who merges.
+- **After a `develop` → `main` PR merges, fast-forward `develop` back onto
+  `main`** (`git checkout develop && git merge --ff-only main && git push origin
+  develop`) so the two branches stay identical and the next feature branch starts
+  even.
 - Branch protection is not configured (this is a private repo on a plan without
   it), so the rules above are convention, not enforced. Always target `develop`
   for feature PRs explicitly. Because `develop` is the default branch, tooling

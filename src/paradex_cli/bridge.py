@@ -12,11 +12,18 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from paradex_cli.deposit import DEFAULT_MSG_FEE_ETH, BridgeToken, deposit_calls, parse_eth
+from paradex_cli.deposit import (
+    DEFAULT_MSG_FEE_ETH,
+    BridgeToken,
+    deposit_calls,
+    parse_eth,
+)
 from paradex_cli.l1 import encode_allowance, encode_balance_of
 
 # keccak selectors, computed once so this module needs no hashing dependency.
-SELECTOR_MAX_TOTAL_BALANCE = "0x195340751674d780ae5d73ce3af60d7db520303c961a43c646d8567b5a9a1d00"
+SELECTOR_MAX_TOTAL_BALANCE = (
+    "0x195340751674d780ae5d73ce3af60d7db520303c961a43c646d8567b5a9a1d00"
+)
 # getMaxTotalBalance(address token): the per-token cap on the 2.0 multi-token bridge
 SELECTOR_MAX_TOTAL_BALANCE_TOKEN = "0x4baf43da"
 SELECTOR_IDENTIFY = "0xeeb7286636ba1b43ba4e0a58723e3027bb78b28952160fff951e7d2e7cfaeed7"
@@ -77,8 +84,8 @@ def _decode_string(returned: str | None) -> str | None:
     offset = int.from_bytes(raw[:32], "big")
     if offset + 32 > len(raw):
         return None
-    length = int.from_bytes(raw[offset:offset + 32], "big")
-    body = raw[offset + 32:offset + 32 + length]
+    length = int.from_bytes(raw[offset : offset + 32], "big")
+    body = raw[offset + 32 : offset + 32 + length]
     if len(body) != length:
         return None
     return body.decode("utf-8", "replace").strip("\x00").strip()
@@ -88,7 +95,10 @@ def _cap(rpc: Any, address: str, token_address: str | None = None) -> int | None
     """Read the deposit cap: per-token on the 2.0 bridge, global on the ETH one."""
     selectors = []
     if token_address is not None:
-        selectors.append(SELECTOR_MAX_TOTAL_BALANCE_TOKEN + int(token_address, 16).to_bytes(32, "big").hex())
+        selectors.append(
+            SELECTOR_MAX_TOTAL_BALANCE_TOKEN
+            + int(token_address, 16).to_bytes(32, "big").hex()
+        )
     selectors.append(SELECTOR_MAX_TOTAL_BALANCE)
     for selector in selectors:
         try:
@@ -116,7 +126,14 @@ def _deposit_events(rpc: Any, address: str, head: int, blocks: int) -> int | Non
         try:
             logs = rpc.call(
                 "eth_getLogs",
-                [{"address": address, "fromBlock": hex(start), "toBlock": hex(end), "topics": [TOPIC_LOG_DEPOSIT]}],
+                [
+                    {
+                        "address": address,
+                        "fromBlock": hex(start),
+                        "toBlock": hex(end),
+                        "topics": [TOPIC_LOG_DEPOSIT],
+                    }
+                ],
             )
         except Exception:  # noqa: BLE001 - some endpoints refuse log queries
             return None
@@ -154,9 +171,13 @@ def _simulate(
         if (allowance_units or 0) < amount_units:
             return "needs-allowance"
 
-    for call in deposit_calls(token, amount_units, PROBE_L2_RECIPIENT, fee, paraclear=paraclear):
+    for call in deposit_calls(
+        token, amount_units, PROBE_L2_RECIPIENT, fee, paraclear=paraclear
+    ):
         try:
-            rpc.estimate_gas(sender=sender, to=token.bridge, data=call.data, value=call.value_wei)
+            rpc.estimate_gas(
+                sender=sender, to=token.bridge, data=call.data, value=call.value_wei
+            )
             return "ok"
         except Exception:  # noqa: BLE001 - try the next encoding, then give up
             continue
@@ -189,7 +210,9 @@ def bridge_health(
         held_raw = rpc.call_uint(token.token, encode_balance_of(address))
         if sender:
             token_balance_units = rpc.call_uint(token.token, encode_balance_of(sender))
-            allowance_units = rpc.call_uint(token.token, encode_allowance(sender, address))
+            allowance_units = rpc.call_uint(
+                token.token, encode_allowance(sender, address)
+            )
 
     cap_raw = _cap(rpc, address, None if token.native else token.token)
     over_cap = None if cap_raw is None else held_raw >= cap_raw
@@ -211,15 +234,23 @@ def bridge_health(
     if cap_raw is None:
         notes.append("maxTotalBalance() could not be read from this bridge")
     if over_cap:
-        notes.append("the bridge holds at least its maximum total balance, so deposits are disabled")
+        notes.append(
+            "the bridge holds at least its maximum total balance, so deposits are disabled"
+        )
     if events == 0:
-        notes.append(f"no deposit events in the last {blocks:,} blocks (may just be quiet)")
+        notes.append(
+            f"no deposit events in the last {blocks:,} blocks (may just be quiet)"
+        )
     if simulation == "needs-allowance":
-        notes.append("a simulated deposit needs an allowance first, so the bridge was not tested")
+        notes.append(
+            "a simulated deposit needs an allowance first, so the bridge was not tested"
+        )
     if simulation == "insufficient-balance":
         notes.append("the wallet does not hold enough of the token to run the probe")
     if simulation == "insufficient-funds":
-        notes.append("the wallet does not hold enough ETH for the probe amount, fee and gas")
+        notes.append(
+            "the wallet does not hold enough ETH for the probe amount, fee and gas"
+        )
 
     return BridgeHealth(
         symbol=token.symbol,
@@ -229,13 +260,19 @@ def bridge_health(
         amount=amount,
         held_raw=held_raw,
         held_display=(
-            f"{held_raw / 10**18:,.6f} ETH" if token.native else f"{held_raw / 10**decimals:,.6f} {token.symbol}"
+            f"{held_raw / 10**18:,.6f} ETH"
+            if token.native
+            else f"{held_raw / 10**decimals:,.6f} {token.symbol}"
         ),
         cap_raw=cap_raw,
         cap_display=(
             None
             if cap_raw is None
-            else (f"{cap_raw / 10**18:,.4f} ETH" if token.native else f"{cap_raw / 10**decimals:,.2f} {token.symbol}")
+            else (
+                f"{cap_raw / 10**18:,.4f} ETH"
+                if token.native
+                else f"{cap_raw / 10**decimals:,.2f} {token.symbol}"
+            )
         ),
         over_cap=over_cap,
         simulation=simulation,

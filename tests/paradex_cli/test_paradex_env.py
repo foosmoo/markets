@@ -10,7 +10,12 @@ import pytest
 
 from paradex_cli import cli
 from paradex_cli import credentials as creds
-from paradex_cli.credentials import Credential, CredentialError, DEFAULT_ENV, VALID_ENVIRONMENTS
+from paradex_cli.credentials import (
+    Credential,
+    CredentialError,
+    DEFAULT_ENV,
+    VALID_ENVIRONMENTS,
+)
 
 
 def test_mainnet_is_the_environment_name(monkeypatch):
@@ -71,7 +76,9 @@ def test_normalise_env_trims_and_lowercases():
     assert creds.normalise_env("testnet") == "testnet"
 
 
-def test_main_builds_the_context_from_the_resolved_environment(tmp_path, monkeypatch, capsys):
+def test_main_builds_the_context_from_the_resolved_environment(
+    tmp_path, monkeypatch, capsys
+):
     """The resolution is wired into main, not just available as a helper."""
     path = tmp_path / "credentials.json"
     creds.save_credential(path, "testnet", Credential("0xabc", "0xdef"))
