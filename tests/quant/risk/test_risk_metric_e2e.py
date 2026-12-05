@@ -1,7 +1,7 @@
-"""Opt-in live check: the reimplementation matches the Pine script's own output.
+"""Opt-in live check: the quant.risk metric matches the Pine script's output.
 
-Requires ``MARKETS_E2E=1`` and a prior ``tvc auth login``. Read-only, and
-only two calls (one OHLCV fetch, one indicator run).
+Requires ``MARKETS_E2E=1`` and a prior ``tvc auth login``. Read-only, and only
+two calls (one OHLCV fetch via the tvc source, one indicator run).
 """
 
 from __future__ import annotations
@@ -11,14 +11,17 @@ import asyncio
 import pytest
 
 from tests.e2e_gate import LIVE
-from clients.tvc import auth, risk_metric
-from clients.tvc.client import call_tool, structured_content
+from quant.risk import report
+from quant.risk.metric import DEFAULT_OFFSET, relative_risk_metric
+from quant.risk.sources.tvc import TvcSource
 
 pytestmark = LIVE
 
 
-@pytest.fixture(scope="module")
-def server_url() -> str:
+def test_reimplementation_matches_the_script() -> None:
+    from clients.tvc import auth
+    from clients.tvc.client import call_tool, structured_content
+
     url = auth.DEFAULT_SERVER_URL
     try:
         logged_in = auth.has_tokens(url)
@@ -26,22 +29,16 @@ def server_url() -> str:
         logged_in = False
     if not logged_in:
         pytest.skip("not logged in; run `tvc auth login` first")
-    return url
 
-
-def test_reimplementation_matches_the_script(server_url: str) -> None:
-    bars = risk_metric.fetch_ohlcv(
-        "INDEX:BTCUSD", interval="1W", count=1000, url=server_url
-    )
-    closes = [bar.close for bar in bars]
-    mine = risk_metric.relative_risk_metric(closes, offset=risk_metric.DEFAULT_OFFSET)
+    bars = TvcSource(url=url).candles("INDEX:BTCUSD", interval="1W", count=1000)
+    mine = relative_risk_metric([bar.close for bar in bars], offset=DEFAULT_OFFSET)
 
     result = asyncio.run(
         call_tool(
-            server_url,
+            url,
             "mcp-tv-run-pine-indicator",
             {
-                "script_id": risk_metric.SCRIPT_ID,
+                "script_id": report.SCRIPT_ID,
                 "symbol": "INDEX:BTCUSD",
                 "timeframe": "1W",
                 "return_bars": 10,
@@ -56,11 +53,11 @@ def test_reimplementation_matches_the_script(server_url: str) -> None:
     script_metric = payload["values"]["plots"]["plot_0"]
     index = {bar.t: i for i, bar in enumerate(bars)}
     compared = 0
-    for stamp, script_value in zip(stamps, script_metric):
+    for stamp, value in zip(stamps, script_metric):
         i = index.get(int(stamp))
         # Skip the last, still-forming bar: it moves between the two calls.
-        if i is None or i == len(bars) - 1 or mine[i] is None or script_value is None:
+        if i is None or i == len(bars) - 1 or mine[i] is None or value is None:
             continue
-        assert mine[i] == pytest.approx(script_value, abs=1e-6)
+        assert mine[i] == pytest.approx(value, abs=1e-6)
         compared += 1
     assert compared >= 8, "not enough overlapping bars to validate the metric"

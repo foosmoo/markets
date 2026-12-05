@@ -165,6 +165,32 @@ Notes:
   account and needs a prior `auth login`. The remaining OAuth and failure paths
   run offline against loopback fakes.
 
+## risk-metric
+
+Relative Risk Metric analysis: reimplements the saved Pine script "Relative Risk
+Metric" (v502) as a pure function, then sweeps its `offset` and reports the
+metric at each cycle top and low. It runs offline, so the offset can be varied
+freely. The package lives in `src/quant/risk/` and its tests in
+`tests/quant/risk/`.
+
+Price data is **pluggable** via `--source`:
+
+| Source | Symbol form | Notes |
+| --- | --- | --- |
+| `tvc` (default) | `INDEX:BTCUSD` | TradingView MCP; deep history (2009+); needs a login |
+| `binance` | `BTCUSDT` | public REST, no credentials; history starts Aug 2017 |
+| `yahoo` | `BTC-USD` | via yfinance; deep history |
+| `csv` | `--csv PATH` | a `date` column and a `close` (optional OHLCV) |
+
+```bash
+make -C src/quant/risk test
+.venv/bin/risk-metric --source binance --symbol BTCUSDT --offsets 0,242,444,600,800
+.venv/bin/risk-metric --source csv --csv data/btc-weekly.csv --plot risk.png
+```
+
+The metric is defined by the saved script (v502); an opt-in live test
+(`MARKETS_E2E=1`, `--source tvc`) pins this reimplementation against it.
+
 ## paradex-cli
 
 Command-line client for the [Paradex](https://app.paradex.trade) REST API, built on the official `paradex-py` SDK. It covers public market data and the account data behind an L2 key, and — since the order lifecycle landed — places and cancels **limit** orders. Writes refuse mainnet without `--allow-mainnet`.
