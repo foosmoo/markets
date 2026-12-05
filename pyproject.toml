@@ -13,10 +13,11 @@ paradex-cli = "paradex_cli.cli:main"
 rebalance-arb = "rebalance_arb.scanner:main"
 ibp = "ibp.btc_slicer:main"
 tvc = "clients.tvc.cli:main"
+risk-metric = "quant.risk.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["paradex_cli*", "clients*", "rebalance_arb*", "ibp*"]
+include = ["paradex_cli*", "clients*", "quant*", "rebalance_arb*", "ibp*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -1,0 +1,106 @@
+"""The risk-metric CLI: parsing, source dispatch, output, exit codes."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from quant.risk import cli
+from quant.risk.candles import Bar
+
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+def _bars(count: int = 60) -> list[Bar]:
+    return [
+        Bar(
+            t=1_500_000_000 + i * 604_800,
+            open=100.0 + i,
+            high=100.0 + i,
+            low=100.0 + i,
+            close=100.0 + i,
+            volume=0.0,
+        )
+        for i in range(count)
+    ]
+
+
+class _FakeSource:
+    name = "fake"
+
+    def candles(self, symbol, *, interval, count):
+        return _bars()
+
+
+def test_parser_defaults() -> None:
+    args = cli.build_parser().parse_args([])
+    assert args.source == "tvc"
+    assert args.symbol == "INDEX:BTCUSD"
+    assert args.interval == "1W"
+
+
+def test_parser_accepts_each_source() -> None:
+    for name in ("tvc", "binance", "yahoo", "csv"):
+        assert cli.build_parser().parse_args(["--source", name]).source == name
+
+
+def test_run_dispatches_to_the_chosen_source(monkeypatch, capsys) -> None:
+    seen: dict = {}
+
+    class FakeSource(_FakeSource):
+        def candles(self, symbol, *, interval, count):
+            seen.update(symbol=symbol, interval=interval, count=count)
+            return _bars()
+
+    def build(name, **kwargs):
+        seen.update(source=name, **kwargs)
+        return FakeSource()
+
+    monkeypatch.setattr(cli, "build_source", build)
+    assert (
+        cli.run(source="binance", symbol="X", interval="1D", count=5, offsets=[242])
+        == 0
+    )
+    assert seen["source"] == "binance"
+    assert seen["symbol"] == "X" and seen["interval"] == "1D" and seen["count"] == 5
+    assert "o242" in capsys.readouterr().out
+
+
+def test_run_json_output(monkeypatch, capsys) -> None:
+    monkeypatch.setattr(cli, "build_source", lambda name, **kw: _FakeSource())
+    assert cli.run(symbol="X", offsets=[242], as_json=True) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["symbol"] == "X" and payload["bars"] == 60
+
+
+def test_run_writes_a_plot(monkeypatch, tmp_path) -> None:
+    pytest.importorskip("matplotlib")
+    monkeypatch.setattr(cli, "build_source", lambda name, **kw: _FakeSource())
+    out = tmp_path / "r.png"
+    assert cli.run(symbol="X", offsets=[242], plot=str(out)) == 0
+    assert out.exists()
+
+
+def test_run_with_the_csv_source_offline(capsys) -> None:
+    assert (
+        cli.run(source="csv", csv_path=str(FIXTURES / "btc_weekly.csv"), offsets=[242])
+        == 0
+    )
+    assert "o242" in capsys.readouterr().out
+
+
+def test_main_reads_the_mcp_url_env(monkeypatch) -> None:
+    seen: dict = {}
+    monkeypatch.setenv("TRADINGVIEW_MCP_URL", "http://example/mcp")
+    monkeypatch.setattr(cli, "run", lambda **kwargs: seen.update(kwargs) or 0)
+    assert cli.main(["--source", "tvc"]) == 0
+    assert seen["url"] == "http://example/mcp"
+
+
+def test_main_parses_offsets(monkeypatch) -> None:
+    seen: dict = {}
+    monkeypatch.setattr(cli, "run", lambda **kwargs: seen.update(kwargs) or 0)
+    assert cli.main(["--offsets", "10, 20 ,30"]) == 0
+    assert seen["offsets"] == [10, 20, 30]

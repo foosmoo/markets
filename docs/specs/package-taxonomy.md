@@ -3,7 +3,7 @@
 - **Slug:** package-taxonomy
 - **Project:** monorepo (all packages)
 - **Date:** 2026-12-05
-- **Status:** approved
+- **Status:** building — Stage A merged (#45); Stage B in review; Stage C pending.
 
 ## Request
 
@@ -111,24 +111,24 @@ Source tags: `B1`-`B8` = TDD baseline, `PRJ-*` = project-mandatory (`AGENTS.md`)
 
 | ID | Criterion (Given/When/Then) | Source | Test | Status |
 | --- | --- | --- | --- | --- |
-| layout-1 | Given the tree, when inspected, then the client is under `src/clients/tvc/` and its tests under `tests/clients/tvc/`, and nothing is tracked under `src/tradingview/`. | X | `git ls-files` check | pending |
-| layout-2 | Given the source, when searched, then no `import tradingview` / `from tradingview` remains; internal imports are `clients.tvc.*`. | X | grep + suite imports | pending |
-| pkg-1 | Given the package, when installed, then the `tvc` console script and `python -m clients.tvc` both run, and **no `tradingview` script is exposed**. | B5, PRJ-exec | `test_packaging.py` | pending |
-| pkg-2 | Given `pyproject.toml`, when inspected, then `packages.find` includes `clients*` and coverage includes `src/clients/tvc`. | B5 | `test_packaging.py` | pending |
-| tool-1 | Given the root and package `Makefile`s, when `make test`/`coverage`/`run` run, then they target the new paths and pass. | B5 | `make test`, `make -C src/clients/tvc test` | pending |
-| doc-1 | Given README and `AGENTS.md`, when read, then they describe the `clients`/`quant` split and the `tvc` name. | X | manual review | pending |
-| suite-1 | Given the rename, when the suite runs, then the same behaviour is covered (no test weakened or removed). | B5 | `make test` counts unchanged | pending |
+| layout-1 | Given the tree, when inspected, then the client is under `src/clients/tvc/` and its tests under `tests/clients/tvc/`, and nothing is tracked under `src/tradingview/`. | X | `git ls-files` check | pass |
+| layout-2 | Given the source, when searched, then no `import tradingview` / `from tradingview` remains; internal imports are `clients.tvc.*`. | X | grep + suite imports | pass |
+| pkg-1 | Given the package, when installed, then the `tvc` console script and `python -m clients.tvc` both run, and **no `tradingview` script is exposed**. | B5, PRJ-exec | `test_packaging.py` | pass |
+| pkg-2 | Given `pyproject.toml`, when inspected, then `packages.find` includes `clients*` and coverage includes `src/clients/tvc`. | B5 | `test_packaging.py` | pass |
+| tool-1 | Given the root and package `Makefile`s, when `make test`/`coverage`/`run` run, then they target the new paths and pass. | B5 | `make test`, `make -C src/clients/tvc test` | pass |
+| doc-1 | Given README and `AGENTS.md`, when read, then they describe the `clients`/`quant` split and the `tvc` name. | X | manual review | pass |
+| suite-1 | Given the rename, when the suite runs, then the same behaviour is covered (no test weakened or removed). | B5 | `make test` counts unchanged | pass |
 
 ### Stage B — `quant.risk` with pluggable sources
 
 | ID | Criterion (Given/When/Then) | Source | Test | Status |
 | --- | --- | --- | --- | --- |
-| risk-1 | Given each `--source` (tvc, binance, yahoo, csv), when the same symbol/interval is requested, then it yields bars and the metric is computed identically from them. | B1, X | `test_sources.py` (stubbed), `test_cli.py` | pending |
-| risk-2 | Given the metric math, when run against the Pine script, then it matches to floating-point precision on closed bars. | B1, PRJ-e2e | `test_risk_metric_e2e.py` | pending |
-| risk-3 | Given a source that fails or returns nothing, when `risk-metric` runs, then it exits non-zero with a clear message and **does not substitute** another source's data. | B3, PRJ-degraded | `test_degraded_paths.py` | pending |
-| risk-4 | Given the `tvc` source is unused, when the package is imported and the other sources run, then `clients.tvc` is not imported (the MCP dependency is lazy). | B1, X | `test_sources.py` | pending |
-| risk-5 | Given `quant.risk`, when installed, then `risk-metric` (console script) and `python -m quant.risk` both run. | B5, PRJ-exec | `test_packaging.py` | pending |
-| risk-6 | Given the offset sweep and cycle readings, when run on a fixed series, then the tables and `--json` shape are stable. | B1, B6 | `test_report.py` | pending |
+| risk-1 | Given each `--source` (tvc, binance, yahoo, csv), when the same symbol/interval is requested, then it yields bars and the metric is computed identically from them. | B1, X | `test_sources.py` (stubbed), `test_cli.py` | pass |
+| risk-2 | Given the metric math, when run against the Pine script, then it matches to floating-point precision on closed bars. | B1, PRJ-e2e | `test_risk_metric_e2e.py` | pass |
+| risk-3 | Given a source that fails or returns nothing, when `risk-metric` runs, then it exits non-zero with a clear message and **does not substitute** another source's data. | B3, PRJ-degraded | `test_degraded_paths.py` | pass |
+| risk-4 | Given the `tvc` source is unused, when the package is imported and the other sources run, then `clients.tvc` is not imported (the MCP dependency is lazy). | B1, X | `test_sources.py` | pass |
+| risk-5 | Given `quant.risk`, when installed, then `risk-metric` (console script) and `python -m quant.risk` both run. | B5, PRJ-exec | `test_packaging.py` | pass |
+| risk-6 | Given the offset sweep and cycle readings, when run on a fixed series, then the tables and `--json` shape are stable. | B1, B6 | `test_report.py` | pass |
 
 ### Stage C — move `ibp` and `rebalance_arb` under `quant`
 
@@ -177,10 +177,21 @@ Source tags: `B1`-`B8` = TDD baseline, `PRJ-*` = project-mandatory (`AGENTS.md`)
 
 | ID | Evidence | Result |
 | --- | --- | --- |
-| (pending build) | | |
+| Stage A (layout-1/2, pkg-1/2, tool-1, doc-1, suite-1) | PR #45. `make test` 456 passed / 10 skipped; no `tradingview` console script and `import tradingview` fails; `make -C src/clients/tvc coverage` 89%; `pre-commit` clean. | pass |
+| Stage B (risk-1..risk-6) | `make test` 478 passed / 10 skipped (clients/tvc 90, quant/risk 43); `make -C src/quant/risk coverage` 93%; the opt-in live test (`MARKETS_E2E=1`) matches the script; `pre-commit` clean. `risk-4` proven by a subprocess asserting `clients.tvc` is absent from `sys.modules` after building a non-tvc source. | pass |
+| suite (A + B) | No test removed: the client's `risk_metric` tests moved to `tests/quant/risk` and pass; total grew 456 → 478. | pass |
 
 ## Build log
 
 - Phase 1-2: framed after confirming the OS/PyPI `tradingview` clash; agreed the
   pragmatic two-group split, `quant` as the analytics parent, `tvc` as the client
-  name, and pluggable risk sources. Spec gate pending.
+  name, and pluggable risk sources.
+- Stage A (#45): `git mv src/tradingview src/clients/tvc`, line-anchored import
+  rewrite, `pyproject`/Makefiles/docs/tests updated. Kept the service identity
+  (keyring service, state dir, server URL) so no re-login is forced.
+- Stage B: split the monolith into `quant.risk.metric` (pure math),
+  `candles` (Bar + `Source` protocol), `report` (sweep/cycle readings/overlay)
+  and `sources/{tvc,binance,yahoo,csv}` behind `build_source`, which imports only
+  the chosen source. `risk-metric` console script + `python -m quant.risk`.
+  `clients.tvc` no longer holds the analysis.
+- Stage C (pending): move `ibp` and `rebalance_arb` under `src/quant/`.
