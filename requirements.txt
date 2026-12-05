@@ -12,6 +12,9 @@ quickjs==1.19.4
 # keyring stores the OAuth tokens in the OS keyring, never in plaintext.
 mcp==2.3.0
 keyring==25.7.0
+# Plotting for `tradingview.risk_metric` (offset/cycle overlay). Imported
+# lazily, so the analysis runs without it; only `--plot` needs it.
+matplotlib==3.11.2
 
 # rebalance-arb
 pandas==3.1.2
