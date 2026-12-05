@@ -1,10 +1,10 @@
-# tradingview targets. Run from the repository root:
-#     make -C src/tradingview <target>
+# tvc targets. Run from the repository root:
+#     make -C src/clients/tvc <target>
 #
 # The package lives in this directory; the virtualenv is the monorepo root's.
 # OAuth tokens live in the OS keyring, never in a file.
 
-ROOT ?= ../..
+ROOT ?= ../../..
 VENV ?= $(ROOT)/.venv
 VENV_ABS := $(abspath $(VENV))
 PYTHON ?= $(VENV_ABS)/bin/python
@@ -20,11 +20,11 @@ endef
 .PHONY: help test coverage coverage-html e2e run risk-metric
 
 help:
-	@echo "tradingview targets. Run from the repository root:"
-	@echo "    make -C src/tradingview <target>"
+	@echo "tvc targets. Run from the repository root:"
+	@echo "    make -C src/clients/tvc <target>"
 	@echo ""
-	@echo "  test            run tests/tradingview"
-	@echo "  coverage        line coverage for src/tradingview"
+	@echo "  test            run tests/clients/tvc"
+	@echo "  coverage        line coverage for src/clients/tvc"
 	@echo "  coverage-html   write an HTML coverage report"
 	@echo "  run             show the CLI usage"
 	@echo "  risk-metric     Relative Risk Metric offset sweep (INDEX:BTCUSD)"
@@ -34,21 +34,21 @@ help:
 
 test:
 	@test -x "$(PYTHON)" || { echo "no $(PYTHON) — run 'make install' at the repository root first" >&2; exit 1; }
-	@cd $(ROOT) && $(PYTEST_ABS) tests/tradingview -v
+	@cd $(ROOT) && $(PYTEST_ABS) tests/clients/tvc -v
 
 coverage:
 	@test -x "$(PYTHON)" || { echo "no $(PYTHON) — run 'make install' at the repository root first" >&2; exit 1; }
-	@cd $(ROOT) && $(PYTEST_ABS) tests/tradingview --cov=src/tradingview --cov-report=term-missing
+	@cd $(ROOT) && $(PYTEST_ABS) tests/clients/tvc --cov=src/clients/tvc --cov-report=term-missing
 
 coverage-html:
-	@cd $(ROOT) && $(PYTEST_ABS) tests/tradingview --cov=src/tradingview --cov-report=html
+	@cd $(ROOT) && $(PYTEST_ABS) tests/clients/tvc --cov=src/clients/tvc --cov-report=html
 
 run:
-	$(call run,$(PYTHON) -m tradingview --help)
+	$(call run,$(PYTHON) -m clients.tvc --help)
 
 risk-metric:
-	$(call run,$(PYTHON) -m tradingview.risk_metric --symbol INDEX:BTCUSD)
+	$(call run,$(PYTHON) -m clients.tvc.risk_metric --symbol INDEX:BTCUSD)
 
 e2e:
 	@test -x "$(PYTHON)" || { echo "no $(PYTHON) — run 'make install' at the repository root first" >&2; exit 1; }
-	@cd $(ROOT) && MARKETS_E2E=1 $(PYTEST_ABS) tests/tradingview -m e2e -v
+	@cd $(ROOT) && MARKETS_E2E=1 $(PYTEST_ABS) tests/clients/tvc -m e2e -v

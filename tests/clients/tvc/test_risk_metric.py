@@ -12,8 +12,8 @@ import math
 
 import pytest
 
-from tradingview import risk_metric
-from tradingview.risk_metric import Bar, RiskMetricError
+from clients.tvc import risk_metric
+from clients.tvc.risk_metric import Bar, RiskMetricError
 
 
 def _bars(closes, start: int = 1_500_000_000) -> list[Bar]:
@@ -172,7 +172,7 @@ def test_fetch_ohlcv_defaults_to_the_client(monkeypatch) -> None:
         body = {"success": True, "bars": [{"t": 1, "o": 1, "h": 2, "l": 1, "c": 3}]}
         return CallToolResult(content=[TextContent(type="text", text=json.dumps(body))])
 
-    monkeypatch.setattr("tradingview.client.call_tool", fake_call_tool)
+    monkeypatch.setattr("clients.tvc.client.call_tool", fake_call_tool)
     bars = risk_metric.fetch_ohlcv("X", url="http://mcp", limit=7)
     assert bars[0].close == 3.0
     assert seen["tool"] == "mcp-tv-get-ohlcv"

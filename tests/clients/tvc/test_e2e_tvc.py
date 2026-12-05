@@ -1,6 +1,6 @@
 """Opt-in live test against the real TradingView MCP server.
 
-Requires ``MARKETS_E2E=1`` and a prior ``tradingview auth login`` (the tokens
+Requires ``MARKETS_E2E=1`` and a prior ``tvc auth login`` (the tokens
 live in the OS keyring). Read-only, and only a couple of calls.
 """
 
@@ -11,8 +11,8 @@ import asyncio
 import pytest
 
 from tests.e2e_gate import LIVE
-from tradingview import auth
-from tradingview.client import call_tool, list_tools
+from clients.tvc import auth
+from clients.tvc.client import call_tool, list_tools
 
 pytestmark = LIVE
 
@@ -25,7 +25,7 @@ def server_url() -> str:
     except Exception:
         logged_in = False
     if not logged_in:
-        pytest.skip("not logged in; run `tradingview auth login` first")
+        pytest.skip("not logged in; run `tvc auth login` first")
     return url
 
 

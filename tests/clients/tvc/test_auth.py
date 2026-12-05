@@ -5,12 +5,12 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from tradingview.auth import (
+from clients.tvc.auth import (
     KeyringTokenStorage,
     KeyringUnavailable,
     login,
 )
-from tests.tradingview.fakes import (
+from tests.clients.tvc.fakes import (
     ACCESS_TOKEN,
     FakeAuthServer,
     FakeKeyring,
@@ -59,7 +59,7 @@ def test_unavailable_keyring_refuses_and_stores_nothing(
     monkeypatch: pytest.MonkeyPatch, tmp_path
 ) -> None:
     disarmed = UnavailableKeyring()
-    monkeypatch.setattr("tradingview.auth.keyring", disarmed)
+    monkeypatch.setattr("clients.tvc.auth.keyring", disarmed)
     monkeypatch.setenv("HOME", str(tmp_path))
     with FakeAuthServer() as server:
         with pytest.raises(KeyringUnavailable):

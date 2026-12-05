@@ -6,9 +6,9 @@ import json
 import time
 from pathlib import Path
 
-from tradingview import budget
-from tradingview.auth import KeyringTokenStorage
-from tests.tradingview.fakes import (
+from clients.tvc import budget
+from clients.tvc.auth import KeyringTokenStorage
+from tests.clients.tvc.fakes import (
     ACCESS_TOKEN,
     FakeAuthServer,
     FakeKeyring,
@@ -100,7 +100,7 @@ def test_a_direct_call_is_recorded(keyring: FakeKeyring, state: Path) -> None:
     directly and its calls were invisible to `budget usage`."""
     import asyncio
 
-    from tradingview.client import call_tool
+    from clients.tvc.client import call_tool
 
     with FakeMcpServer() as server:
         _authed(server.url)

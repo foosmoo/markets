@@ -1,6 +1,6 @@
 """Opt-in live check: the reimplementation matches the Pine script's own output.
 
-Requires ``MARKETS_E2E=1`` and a prior ``tradingview auth login``. Read-only, and
+Requires ``MARKETS_E2E=1`` and a prior ``tvc auth login``. Read-only, and
 only two calls (one OHLCV fetch, one indicator run).
 """
 
@@ -11,8 +11,8 @@ import asyncio
 import pytest
 
 from tests.e2e_gate import LIVE
-from tradingview import auth, risk_metric
-from tradingview.client import call_tool, structured_content
+from clients.tvc import auth, risk_metric
+from clients.tvc.client import call_tool, structured_content
 
 pytestmark = LIVE
 
@@ -25,7 +25,7 @@ def server_url() -> str:
     except Exception:
         logged_in = False
     if not logged_in:
-        pytest.skip("not logged in; run `tradingview auth login` first")
+        pytest.skip("not logged in; run `tvc auth login` first")
     return url
 
 

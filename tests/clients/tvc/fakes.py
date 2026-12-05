@@ -1,4 +1,4 @@
-"""Test doubles for the tradingview client.
+"""Test doubles for the tvc client.
 
 - :class:`FakeKeyring` — an in-memory stand-in for the ``keyring`` module, and
   :class:`UnavailableKeyring` for the no-backend path.

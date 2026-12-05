@@ -6,8 +6,8 @@ import json
 
 import pytest
 
-from tradingview.auth import KeyringTokenStorage
-from tests.tradingview.fakes import FakeKeyring, FakeMcpServer, seed_tokens
+from clients.tvc.auth import KeyringTokenStorage
+from tests.clients.tvc.fakes import FakeKeyring, FakeMcpServer, seed_tokens
 
 
 def _authed(url: str) -> None:

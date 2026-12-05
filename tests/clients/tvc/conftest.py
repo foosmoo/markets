@@ -1,6 +1,6 @@
-"""Fixtures for the tradingview tests.
+"""Fixtures for the tvc tests.
 
-The doubles live in :mod:`tests.tradingview.fakes`; this module wires the keyring
+The doubles live in :mod:`tests.clients.tvc.fakes`; this module wires the keyring
 double and an isolated call-ledger state directory into pytest, and provides an
 in-process CLI runner.
 """
@@ -11,14 +11,14 @@ from pathlib import Path
 
 import pytest
 
-from tests.tradingview.fakes import FakeKeyring
+from tests.clients.tvc.fakes import FakeKeyring
 
 
 @pytest.fixture
 def keyring(monkeypatch: pytest.MonkeyPatch) -> FakeKeyring:
     """Replace the ``keyring`` module the auth layer uses with a fake."""
     fake = FakeKeyring()
-    monkeypatch.setattr("tradingview.auth.keyring", fake)
+    monkeypatch.setattr("clients.tvc.auth.keyring", fake)
     return fake
 
 
@@ -50,7 +50,7 @@ def answers(monkeypatch: pytest.MonkeyPatch):
 @pytest.fixture
 def run(keyring: FakeKeyring, state: Path):
     """Invoke the CLI in-process; the first argument is the server URL."""
-    import tradingview.cli as cli
+    import clients.tvc.cli as cli
 
     def _run(url: str, *args: str) -> int:
         return cli.main(["--url", url, *args])

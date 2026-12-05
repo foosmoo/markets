@@ -93,14 +93,14 @@ make -C src/ibp run
 
 Only NYSE sessions appear in the daily table: holidays are skipped, 13:00 early closes shorten US_RTH, and each overnight gap runs from the previous NYSE session's close. If that session's klines are incomplete the gap is left blank.
 
-## tradingview
+## tvc
 
 A personal, read-only client for the official [TradingView MCP
 server](https://www.tradingview.com/mcp/docs) (`https://mcp.tradingview.com/mcp`).
 It logs in with a TradingView account over OAuth 2.1 — the browser flow, with the
 tokens held in the **OS keyring**, never on disk — and exposes the server's
-read-only tools through a `tradingview` CLI. The package lives in
-`src/tradingview/` and its tests in `tests/tradingview/`.
+read-only tools through a `tvc` CLI. The package lives in
+`src/clients/tvc/` and its tests in `tests/clients/tvc/`.
 
 We *consume* an MCP, not build one, so nothing is named after the protocol; the
 wire work rides on the official MCP Python SDK (`mcp`).
@@ -108,24 +108,24 @@ wire work rides on the official MCP Python SDK (`mcp`).
 ```bash
 # from the repository root
 make install
-make -C src/tradingview test
+make -C src/clients/tvc test
 ```
 
 ```bash
-.venv/bin/tradingview auth login          # opens the browser; tokens -> OS keyring
-.venv/bin/tradingview auth status
-.venv/bin/tradingview tools list
-.venv/bin/tradingview search apple
-.venv/bin/tradingview ohlcv NASDAQ:AAPL --interval 1D --count 100
-.venv/bin/tradingview technicals NASDAQ:AAPL
-.venv/bin/tradingview screener --market america --filters '{"index":"S&P 500"}' --limit 10
-.venv/bin/tradingview news NASDAQ:AAPL
-.venv/bin/tradingview call mcp-tv-get-economic-calendar --args '{"countries":"US"}'
-.venv/bin/tradingview budget config        # plan, AI add-on, cap -> stored locally
-.venv/bin/tradingview budget show          # the stored settings, and where the cap came from
-.venv/bin/tradingview budget usage         # today's MCP call count against the cap
-.venv/bin/tradingview --dry-run ohlcv NASDAQ:AAPL   # print the call; send nothing
-.venv/bin/tradingview -H ohlcv NASDAQ:AAPL --count 5  # dates, not epoch seconds
+.venv/bin/tvc auth login          # opens the browser; tokens -> OS keyring
+.venv/bin/tvc auth status
+.venv/bin/tvc tools list
+.venv/bin/tvc search apple
+.venv/bin/tvc ohlcv NASDAQ:AAPL --interval 1D --count 100
+.venv/bin/tvc technicals NASDAQ:AAPL
+.venv/bin/tvc screener --market america --filters '{"index":"S&P 500"}' --limit 10
+.venv/bin/tvc news NASDAQ:AAPL
+.venv/bin/tvc call mcp-tv-get-economic-calendar --args '{"countries":"US"}'
+.venv/bin/tvc budget config        # plan, AI add-on, cap -> stored locally
+.venv/bin/tvc budget show          # the stored settings, and where the cap came from
+.venv/bin/tvc budget usage         # today's MCP call count against the cap
+.venv/bin/tvc --dry-run ohlcv NASDAQ:AAPL   # print the call; send nothing
+.venv/bin/tvc -H ohlcv NASDAQ:AAPL --count 5  # dates, not epoch seconds
 ```
 
 Every command prints a table by default; add `--json` for the raw payload.
@@ -143,7 +143,7 @@ Notes:
 - Call volume counts against the TradingView plan's daily limit, and the wire
   exposes no balance (the `x-ratelimit-*` headers are a short-window counter).
   Because the allowance varies by plan and drifts, it is **configured rather
-  than hardcoded**: `tradingview budget config` walks through plan → AI add-on →
+  than hardcoded**: `tvc budget config` walks through plan → AI add-on →
   cap override and stores the answer at
   `$XDG_STATE_HOME/tradingview/budget.json` (`$TRADINGVIEW_STATE_DIR`
   overrides). The cap resolves as `--daily-cap`, then

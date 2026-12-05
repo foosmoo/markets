@@ -1,0 +1,186 @@
+# Spec: Package taxonomy — split `clients` from `quant`
+
+- **Slug:** package-taxonomy
+- **Project:** monorepo (all packages)
+- **Date:** 2026-12-05
+- **Status:** approved
+
+## Request
+
+Reorganise the monorepo so **external-service adapters** and **analytics/quantitative
+tools** are separate groups, because the current flat layout mixes the two and the
+top-level name `tradingview` collides with the OS binary and PyPI namespace
+installed by the TradingView Desktop app (`apt/snap install tradingview`).
+
+- A **`clients`** group holds the TradingView MCP client, renamed **`tvc`**.
+- A **`quant`** group holds the existing `ibp` and `rebalance_arb` plus the new
+  **`risk`** tool (the Relative Risk Metric work), whose price data becomes
+  **pluggable** across tradingview-mcp, binance, yahoo and csv.
+- `paradex_cli` (an execution client) is unchanged and stays top-level.
+
+Delivered in staged PRs so each move is reviewable and CI-green on its own.
+
+## Scope
+
+**In scope**
+
+- `src/clients/tvc/` (renamed from `src/tradingview/`); `tests/clients/tvc/`.
+- `src/quant/{ibp,rebalance_arb,risk}/`; `tests/quant/{ibp,rebalance_arb,risk}/`.
+- `quant.risk`: the metric math (from PR #44) plus a `Candles` source protocol with
+  four implementations (tvc, binance, yahoo, csv) and a source-selecting CLI.
+- Repository wiring: `pyproject.toml` (packages, entry points, coverage), the root
+  `Makefile` aggregate, per-package `Makefile`s, README, `AGENTS.md`.
+- Tests move with their code; behaviour is preserved.
+
+**Out of scope / non-goals**
+
+- `paradex_cli` — not moved, not renamed.
+- A single `markets/` root package consolidating everything (deferred; noted as a
+  later option).
+- Any behavioural change to `ibp`, `rebalance_arb` or the `tvc` client beyond the
+  rename/move. Their command surfaces, output and exit codes are unchanged.
+- Publishing to an index.
+
+## Documentation and tooling surface
+
+Moves are only half the change; these all reference the old names/paths and are
+updated in the same stage that moves the code:
+
+- `README.md` — the package sections and every `make -C src/<pkg>` command.
+- `AGENTS.md` — the Layout bullet list (`src/rebalance_arb/`, `src/ibp/`,
+  `src/tradingview/`).
+- `pyproject.toml` — `[project.scripts]` (`tvc`, `risk-metric`, …),
+  `packages.find` include, coverage source.
+- Root `Makefile` — `PROJECTS`, the `run-*` targets, and the `help` text.
+- `src/clients/tvc/Makefile`, `src/quant/ibp/Makefile`,
+  `src/quant/rebalance_arb/Makefile`, and the new `src/quant/risk/Makefile` —
+  `ROOT` depth, the `tests/...` and `--cov=src/...` paths, and the `run` module.
+- `docs/runbooks/{tradingview-e2e,ibp-e2e,rebalance-arb-e2e}.md` and
+  `docs/runbooks/README.md` — the `make -C` invocation paths.
+- Historical specs (`docs/specs/tradingview-client.md`,
+  `tradingview-call-budget.md`, `src-tests-restructure.md`) — a one-line
+  "renamed to `clients.tvc`" note rather than rewriting history.
+- Tests that pin paths: `tests/*/test_make_targets.py` and
+  `tests/clients/tvc/test_packaging.py`.
+- `.github/workflows/ci.yml` — **no per-package paths** (it runs `make install` /
+  `make test` and `bandit -r src`), so it needs no change.
+
+## Target structure
+
+```
+src/
+  paradex_cli/                 # unchanged (execution client)
+  clients/
+    __init__.py
+    tvc/                       # was src/tradingview/
+      __init__.py  auth.py  budget.py  client.py  cli.py  tools.py
+      __main__.py  Makefile
+  quant/
+    __init__.py
+    ibp/                       # was src/ibp/
+    rebalance_arb/             # was src/rebalance_arb/
+    risk/                      # new (from PR #44's risk_metric.py)
+      __init__.py
+      metric.py                # pure math
+      candles.py               # Bar + Candles protocol
+      sources/{tvc,binance,yahoo,csv}.py
+      report.py                # table/JSON rendering
+      cli.py  __main__.py  Makefile
+```
+
+Console scripts: `paradex-cli` (unchanged), `tvc` (was `tradingview`), `ibp`,
+`rebalance-arb`, `risk-metric` (new).
+
+## Open questions
+
+| # | Question | Proposed resolution |
+| --- | --- | --- |
+| Q1 | Subpackage names under `quant`? | Keep `ibp` and `rebalance_arb` to minimise churn (`quant.rebalance_arb` reads a little redundantly, but renaming adds risk for no behaviour gain). |
+| Q2 | Where does the generic `table` renderer live? | Keep it inside each group for now (`clients.tvc.tools` and a small `quant` helper); extract a shared module only if a third user appears. |
+| Q3 | PR #44 (`risk_metric` in `src/tradingview/`) disposition? | **Supersede**: close it and land the same content at its final home (`quant.risk`) in Stage B, so `risk_metric` never moves twice. |
+| Q4 | Default `risk` source, and CLI flag? | `--source tvc` default (reproduces the `INDEX:BTCUSD` deep-history work); `binance`/`yahoo` for no-auth, `csv` for offline. |
+| Q5 | Do `TRADINGVIEW_*` env vars get renamed? | No — they name the service, not the package; keep them (e.g. `TRADINGVIEW_MCP_URL`, `TRADINGVIEW_STATE_DIR`). |
+
+## Acceptance criteria
+
+Prefixes: `layout-*`, `pkg-*`, `tool-*`, `risk-*`, `doc-*`, `suite-*`.
+Source tags: `B1`-`B8` = TDD baseline, `PRJ-*` = project-mandatory (`AGENTS.md`),
+`X` = elicited from the user.
+
+### Stage A — rename `tradingview` → `clients.tvc`
+
+| ID | Criterion (Given/When/Then) | Source | Test | Status |
+| --- | --- | --- | --- | --- |
+| layout-1 | Given the tree, when inspected, then the client is under `src/clients/tvc/` and its tests under `tests/clients/tvc/`, and nothing is tracked under `src/tradingview/`. | X | `git ls-files` check | pending |
+| layout-2 | Given the source, when searched, then no `import tradingview` / `from tradingview` remains; internal imports are `clients.tvc.*`. | X | grep + suite imports | pending |
+| pkg-1 | Given the package, when installed, then the `tvc` console script and `python -m clients.tvc` both run, and **no `tradingview` script is exposed**. | B5, PRJ-exec | `test_packaging.py` | pending |
+| pkg-2 | Given `pyproject.toml`, when inspected, then `packages.find` includes `clients*` and coverage includes `src/clients/tvc`. | B5 | `test_packaging.py` | pending |
+| tool-1 | Given the root and package `Makefile`s, when `make test`/`coverage`/`run` run, then they target the new paths and pass. | B5 | `make test`, `make -C src/clients/tvc test` | pending |
+| doc-1 | Given README and `AGENTS.md`, when read, then they describe the `clients`/`quant` split and the `tvc` name. | X | manual review | pending |
+| suite-1 | Given the rename, when the suite runs, then the same behaviour is covered (no test weakened or removed). | B5 | `make test` counts unchanged | pending |
+
+### Stage B — `quant.risk` with pluggable sources
+
+| ID | Criterion (Given/When/Then) | Source | Test | Status |
+| --- | --- | --- | --- | --- |
+| risk-1 | Given each `--source` (tvc, binance, yahoo, csv), when the same symbol/interval is requested, then it yields bars and the metric is computed identically from them. | B1, X | `test_sources.py` (stubbed), `test_cli.py` | pending |
+| risk-2 | Given the metric math, when run against the Pine script, then it matches to floating-point precision on closed bars. | B1, PRJ-e2e | `test_risk_metric_e2e.py` | pending |
+| risk-3 | Given a source that fails or returns nothing, when `risk-metric` runs, then it exits non-zero with a clear message and **does not substitute** another source's data. | B3, PRJ-degraded | `test_degraded_paths.py` | pending |
+| risk-4 | Given the `tvc` source is unused, when the package is imported and the other sources run, then `clients.tvc` is not imported (the MCP dependency is lazy). | B1, X | `test_sources.py` | pending |
+| risk-5 | Given `quant.risk`, when installed, then `risk-metric` (console script) and `python -m quant.risk` both run. | B5, PRJ-exec | `test_packaging.py` | pending |
+| risk-6 | Given the offset sweep and cycle readings, when run on a fixed series, then the tables and `--json` shape are stable. | B1, B6 | `test_report.py` | pending |
+
+### Stage C — move `ibp` and `rebalance_arb` under `quant`
+
+| ID | Criterion (Given/When/Then) | Source | Test | Status |
+| --- | --- | --- | --- | --- |
+| layout-3 | Given the tree, when inspected, then `ibp` and `rebalance_arb` live under `src/quant/` with tests under `tests/quant/`, and nothing is tracked under `src/ibp/` or `src/rebalance_arb/`. | X | `git ls-files` check | pending |
+| pkg-3 | Given the packages, when installed, then `ibp` and `rebalance-arb` console scripts and `python -m quant.ibp` / `python -m quant.rebalance_arb` all run. | B5, PRJ-exec | `test_make_targets.py` | pending |
+| tool-2 | Given the moved `Makefile`s, when each package's targets run, then paths resolve and the suite passes. | B5 | `make test` | pending |
+| suite-2 | Given the moves, when the suite runs, then the same behaviour is covered (no test weakened or removed). | B5 | `make test` counts unchanged | pending |
+
+**Recorded as not applicable**
+
+- *Performance*: moves only; no runtime path changes.
+- *Security/secrets*: unrenamed `TRADINGVIEW_*` env vars carry no secrets (tokens
+  stay in the keyring); no new credential surface.
+- *Data correctness*: `quant.risk` sources surface each provider's prices verbatim;
+  the metric math is already pinned (risk-2).
+
+## Test plan
+
+- Moves use `git mv`; imports are rewritten line-anchored so prose/docstrings are
+  not mangled.
+- `pyproject.toml`: `packages.find` include becomes
+  `["paradex_cli*", "clients*", "quant*"]`; `pythonpath`/`testpaths` unchanged;
+  entry points updated; coverage `source` stays `src`.
+- Path-sensitive tests fixed for their new depth (README path, each `Makefile`
+  path, the live-shapes fixture dir).
+- New: `test_sources.py` (each source stubbed; a failing source is surfaced, not
+  substituted), `test_report.py`, `test_degraded_paths.py` (risk).
+- `clients.tvc` keeps its existing `FakeMcpServer`/`FakeKeyring` doubles.
+- Network-gated: the risk↔script match (`MARKETS_E2E=1`) and the existing live
+  calls.
+
+## Risks and deferred work
+
+| ID | Item | Disposition | Status |
+| --- | --- | --- | --- |
+| R1 | Moving `ibp` one level deeper may break its `DATA_DIR` resolution (repo-root `data/`). | Add a test that the resolved path is unchanged after the move. | open |
+| R2 | `Makefile` `ROOT ?= ../..` depth changes for nested packages. | Per-package `ROOT` becomes `../../..`; a make-target test pins it. | open |
+| R3 | Two test files share basenames under pytest's import mode. | `tests/**/__init__.py` already make dirs packages; keep that. | mitigated |
+| R4 | Third consumers of the `table` renderer force an extraction. | Deferred until then. | deferred |
+| F1 | Single `markets/` root consolidation. | Later, if ever. | deferred |
+| F2 | The `tradingview` → `tvc` state-dir/env compatibility (anyone with the old env vars). | Keep `TRADINGVIEW_*` names; no migration needed. | deferred |
+
+## Verification
+
+| ID | Evidence | Result |
+| --- | --- | --- |
+| (pending build) | | |
+
+## Build log
+
+- Phase 1-2: framed after confirming the OS/PyPI `tradingview` clash; agreed the
+  pragmatic two-group split, `quant` as the analytics parent, `tvc` as the client
+  name, and pluggable risk sources. Spec gate pending.
