@@ -43,6 +43,8 @@ Following a four-stage empirical tuning study across `INDEX:BTCUSD` (`2009–202
 
 ## Prior-art / Empirical findings from Stages 1–4
 
+See the distilled tuning report ([`docs/quant/risk/v507-tuning-study.md`](../quant/risk/v507-tuning-study.md)) and forward capital allocation playbook ([`docs/quant/risk/v507-forward-allocation.md`](../quant/risk/v507-forward-allocation.md)) for full tables and charts.
+
 1. **Why v506 pinched:** BTC's bull upside `ln(Close / SMA)` decayed `~3.7×` from 2011 (`+2.38`) to 2024–25 (`+0.65`), falling well below v506's `ln(3.5 * 0.9) = +1.15` asymptotic ceiling, while bear downside `-ln(Close / SMA)` decayed `~1.9× ≈ sqrt(3.7)` (`-1.12` to `-0.43..0.54`).
 2. **Sqrt-damped log-power (`Model 2C`):** `upper^sf` and `lower^sqrt(sf)` re-expand `2022–2026`'s `p10..p90` active span by `+67%` (`0.28 → 0.46`) and align all 5 bull tops and 5 bear bottoms under simple fixed thresholds (`<= 0.24`, `>= 0.76`) with `Late/Early` trigger ratio `~1.0`.
 3. **Lookback & smoothing:** `52W` (1 calendar year) sits at the Pareto elbow (`0.806 → 0.842` common-window regime score; flat thereafter) and generalises across 7-day crypto and 5-day TradFi calendars. Keeping triggers on raw values catches sharp V-capitulations, while changing visual smoothing from `SMA(10)` to `EMA(4)` cuts turning-point lag from `~5.6w` to `~1.0w`.

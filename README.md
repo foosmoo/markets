@@ -209,6 +209,10 @@ The metric is defined by the saved script (v507); an opt-in live test
 (`MARKETS_E2E=1`, `--source tvc`) pins all four series (raw metric, baseline,
 smoothed line, and entry/exit weights) plus `Auto (Volatility)` mode against it.
 
+Background research and operational notes live under [`docs/quant/risk/`](docs/quant/risk/v507-tuning-study.md):
+- [v507 Empirical Tuning Study](docs/quant/risk/v507-tuning-study.md) (Stages 1–4 parameter calibration & `Auto (Volatility)` analysis)
+- [v507 Forward Capital Allocation Playbook](docs/quant/risk/v507-forward-allocation.md) (6-regime forward deployment scenarios & sizing rules)
+
 ## paradex-cli
 
 Command-line client for the [Paradex](https://app.paradex.trade) REST API, built on the official `paradex-py` SDK. It covers public market data and the account data behind an L2 key, and — since the order lifecycle landed — places and cancels **limit** orders. Writes refuse mainnet without `--allow-mainnet`.
