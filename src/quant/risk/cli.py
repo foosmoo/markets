@@ -11,11 +11,14 @@ from typing import Any
 
 from quant.risk import report
 from quant.risk.errors import RiskMetricError
-from quant.risk.metric import DEFAULT_ANCHORS
+from quant.risk.metric import DEFAULT_ANCHORS, SMOOTHING_DEFAULTS, WEIGHT_DEFAULTS
 from quant.risk.report import SYMBOL
 from quant.risk.sources import NAMES, build_source
 
 SMOOTHING: tuple[str, ...] = ("none", "sma", "ema")
+DEFAULT_SMOOTHING_LEN = int(SMOOTHING_DEFAULTS["smoothing_len"])  # type: ignore[arg-type]
+DEFAULT_ENTRY_THRESHOLD = float(WEIGHT_DEFAULTS["entry_threshold"])
+DEFAULT_EXIT_THRESHOLD = float(WEIGHT_DEFAULTS["exit_threshold"])
 
 
 def _ma(smoothing: str | None) -> str | None:
@@ -30,7 +33,9 @@ def run(
     count: int = 1000,
     anchors: Sequence[str | int | None] = DEFAULT_ANCHORS,
     smoothing: str = "none",
-    smoothing_length: int = 10,
+    smoothing_length: int = DEFAULT_SMOOTHING_LEN,
+    entry_threshold: float = DEFAULT_ENTRY_THRESHOLD,
+    exit_threshold: float = DEFAULT_EXIT_THRESHOLD,
     csv_path: str | None = None,
     plot: str | None = None,
     url: str | None = None,
@@ -49,6 +54,8 @@ def run(
             list(anchors),
             smoothing=_ma(smoothing),
             smoothing_len=smoothing_length,
+            entry_threshold=entry_threshold,
+            exit_threshold=exit_threshold,
         )
     except RiskMetricError as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -65,6 +72,9 @@ def run(
                 plot,
                 baseline=result["baseline"],
                 smoothed=result["smoothed"],
+                weights=result["weights"],
+                entry_threshold=entry_threshold,
+                exit_threshold=exit_threshold,
                 symbol=symbol,
             )
         except ImportError:
@@ -80,7 +90,7 @@ def run(
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="risk-metric",
-        description="Relative Risk Metric anchor sweep and cycle overlay.",
+        description="Relative Risk Metric anchor sweep, signals and cycle overlay.",
     )
     parser.add_argument("--source", choices=NAMES, default="tvc")
     parser.add_argument("--symbol", default=SYMBOL)
@@ -89,11 +99,29 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--anchors",
         default=",".join(DEFAULT_ANCHORS),
-        help="comma-separated anchor specs: YYYY-MM-DD, 'chart-start' or 'static'",
+        help=(
+            "comma-separated anchor specs: YYYY-MM-DD, 'chart-start', "
+            "'auto' or 'static'"
+        ),
     )
     parser.add_argument("--smoothing", choices=SMOOTHING, default="none")
     parser.add_argument(
-        "--smoothing-length", type=int, default=10, dest="smoothing_length"
+        "--smoothing-length",
+        type=int,
+        default=DEFAULT_SMOOTHING_LEN,
+        dest="smoothing_length",
+    )
+    parser.add_argument(
+        "--entry-threshold",
+        type=float,
+        default=DEFAULT_ENTRY_THRESHOLD,
+        dest="entry_threshold",
+    )
+    parser.add_argument(
+        "--exit-threshold",
+        type=float,
+        default=DEFAULT_EXIT_THRESHOLD,
+        dest="exit_threshold",
     )
     parser.add_argument("--csv", dest="csv_path", metavar="PATH")
     parser.add_argument("--plot", metavar="PNG", help="write a matplotlib overlay")
@@ -114,6 +142,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         anchors=anchors,
         smoothing=args.smoothing,
         smoothing_length=args.smoothing_length,
+        entry_threshold=args.entry_threshold,
+        exit_threshold=args.exit_threshold,
         csv_path=args.csv_path,
         plot=args.plot,
         url=url,

@@ -1,4 +1,4 @@
-"""A failing source or a bad anchor is surfaced, and never substituted."""
+"""A failing source, bad anchor, or invalid threshold/length is surfaced, never substituted."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from quant.risk.sources.yahoo import YahooSource
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
-def _bars(count: int = 60) -> list[Bar]:
+def _bars(count: int = 80) -> list[Bar]:
     return [
         Bar(
             t=1_500_000_000 + i * 604_800,
@@ -108,4 +108,45 @@ def test_run_rejects_a_bad_anchor(monkeypatch, capsys) -> None:
 
     monkeypatch.setattr(cli, "build_source", lambda name, **kw: FakeSource())
     assert cli.run(symbol="X", anchors=["not-a-date"]) == 1
-    assert "invalid anchor" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "invalid anchor" in err and "auto" in err
+
+
+def test_run_rejects_invalid_thresholds(monkeypatch, capsys) -> None:
+    class FakeSource:
+        name = "fake"
+
+        def candles(self, symbol, *, interval, count):
+            return _bars()
+
+    monkeypatch.setattr(cli, "build_source", lambda name, **kw: FakeSource())
+    assert (
+        cli.run(
+            symbol="X",
+            anchors=["static"],
+            entry_threshold=0.80,
+            exit_threshold=0.70,
+        )
+        == 1
+    )
+    assert "error:" in capsys.readouterr().err
+
+
+def test_run_rejects_nonpositive_smoothing_length(monkeypatch, capsys) -> None:
+    class FakeSource:
+        name = "fake"
+
+        def candles(self, symbol, *, interval, count):
+            return _bars()
+
+    monkeypatch.setattr(cli, "build_source", lambda name, **kw: FakeSource())
+    assert (
+        cli.run(
+            symbol="X",
+            anchors=["static"],
+            smoothing="ema",
+            smoothing_length=0,
+        )
+        == 1
+    )
+    assert "error:" in capsys.readouterr().err
