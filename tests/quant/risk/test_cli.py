@@ -13,7 +13,7 @@ from quant.risk.candles import Bar
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
-def _bars(count: int = 60) -> list[Bar]:
+def _bars(count: int = 80) -> list[Bar]:
     return [
         Bar(
             t=1_500_000_000 + i * 604_800,
@@ -34,28 +34,38 @@ class _FakeSource:
         return _bars()
 
 
-def test_parser_defaults() -> None:
+def test_parser_defaults_match_v507() -> None:
     args = cli.build_parser().parse_args([])
     assert args.source == "tvc"
     assert args.symbol == "INDEX:BTCUSD"
     assert args.smoothing == "none"
+    assert args.smoothing_length == 4
+    assert args.entry_threshold == pytest.approx(0.24)
+    assert args.exit_threshold == pytest.approx(0.76)
     assert "2016-04-04" in args.anchors
+    assert "auto" in args.anchors
 
 
-def test_parser_accepts_anchors_and_smoothing() -> None:
+def test_parser_accepts_anchors_thresholds_and_smoothing() -> None:
     args = cli.build_parser().parse_args(
         [
             "--anchors",
-            "2016-04-04,static",
+            "2016-04-04,auto,static",
             "--smoothing",
             "ema",
             "--smoothing-length",
             "5",
+            "--entry-threshold",
+            "0.20",
+            "--exit-threshold",
+            "0.80",
         ]
     )
-    assert args.anchors == "2016-04-04,static"
+    assert args.anchors == "2016-04-04,auto,static"
     assert args.smoothing == "ema"
     assert args.smoothing_length == 5
+    assert args.entry_threshold == pytest.approx(0.20)
+    assert args.exit_threshold == pytest.approx(0.80)
 
 
 def test_run_dispatches_to_the_chosen_source(monkeypatch, capsys) -> None:
@@ -79,6 +89,8 @@ def test_run_dispatches_to_the_chosen_source(monkeypatch, capsys) -> None:
             count=5,
             anchors=["2016-04-04"],
             smoothing="ema",
+            entry_threshold=0.22,
+            exit_threshold=0.78,
         )
         == 0
     )
@@ -91,7 +103,8 @@ def test_run_json_output(monkeypatch, capsys) -> None:
     monkeypatch.setattr(cli, "build_source", lambda name, **kw: _FakeSource())
     assert cli.run(symbol="X", anchors=["2016-04-04"], as_json=True) == 0
     payload = json.loads(capsys.readouterr().out)
-    assert payload["symbol"] == "X" and payload["bars"] == 60
+    assert payload["symbol"] == "X" and payload["bars"] == 80
+    assert "signals" in payload
 
 
 def test_run_writes_a_plot(monkeypatch, tmp_path) -> None:
@@ -123,5 +136,5 @@ def test_main_reads_the_mcp_url_env(monkeypatch) -> None:
 def test_main_parses_anchors(monkeypatch) -> None:
     seen: dict = {}
     monkeypatch.setattr(cli, "run", lambda **kwargs: seen.update(kwargs) or 0)
-    assert cli.main(["--anchors", "2016-04-04, static ,chart-start"]) == 0
-    assert seen["anchors"] == ["2016-04-04", "static", "chart-start"]
+    assert cli.main(["--anchors", "2016-04-04, auto , static ,chart-start"]) == 0
+    assert seen["anchors"] == ["2016-04-04", "auto", "static", "chart-start"]

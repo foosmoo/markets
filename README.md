@@ -168,21 +168,27 @@ Notes:
 ## risk-metric
 
 Relative Risk Metric analysis: reimplements the saved Pine script "Relative Risk
-Metric" (v506) as a pure function, sweeps its **time anchor**, and reports the
-metric at each cycle top and low. It draws the price-independent **baseline** and
-an optional **smoothed** line. It runs offline, so the anchor can be varied
-freely. The package lives in `src/quant/risk/` and its tests in
-`tests/quant/risk/`.
+Metric" (v507) as a pure function, sweeps its **anchor mode**, and reports era
+spread, cycle readings, and **threshold-excess entry/exit signals**. It draws
+the price-independent **baseline**, threshold guides, entry/exit weights, and an
+optional **smoothed** line. It runs offline once bars are fetched, so anchors
+and thresholds can be varied freely. The package lives in `src/quant/risk/` and
+its tests in `tests/quant/risk/`.
 
-The decay runs on elapsed weeks from a **time anchor** (a v504 change). Anchors
-are dates; `chart-start` anchors to the first bar and `static` disables decay
-entirely (`scaling_factor = 1.0`):
+Bounds around the `52`-week SMA use sqrt-damped log-power compression
+(`upper^sf` and `lower^sqrt(sf)`), where `sf` decays on elapsed weeks from a
+**time anchor**. Anchors accept ISO dates (`2016-04-04` is the BTC preset),
+`chart-start` (first bar), `auto` (causal sliding `208`-bar RMS of
+`ln(close / SMA)` for universal non-BTC scaling; on secular low-vol compounders
+such as `SPX`/`QQQ`/`GOLD`, raise `--exit-threshold` toward `0.82–0.85` if
+avoiding upward-drift trims), or `static` (`sf = 1.0`):
 
 | Line | Meaning |
 | --- | --- |
-| Relative Risk Metric | the raw metric |
-| Baseline | `ln(4)/ln(14·sf)` — price-independent; equals the metric where price = its SMA |
-| Smoothed | an SMA or EMA of the metric (`--smoothing`), off by default |
+| Relative Risk Metric | the raw metric (`<= 0.24` entry, `>= 0.76` exit defaults) |
+| Baseline | price-independent metric where `price == SMA` (`0.5` in `auto` mode) |
+| Smoothed | an `EMA` or `SMA` of the metric (`--smoothing`, default `EMA(4)` when enabled; off by default) |
+| Entry/Exit Weight | threshold-excess sizing `min(base · depth^exponent, cutoff · 100)` (`20%`, `0.75`, `0.20`) |
 
 Price data is **pluggable** via `--source`:
 
@@ -195,13 +201,13 @@ Price data is **pluggable** via `--source`:
 
 ```bash
 make -C src/quant/risk test
-.venv/bin/risk-metric --source binance --symbol BTCUSDT --anchors 2012-01-01,2016-04-04,static
+.venv/bin/risk-metric --source binance --symbol BTCUSDT --anchors 2016-04-04,auto,static
 .venv/bin/risk-metric --source csv --csv data/btc-weekly.csv --smoothing ema --plot risk.png
 ```
 
-The metric is defined by the saved script (v506); an opt-in live test
-(`MARKETS_E2E=1`, `--source tvc`) pins the raw metric, the baseline and the
-smoothed line against it.
+The metric is defined by the saved script (v507); an opt-in live test
+(`MARKETS_E2E=1`, `--source tvc`) pins all four series (raw metric, baseline,
+smoothed line, and entry/exit weights) plus `Auto (Volatility)` mode against it.
 
 ## paradex-cli
 
