@@ -1,6 +1,6 @@
 # Forward Capital Allocation Playbook
 
-This playbook models how to deploy a `$20,000` Bitcoin accumulation budget over 52 weeks (December 2026 to December 2027). All simulations use version 507 of the Relative Risk Metric across six forward market scenarios.
+This playbook models capital deployment for a `$20,000` Bitcoin accumulation budget over 52 weeks (December 2026 to December 2027). All simulations use version 507 of the Relative Risk Metric across six forward market scenarios. These scenarios represent mathematical modeling only, not financial advice.
 
 - **Empirical tuning study:** [Empirical Tuning Study](./v507-tuning-study.md)
 - **Implementation specification:** [Relative Risk Metric v507 Spec](../../specs/risk-metric-v507.md)
@@ -12,15 +12,15 @@ The indicator scores where Bitcoin's weekly closing price sits inside a logarith
 - **Relative Risk Metric:** Measures Bitcoin's weekly close inside a logarithmic channel around its 52-week simple moving average (`52W SMA`). A score of `0.0` sits at the channel floor. A score of `1.0` sits at the channel ceiling.
 - **Scaling factor:** A time-decay multiplier anchored to `2016-04-04`. It narrows the upper and lower bounds over time as Bitcoin matures and cycle volatility falls.
 - **Entry threshold:** A score at or below `0.24` triggers an entry signal. TradingView plots a green dot below that weekly candle.
-- **Entry weight:** The suggested buy percentage for each triggered week. It starts at `0%` on the `0.24` boundary and grows with **penetration depth** (how far the score drops below `0.24`). At a score of `0.0`, the weight reaches the **`Base`** setting (`20%` by default), subject to a **`Cutoff`** cap (`20%` by default).
+- **Entry weight:** The modeled allocation percentage for each triggered week. It starts at `0%` on the `0.24` boundary and grows with **penetration depth** (how far the score drops below `0.24`). At a score of `0.0`, the weight reaches the **`Base`** setting (`20%` by default), subject to a **`Cutoff`** cap (`20%` by default).
 
-## Execution Rules
+## Modeling Rules
 
-Follow these mechanical rules when acting on weekly dots:
+The simulations apply three mechanical rules to weekly signals:
 
-1. **Act at most once per week.** Each green dot corresponds to one weekly candle. After you execute a buy for a dot, wait until another weekly candle closes at or below `0.24`.
-2. **Wait for the weekly close when possible.** Weekly candles close at `Sunday 00:00 UTC` (`Monday 11:00 AEDT`). Buying after the close avoids acting on intra-week dips that reverse before Sunday night. If you buy before the weekly close, mark that week as complete and do not buy again on Monday.
-3. **Choose one cash denominator before starting.** The simulations below test three sizing variations:
+1. **One event per weekly dot.** Each green dot corresponds to one weekly candle and so the strategy is one entry/exit action per dot. The next action arises when another weekly candle closes at or below the trigger (`0.24` in this modelling) and a new dot is printed.
+2. **Confirmed weekly close timing.** Weekly candles close at `Sunday 00:00 UTC` (`Monday 11:00 AEDT`). Simulations evaluate confirmed weekly closes rather than intra-week readings, which can reverse before the close. Under this rule, an action on a forming bar represents that candle and does not repeat at Monday close.
+3. **Consistent cash denominator.** Simulations apply each weekly percentage against one chosen reserve basis across three variations:
    - **Remaining Reserve (Base 20):** The default version 507 rule. Each entry multiplies the weekly weight by **unspent cash remaining** (`Base = 20%`, `Cutoff = 20%`). Cash never runs out early during a long bear market.
    - **Initial Pool (Base 20):** Multiplies each weekly weight by the **starting `$20,000` budget** (`Base = 20%`, `Cutoff = 20%`) until cash reaches zero. This spends faster in moderate declines but can empty the reserve before a late bottom.
    - **Remaining Reserve (Base 30):** Applies a higher `Base` (`30%`) and `Cutoff` (`30%`) to **unspent cash remaining**. This deploys more capital in moderate pullbacks while keeping cash available for deeper lows.
@@ -48,7 +48,7 @@ All six 52-week forward paths graft onto confirmed weekly Bitcoin candles throug
 
 ## Allocation Summary
 
-In the table below, **VWAP** means the volume-weighted average price paid per Bitcoin across all buys in that scenario.
+In the table below, **VWAP** means the volume-weighted average price across all simulated entry events in that scenario.
 
 | Scenario | Entry Weeks | Lowest Price (Week) | Lowest Score | Remaining Reserve (Base 20) Spent | Cash Left Entering Low | BTC Bought / VWAP | Initial Pool (Base 20) Spent (Cash at Low) | Remaining Reserve (Base 30) Spent (Cash at Low) |
 | --- | ---: | --- | ---: | --- | ---: | --- | --- | --- |
@@ -63,8 +63,8 @@ In the table below, **VWAP** means the volume-weighted average price paid per Bi
 
 The table below compares **Remaining Reserve (Base 20)** against two passive benchmarks:
 
-- **Equal-Dollar Entry DCA:** Splits the exact same total dollar amount evenly across all triggered entry weeks. Positive edge means dynamic weights bought cheaper than flat sizing across the same entry window.
-- **Constant Weekly DCA:** Spends `$377.36` every week across all 53 weeks (`$20,000` total), ignoring the indicator.
+- **Equal-Dollar Entry DCA:** Splits the exact same total dollar amount evenly across all triggered entry weeks. Positive edge means dynamic weights achieved a lower VWAP than flat sizing across the same entry window.
+- **Constant Weekly DCA:** Allocates `$377.36` every week across all 53 weeks (`$20,000` total), ignoring the indicator.
 - **Year-End Portfolio Value:** Total Bitcoin accumulated times the `Week 52` closing price, plus unspent cash.
 
 | Scenario | Week 52 Close | Base 20 VWAP | Equal-Dollar Entry VWAP | Dynamic Sizing Edge | Constant Weekly VWAP | Base 20 Year-End Value | Base 30 Year-End Value | Constant Weekly Value |
@@ -80,7 +80,7 @@ The table below compares **Remaining Reserve (Base 20)** against two passive ben
 
 ## Sample Weekly Ledgers
 
-The ledgers below show active buy weeks under the default **Remaining Reserve (Base 20)** rule for Scenarios 2, 3, and 5.
+The ledgers below show triggered entry weeks under the default **Remaining Reserve (Base 20)** rule for Scenarios 2, 3, and 5.
 
 ### Scenario 2: Sideways Chop Under Realized Price
 
@@ -112,11 +112,11 @@ After `Week 3`, the falling 52-week moving average catches down to spot price. W
 | Window | Dates | Price Path | Score Range | Active Weeks | Cash Spent | Cash Left | Summary |
 | --- | --- | --- | --- | ---: | ---: | ---: | --- |
 | `Weeks 0 to 5` | `Dec 2026 to Jan 2027` | `$46.5k to $43.4k` | `0.210 to 0.216` | `6` | `$4,355` | `$15,645` | Gradual pre-flush scaling near `4%` per week. |
-| `Weeks 6 to 8` | `Jan 18 to Feb 1, 2027` | `$39.5k -> $34.8k -> $36.2k` | `0.101 to 0.166` | `3` | `$4,586` | `$11,059` | Trough week (`$34,800`) buys `13.25%` (`$1,902`). |
+| `Weeks 6 to 8` | `Jan 18 to Feb 1, 2027` | `$39.5k -> $34.8k -> $36.2k` | `0.101 to 0.166` | `3` | `$4,586` | `$11,059` | Trough week (`$34,800`) allocates `13.25%` (`$1,902`). |
 | `Weeks 9 to 22` | `Feb 8 to May 10, 2027` | `$37.0k to $39.0k` | `0.147 to 0.231` | `14` | `$6,078` | `$4,981` | Completes bottom base with `24.9%` cash reserve intact. |
 
-## Takeaways
+## Modeling Findings
 
-1. **Use Remaining Reserve as the default denominator.** In Scenario 6, the fixed `$20,000` Initial Pool rule hits `$0` cash before `Week 23` (`$28,452`) and pays `$37,051` VWAP. Remaining Reserve (`Base 20`) preserves `10.6%` cash entering `Week 23` and achieves a `$35,472` VWAP.
-2. **Expect low utilization when price holds near `$46,000`.** A falling 52-week moving average closes the entry window after roughly 4 weeks (`9%` to `13%` deployed) unless price moves down toward `$42,000` or lower.
-3. **Consider `Base 30` only if your thesis excludes a deep winter.** Stepping `Base` from `20` to `30` increases deployment in the `$38.7k` to `$42.3k` corridor from `61.3%` to `76.5%`, while leaving `3.1%` cash entering the `Week 23` trough in Scenario 6.
+1. **Remaining Reserve preserves capital in extended drawdowns.** In Scenario 6, the fixed `$20,000` Initial Pool rule reaches `$0` cash before `Week 23` (`$28,452`) at a `$37,051` VWAP. Remaining Reserve (`Base 20`) retains `10.6%` cash entering `Week 23` at a `$35,472` VWAP.
+2. **A falling moving average compresses the entry window near `$46,000`.** Unless price moves down toward `$42,000` or lower, the declining 52-week SMA lifts the Risk Score back above `0.24` after roughly 4 weeks (`9%` to `13%` deployed).
+3. **A higher `Base` dial trades reserve depth for faster corridor deployment.** Increasing `Base` from `20` to `30` raises deployment in the `$38.7k` to `$42.3k` corridor from `61.3%` to `76.5%`, while leaving `3.1%` cash entering `Week 23` in Scenario 6.

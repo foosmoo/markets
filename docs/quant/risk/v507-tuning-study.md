@@ -116,7 +116,7 @@ Stage 3 re-calibrated the Sqrt-Damped Log-Power bounds for moving average length
 
 ## Stage 4: Entry and Exit Weighting
 
-Version 506 computed buy and sell percentages directly from the raw metric (`min(15 * (1 - m)^2.5, 35)` on entries). Under `0.24 / 0.76` boundaries, that formula suffered two problems:
+Version 506 computed entry and exit percentages directly from the raw metric (`min(15 * (1 - m)^2.5, 35)` on entries). Under `0.24 / 0.76` boundaries, that formula suffered two problems:
 
 1. **Boundary cliff:** The first bar touching `0.24` or `0.76` jumped straight to `7.55%` per week, draining reserves too early (`0.968` entry VWAP ratio and `0.897` exit VWAP ratio against flat equal-% sizing).
 2. **Coupled calibration:** Adjusting an entry or exit threshold broke the weight scale unless `Base` and `Exponent` were manually retuned.
