@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from urllib.parse import urlparse
 
 import httpx
+from keyring.backends import fail as _fail_backend
 
 from paradex_cli import client as pc
 from paradex_py import ParadexL2
@@ -33,6 +34,51 @@ THROWAWAY_L2_ADDRESS = (
 STARKNET_CHAIN_ID = "PRIVATE_SN_POTC_SEPOLIA"
 
 TESTNET = "testnet"
+
+
+class FakeKeyring:
+    """In-memory stand-in for the ``keyring`` module; never touches the OS backend."""
+
+    def __init__(self) -> None:
+        self.store: dict[tuple[str, str], str] = {}
+        self.get_calls: list[tuple[str, str]] = []
+        self.set_calls: list[tuple[str, str]] = []
+        self.delete_calls: list[tuple[str, str]] = []
+
+    def get_keyring(self) -> FakeKeyring:
+        return self
+
+    def get_password(self, service: str, username: str) -> str | None:
+        self.get_calls.append((service, username))
+        return self.store.get((service, username))
+
+    def set_password(self, service: str, username: str, password: str) -> None:
+        self.set_calls.append((service, username))
+        self.store[(service, username)] = password
+
+    def delete_password(self, service: str, username: str) -> None:
+        self.delete_calls.append((service, username))
+        if (service, username) not in self.store:
+            raise KeyError(username)
+        del self.store[(service, username)]
+
+
+class UnavailableKeyring:
+    """A ``keyring`` module with no usable backend (as on a headless host)."""
+
+    def get_keyring(self) -> _fail_backend.Keyring:
+        return _fail_backend.Keyring()
+
+    def get_password(self, service: str, username: str) -> str | None:
+        raise RuntimeError("no keyring backend")
+
+    def set_password(self, service: str, username: str, password: str) -> None:
+        raise RuntimeError("no keyring backend")
+
+    def delete_password(self, service: str, username: str) -> None:
+        raise RuntimeError("no keyring backend")
+
+
 AUTH_TOKEN = "test.jwt.token"
 
 RAW_CONFIG: dict = {

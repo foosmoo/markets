@@ -2733,3 +2733,76 @@ def test_paradex_docs_contain_no_em_dashes():
     assert "\u2014" not in runbook
     assert "\u2014" not in spec
     assert "\u2014" not in sections["paradex-cli"]
+
+
+def test_auth_commands_report_keyring_storage(tmp_path, capsys):
+    """cli-1: auth set/status/migrate report OS keyring storage and hide secrets."""
+    path = tmp_path / "credentials.json"
+    assert (
+        cli.main(
+            [
+                "--credentials",
+                str(path),
+                "--json",
+                "auth",
+                "set",
+                "--address",
+                "0xabc",
+                "--private-key",
+                "0xdef",
+            ]
+        )
+        == 0
+    )
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["secret_storage"] == "keyring"
+    raw = path.read_text(encoding="utf-8")
+    assert "0xdef" not in raw
+    assert "l2_private_key" not in raw
+
+    assert cli.main(["--credentials", str(path), "auth", "status"]) == 0
+    status_out = capsys.readouterr().out
+    assert "secret_storage:" in status_out
+    assert "keyring" in status_out
+    assert "0xdef" not in status_out
+
+    v2_path = tmp_path / "v2.json"
+    v2_path.write_text(
+        json.dumps(
+            {
+                "version": 2,
+                "environments": {
+                    "mainnet": {"l2_address": "0x1", "l2_private_key": "0x2"}
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    assert (
+        cli.main(["--credentials", str(v2_path), "auth", "migrate", "--dry-run"]) == 0
+    )
+    assert "keyring" in capsys.readouterr().out
+
+    assert cli.main(["--credentials", str(v2_path), "auth", "migrate"]) == 0
+    assert "keyring" in capsys.readouterr().out
+    assert json.loads(v2_path.read_text(encoding="utf-8"))["version"] == 3
+
+
+def test_keyring_docs_and_spec_follow_contract():
+    """doc-1: README and spec document v3 OS keyring storage without em-dashes."""
+    root = Path(__file__).resolve().parents[2]
+    readme = (root / "README.md").read_text(encoding="utf-8")
+    spec = (root / "docs" / "specs" / "paradex-cli-keyring.md").read_text(
+        encoding="utf-8"
+    )
+    sections = _readme_sections(readme)
+    paradex_readme = sections["paradex-cli"]
+
+    assert "\u2014" not in spec
+    assert "\u2014" not in paradex_readme
+    assert '"version": 3' in paradex_readme
+    assert '"version": 2' not in paradex_readme
+    assert "OS keyring" in paradex_readme
+    assert "markets.paradex" in paradex_readme
+    assert "stored in plaintext" not in paradex_readme
+    assert "sits in plaintext" not in paradex_readme

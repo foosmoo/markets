@@ -21,11 +21,24 @@ from tests.paradex_cli.fakes import (
     TESTNET,
     THROWAWAY_L2_ADDRESS,
     THROWAWAY_L2_KEY,
+    FakeKeyring,
     FakeL1,
     FakeParadex,
     make_authed_l2,
     make_public_api,
 )
+
+
+@pytest.fixture(autouse=True)
+def fake_keyring(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> FakeKeyring | None:
+    """Isolate offline tests from the host OS keyring."""
+    if request.node.get_closest_marker("e2e") is not None:
+        return None
+    ring = FakeKeyring()
+    monkeypatch.setattr(creds, "keyring", ring, raising=False)
+    return ring
 
 
 @pytest.fixture

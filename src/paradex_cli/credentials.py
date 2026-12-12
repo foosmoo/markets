@@ -1,17 +1,10 @@
-"""Local credential store for the Paradex CLI.
+"""Local credential metadata store and OS keyring secrets for the Paradex CLI.
 
-Credentials live in a JSON file, by default
+Public metadata (``l2_address`` and optional ``l1_address``) is stored in
 ``$XDG_CONFIG_HOME/paradex/credentials.json`` (falling back to
-``~/.config/paradex/credentials.json``). Each environment gets its own entry so
-one file can hold both mainnet and testnet keys.
-
-The file is written atomically with mode ``0600`` and its parent directory is
-created with mode ``0700``. This module has no Paradex SDK dependency, so it can
-be tested without network access.
-
-Security note (interim): keys are stored in plaintext, protected only by file
-mode. See the ``paradex-cli`` section of the repository README for the planned
-remediation (read-only tokens, OS keyring, external signer).
+``~/.config/paradex/credentials.json``) at format version 3 with mode ``0600``.
+Layer 2 (L2) private keys are stored in the operating system's keyring under
+service ``markets.paradex`` and never written to disk.
 """
 
 from __future__ import annotations
@@ -25,10 +18,16 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
-# Version 1 stored the live environment under the key "prod". Version 2 calls it
-# "mainnet" to match the L1 vocabulary. The old key is renamed by `auth migrate`,
-# never silently.
-CREDENTIALS_VERSION: Final[int] = 2
+import keyring
+from keyring.backends import fail as _fail_backend
+from keyring.errors import PasswordDeleteError
+
+# Version 1 stored live credentials under "prod" with plaintext keys on disk.
+# Version 2 renamed "prod" to "mainnet" with plaintext keys on disk.
+# Version 3 keeps only public addresses on disk and stores L2 private keys in
+# the OS keyring. `auth migrate` upgrades version 1 and version 2 stores.
+CREDENTIALS_VERSION: Final[int] = 3
+KEYRING_SERVICE: Final[str] = "markets.paradex"
 DEFAULT_ENV: Final[str] = "mainnet"
 VALID_ENVIRONMENTS: Final[tuple[str, ...]] = ("mainnet", "testnet", "nightly")
 # The live environment was named prod. Paradex's API still says prod, but its L1
@@ -126,6 +125,58 @@ def _normalise_hex(value: object, field: str) -> str:
     return value
 
 
+def keyring_available() -> bool:
+    """Return True when keyring has a real backend (not its fail stub)."""
+    try:
+        backend = keyring.get_keyring()
+    except Exception:  # noqa: BLE001 - treat broken backend lookup as unavailable
+        return False
+    return not isinstance(backend, _fail_backend.Keyring)
+
+
+def _require_keyring() -> None:
+    if not keyring_available():
+        raise CredentialError(
+            "no OS keyring backend is available; enable Secret Service / GNOME Keyring "
+            "or macOS Keychain (private keys are never stored in plaintext)"
+        )
+
+
+def keyring_account(env: str, l2_address: str) -> str:
+    """Canonical OS keyring username for an environment and L2 address."""
+    canonical = hex(int(_normalise_hex(l2_address, "l2_address"), 16))
+    return f"{normalise_env(env)}:{canonical}"
+
+
+def _keyring_get(env: str, l2_address: str) -> str | None:
+    _require_keyring()
+    account = keyring_account(env, l2_address)
+    try:
+        return keyring.get_password(KEYRING_SERVICE, account)
+    except Exception as exc:  # noqa: BLE001 - wrap backend-specific keyring failures
+        raise CredentialError(f"OS keyring read failed: {exc}") from exc
+
+
+def _keyring_set(env: str, l2_address: str, private_key: str) -> None:
+    _require_keyring()
+    account = keyring_account(env, l2_address)
+    try:
+        keyring.set_password(KEYRING_SERVICE, account, private_key)
+    except Exception as exc:  # noqa: BLE001 - wrap backend-specific keyring failures
+        raise CredentialError(f"OS keyring write failed: {exc}") from exc
+
+
+def _keyring_delete(env: str, l2_address: str) -> None:
+    _require_keyring()
+    account = keyring_account(env, l2_address)
+    try:
+        keyring.delete_password(KEYRING_SERVICE, account)
+    except KeyError, PasswordDeleteError:
+        return
+    except Exception as exc:  # noqa: BLE001 - wrap backend-specific keyring failures
+        raise CredentialError(f"OS keyring delete failed: {exc}") from exc
+
+
 def default_credentials_path() -> Path:
     """Return the credential file path, honouring the environment overrides."""
     override = os.environ.get("PARADEX_CREDENTIALS")
@@ -144,8 +195,8 @@ def _empty_document() -> dict:
 def _load_raw(path: Path) -> dict:
     """Read the credential file as JSON, without judging its version.
 
-    ``auth migrate`` needs this: it is the one caller that must see a version 1
-    store rather than reject it.
+    ``auth migrate`` needs this: it is the one caller that must see older
+    store versions rather than reject them.
     """
     try:
         raw = path.read_text(encoding="utf-8")
@@ -175,7 +226,12 @@ def _read_document(path: Path) -> dict:
     if version == 1:
         raise CredentialError(
             f"{path} uses credential format version 1, where the live environment was named "
-            f"'prod'; run `paradex-cli auth migrate` to update it"
+            "'prod' and keys were stored in plaintext; run `paradex-cli auth migrate` to update it"
+        )
+    if version == 2:
+        raise CredentialError(
+            f"{path} uses credential format version 2 with plaintext keys on disk; "
+            "run `paradex-cli auth migrate` to move keys into the OS keyring"
         )
     if version != CREDENTIALS_VERSION:
         raise CredentialError(
@@ -186,11 +242,18 @@ def _read_document(path: Path) -> dict:
     if not isinstance(environments, dict):
         raise CredentialError(f"{path}: 'environments' must be a JSON object")
 
+    for env_name, entry in environments.items():
+        if isinstance(entry, dict) and "l2_private_key" in entry:
+            raise CredentialError(
+                f"{path}: {env_name!r} entry contains a plaintext l2_private_key on disk; "
+                "run `paradex-cli auth migrate` or `paradex-cli auth set` to scrub it"
+            )
+
     return {"version": CREDENTIALS_VERSION, "environments": environments}
 
 
 def load_credential(path: Path, env: str) -> Credential:
-    """Load and validate the credential for *env* from *path*."""
+    """Load metadata for *env* from *path* and its L2 private key from the OS keyring."""
     env = normalise_env(env)
     document = _read_document(path)
     entry = document["environments"].get(env)
@@ -203,40 +266,76 @@ def load_credential(path: Path, env: str) -> Credential:
     if not isinstance(entry, dict):
         raise CredentialError(f"{path}: {env!r} entry must be a JSON object")
 
-    missing = [
-        field for field in ("l2_address", "l2_private_key") if field not in entry
-    ]
-    if missing:
-        raise CredentialError(f"{path}: {env!r} entry is missing {', '.join(missing)}")
+    if "l2_address" not in entry:
+        raise CredentialError(f"{path}: {env!r} entry is missing l2_address")
+
+    l2_address = _normalise_hex(entry["l2_address"], "l2_address")
+    private_key = _keyring_get(env, l2_address)
+    if not private_key:
+        raise CredentialError(
+            f"no private key in OS keyring ({KEYRING_SERVICE}) for {env!r} ({l2_address}). "
+            f"Run `paradex-cli --env {env} auth set --address {l2_address}` first."
+        )
 
     return Credential(
-        l2_address=entry["l2_address"],
-        l2_private_key=entry["l2_private_key"],
+        l2_address=l2_address,
+        l2_private_key=private_key,
         l1_address=entry.get("l1_address"),
     )
+
+
+def load_l1_address(path: Path, env: str) -> str | None:
+    """Return the stored public L1 address for *env* without touching the OS keyring."""
+    env = normalise_env(env)
+    try:
+        document = _read_document(path)
+    except CredentialError:
+        return None
+    entry = document["environments"].get(env)
+    if not isinstance(entry, dict):
+        return None
+    l1_address = entry.get("l1_address")
+    if l1_address is None:
+        return None
+    return _normalise_l1(l1_address)
 
 
 def save_credential(
     path: Path, env: str, credential: Credential, *, force: bool = False
 ) -> None:
-    """Write *credential* for *env*, preserving other environments unless *force* is set."""
+    """Store the L2 secret in the OS keyring and write public metadata to *path*."""
     env = normalise_env(env)
 
     document = _empty_document() if force else _read_document(path)
     existing = document["environments"].get(env)
+    old_l2 = existing.get("l2_address") if isinstance(existing, dict) else None
+
     # Replacing a key (e.g. rotating it) must not silently drop the address.
     l1_address = credential.l1_address
     if l1_address is None and isinstance(existing, dict):
         l1_address = existing.get("l1_address")
 
-    entry = {
-        "l2_address": credential.l2_address,
-        "l2_private_key": credential.l2_private_key,
-    }
+    _keyring_set(env, credential.l2_address, credential.l2_private_key)
+
+    entry: dict[str, str] = {"l2_address": credential.l2_address}
     if l1_address:
         entry["l1_address"] = l1_address
     document["environments"][env] = entry
-    _write_document(path, document)
+
+    new_account = keyring_account(env, credential.l2_address)
+    old_account = keyring_account(env, old_l2) if old_l2 else None
+    try:
+        _write_document(path, document)
+    except CredentialError:
+        if old_account != new_account:
+            try:
+                _keyring_delete(env, credential.l2_address)
+            except CredentialError:
+                pass
+        raise
+
+    if old_l2 and old_account != new_account:
+        _keyring_delete(env, old_l2)
 
 
 def parse_env_file(path: Path) -> dict[str, str]:
@@ -288,10 +387,15 @@ def credential_from_env_file(path: Path) -> tuple[Credential, dict[str, str]]:
 
 
 def clear_credential(path: Path, env: str) -> bool:
-    """Remove *env* from the store. Returns True when the file was deleted."""
+    """Remove *env* from *path* and its secret from the OS keyring."""
+    env = normalise_env(env)
     document = _read_document(path)
     if env not in document["environments"]:
         raise CredentialError(f"no {env!r} credentials in {path}")
+
+    entry = document["environments"][env]
+    if isinstance(entry, dict) and entry.get("l2_address"):
+        _keyring_delete(env, entry["l2_address"])
 
     del document["environments"][env]
     if document["environments"]:
@@ -306,7 +410,21 @@ def clear_credential(path: Path, env: str) -> bool:
 
 
 def clear_all(path: Path) -> bool:
-    """Delete the credential file entirely. Returns True when a file was removed."""
+    """Delete the credential file and any associated OS keyring secrets."""
+    if not path.exists():
+        return False
+
+    document = _load_raw(path)
+    environments = document.get("environments")
+    if isinstance(environments, dict) and environments:
+        _require_keyring()
+        for env_name, entry in environments.items():
+            if not isinstance(entry, dict) or not entry.get("l2_address"):
+                continue
+            target_env = RENAMED_ENVIRONMENTS.get(env_name, env_name)
+            if target_env in VALID_ENVIRONMENTS:
+                _keyring_delete(target_env, entry["l2_address"])
+
     try:
         path.unlink()
     except FileNotFoundError:
@@ -315,14 +433,20 @@ def clear_all(path: Path) -> bool:
 
 
 def migrate_store(path: Path, *, dry_run: bool = False) -> dict:
-    """Rename a version 1 store's live key (``prod``) to ``mainnet``.
+    """Upgrade a version 1 or version 2 store to version 3 with OS keyring secrets.
 
-    The rewrite is explicit and atomic, and refuses rather than guesses when the
-    store is ambiguous. A report is returned so the caller can print what
-    happened; with *dry_run* the file is left byte-identical.
+    For version 1, ``prod`` is renamed to ``mainnet`` (refusing ambiguous files).
+    For both version 1 and version 2, L2 private keys are written to the OS
+    keyring, verified by readback, and removed from ``credentials.json``.
+    With *dry_run*, both the file and keyring are left untouched.
     """
     if not path.exists():
-        return {"status": "absent", "path": str(path), "changes": []}
+        return {
+            "status": "absent",
+            "path": str(path),
+            "changes": [],
+            "migrated_keys": [],
+        }
 
     document = _load_raw(path)
     version = document.get("version", CREDENTIALS_VERSION)
@@ -336,41 +460,82 @@ def migrate_store(path: Path, *, dry_run: bool = False) -> dict:
             "path": str(path),
             "version": version,
             "changes": [],
+            "migrated_keys": [],
         }
-    if version != 1:
+    if version not in (1, 2):
         raise CredentialError(
-            f"{path} uses credential format version {version!r}; only version 1 can be migrated "
-            f"(this tool expects {CREDENTIALS_VERSION})"
+            f"{path} uses credential format version {version!r}; only versions 1 and 2 "
+            f"can be migrated (this tool expects {CREDENTIALS_VERSION})"
         )
 
-    conflicting = [
-        (old, new)
-        for old, new in RENAMED_ENVIRONMENTS.items()
-        if old in environments and new in environments
-    ]
-    if conflicting:
-        pairs = " and ".join(f"{old!r} and {new!r}" for old, new in conflicting)
-        raise CredentialError(
-            f"{path} holds both {pairs}; remove one before migrating so the rename is not a guess"
+    changes: list[dict[str, str]] = []
+    if version == 1:
+        conflicting = [
+            (old, new)
+            for old, new in RENAMED_ENVIRONMENTS.items()
+            if old in environments and new in environments
+        ]
+        if conflicting:
+            pairs = " and ".join(f"{old!r} and {new!r}" for old, new in conflicting)
+            raise CredentialError(
+                f"{path} holds both {pairs}; remove one before migrating so the rename is not a guess"
+            )
+
+    _require_keyring()
+
+    new_environments: dict[str, dict[str, str]] = {}
+    keys_to_migrate: list[tuple[str, Credential]] = []
+    for raw_env, entry in environments.items():
+        target_env = (
+            RENAMED_ENVIRONMENTS.get(raw_env, raw_env) if version == 1 else raw_env
         )
+        if target_env != raw_env:
+            changes.append({"from": raw_env, "to": target_env})
+        target_env = normalise_env(target_env)
+        if not isinstance(entry, dict):
+            raise CredentialError(f"{path}: {raw_env!r} entry must be a JSON object")
+        if "l2_address" not in entry:
+            raise CredentialError(f"{path}: {raw_env!r} entry is missing l2_address")
 
-    changes = []
-    for old, new in RENAMED_ENVIRONMENTS.items():
-        if old in environments:
-            environments[new] = environments.pop(old)
-            changes.append({"from": old, "to": new})
+        l2_address = _normalise_hex(entry["l2_address"], "l2_address")
+        l1_raw = entry.get("l1_address")
+        l1_address = _normalise_l1(l1_raw) if l1_raw is not None else None
 
+        if "l2_private_key" in entry:
+            cred = Credential(
+                l2_address=l2_address,
+                l2_private_key=entry["l2_private_key"],
+                l1_address=l1_address,
+            )
+            keys_to_migrate.append((target_env, cred))
+
+        clean_entry: dict[str, str] = {"l2_address": l2_address}
+        if l1_address:
+            clean_entry["l1_address"] = l1_address
+        new_environments[target_env] = clean_entry
+
+    migrated_keys = [env_name for env_name, _ in keys_to_migrate]
     report = {
         "status": "would-migrate" if dry_run else "migrated",
         "path": str(path),
         "version": CREDENTIALS_VERSION,
         "changes": changes,
+        "migrated_keys": migrated_keys,
     }
     if dry_run:
         return report
 
+    for target_env, cred in keys_to_migrate:
+        _keyring_set(target_env, cred.l2_address, cred.l2_private_key)
+        read_back = _keyring_get(target_env, cred.l2_address)
+        if read_back != cred.l2_private_key:
+            raise CredentialError(
+                f"failed to verify OS keyring write for {target_env!r} ({cred.l2_address}); "
+                "disk file was left untouched"
+            )
+
     _write_document(
-        path, {"version": CREDENTIALS_VERSION, "environments": environments}
+        path, {"version": CREDENTIALS_VERSION, "environments": new_environments}
     )
     return report
 

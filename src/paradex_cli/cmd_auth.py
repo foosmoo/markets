@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from paradex_cli.credentials import (
+    KEYRING_SERVICE,
     Credential,
     CredentialError,
     clear_all,
@@ -73,6 +74,7 @@ def cmd_auth_set(ctx: Context, args: argparse.Namespace) -> Output:
         f"Saved {ctx.env} credentials to {ctx.credentials_path}",
         f"  l2_address:     {credential.l2_address}",
         f"  l2_private_key: {mask_private_key(credential.l2_private_key)}",
+        f"  secret_storage: keyring ({KEYRING_SERVICE})",
     ]
     if credential.l1_address:
         lines.append(f"  l1_address:     {credential.l1_address}")
@@ -85,6 +87,7 @@ def cmd_auth_set(ctx: Context, args: argparse.Namespace) -> Output:
             "credentials_path": str(ctx.credentials_path),
             "l2_address": credential.l2_address,
             "l1_address": credential.l1_address,
+            "secret_storage": "keyring",
             "verified": verified,
             "account": account,
         },
@@ -103,6 +106,7 @@ def cmd_auth_status(ctx: Context, args: argparse.Namespace) -> Output:
         f"l2_address:     {credential.l2_address}",
         f"l1_address:     {credential.l1_address or '(not set)'}",
         f"l2_private_key: {mask_private_key(credential.l2_private_key)}",
+        f"secret_storage: keyring ({KEYRING_SERVICE})",
         f"file_mode:      {mode}",
     ]
     if warning:
@@ -130,6 +134,7 @@ def cmd_auth_status(ctx: Context, args: argparse.Namespace) -> Output:
             "l2_address": credential.l2_address,
             "l1_address": credential.l1_address,
             "l2_private_key": mask_private_key(credential.l2_private_key),
+            "secret_storage": "keyring",
             "file_mode": mode,
             "insecure": warning is not None,
             "verified": verified,
@@ -180,6 +185,7 @@ def cmd_auth_import(ctx: Context, args: argparse.Namespace) -> Output:
         f"  l2_address:     {credential.l2_address}",
         f"  l1_address:     {credential.l1_address or '(not set)'}",
         f"  l2_private_key: {mask_private_key(credential.l2_private_key)}",
+        f"  secret_storage: keyring ({KEYRING_SERVICE})",
     ]
     source_mode = file_mode(source)
     if source_mode and source_mode != "-rw-------":
@@ -195,6 +201,7 @@ def cmd_auth_import(ctx: Context, args: argparse.Namespace) -> Output:
             "fields": sorted(fields),
             "l2_address": credential.l2_address,
             "l1_address": credential.l1_address,
+            "secret_storage": "keyring",
         },
         message="\n".join(lines),
     )
@@ -249,16 +256,23 @@ def cmd_auth_migrate(ctx: Context, args: argparse.Namespace) -> Output:
             message=f"{path} is already in the current format; nothing to migrate",
         )
 
-    renamed = ", ".join(
-        f"{change['from']} -> {change['to']}" for change in report["changes"]
-    )
-    renamed = renamed or "no environment keys to rename"
+    details: list[str] = []
+    if report["changes"]:
+        details.append(
+            ", ".join(
+                f"{change['from']} -> {change['to']}" for change in report["changes"]
+            )
+        )
+    migrated = report.get("migrated_keys") or []
+    if migrated:
+        details.append(f"keys to OS keyring ({', '.join(migrated)})")
+    summary = "; ".join(details) or "bumped format version"
     if status == "would-migrate":
         return Output(
             data=report,
-            message=f"Would rewrite {path}: {renamed} (dry run; nothing written)",
+            message=f"Would rewrite {path}: {summary} (dry run; nothing written)",
         )
-    return Output(data=report, message=f"Rewrote {path}: {renamed}")
+    return Output(data=report, message=f"Rewrote {path}: {summary}")
 
 
 __all__ = [
