@@ -4,10 +4,10 @@ Skipped unless ``MARKETS_E2E=1`` (``PARADEX_E2E=1`` also works). It talks to the
 real testnet with the stored testnet credentials, so it is the only layer that
 proves our order actually reaches Paradex and is signed correctly.
 
-Every testnet book is empty (marks/IVs only, no bids or offers), so nothing can
-fill. The test places a buy well below the mark so it rests, finds it, cancels
-it and asserts it is gone. A fill is deliberately not asserted: it cannot happen
-here, and pretending otherwise would be a lie.
+Testnet option books are empty and perp books are thin and wide, so this test
+does not seek a fill. It places a buy well below the mark so it rests, finds
+it, cancels it, and asserts it is gone. A fill is deliberately not asserted:
+it cannot happen reliably here, and pretending otherwise would be a lie.
 """
 
 from __future__ import annotations

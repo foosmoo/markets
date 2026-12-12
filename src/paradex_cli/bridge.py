@@ -13,10 +13,9 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from paradex_cli.deposit import (
-    DEFAULT_MSG_FEE_ETH,
     BridgeToken,
+    default_msg_fee_wei,
     deposit_calls,
-    parse_eth,
 )
 from paradex_cli.l1 import encode_allowance, encode_balance_of
 
@@ -154,12 +153,17 @@ def _simulate(
     token_balance_units: int | None,
     eth_balance_wei: int,
     paraclear: str | None = None,
+    msg_fee_wei: int | None = None,
 ) -> str:
     """Try a deposit, but only report on the bridge; affordability is not its fault."""
     if sender is None:
         return "skipped"
 
-    fee = parse_eth(DEFAULT_MSG_FEE_ETH)
+    fee = (
+        default_msg_fee_wei(rpc.fee_data().gas_price_wei)
+        if msg_fee_wei is None
+        else msg_fee_wei
+    )
     if token.native:
         if eth_balance_wei < amount_units + fee + GAS_BUFFER_WEI:
             return "insufficient-funds"
@@ -193,6 +197,7 @@ def bridge_health(
     blocks: int = DEFAULT_SCAN_BLOCKS,
     head: int | None = None,
     paraclear: str | None = None,
+    msg_fee_wei: int | None = None,
 ) -> BridgeHealth:
     """Probe one bridge: identity, cap, balance, recent deposits, simulation."""
     address = token.bridge
@@ -225,6 +230,7 @@ def bridge_health(
         token_balance_units=token_balance_units,
         eth_balance_wei=eth_balance_wei,
         paraclear=paraclear,
+        msg_fee_wei=msg_fee_wei,
     )
 
     top = head if head is not None else rpc.block_number()

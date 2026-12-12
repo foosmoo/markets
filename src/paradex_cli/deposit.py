@@ -27,10 +27,8 @@ from paradex_cli.l1 import (
     normalise_address,
 )
 
-DEFAULT_MSG_FEE_ETH: str = "0.0002"
 # The bridge charges DEPOSIT_FEE_GAS * gas price for the L1->L2 message, floored
-# at MIN_FEE on mainnet. The Paradex UI sends exactly that; our fixed default was
-# ~9x larger.
+# at MIN_MSG_FEE_WEI on mainnet.
 DEPOSIT_FEE_GAS: int = 20_000
 MIN_MSG_FEE_WEI: int = 10**12
 DEFAULT_MIN_ETH_RESERVE_ETH: str = "0.01"
@@ -668,12 +666,12 @@ def plan_to_dict(plan: Plan) -> dict[str, Any]:
 __all__ = [
     "BridgeToken",
     "DEFAULT_MIN_ETH_RESERVE_ETH",
-    "DEFAULT_MSG_FEE_ETH",
     "DepositError",
     "Plan",
     "Step",
     "bridge_tokens",
     "build_plan",
+    "default_msg_fee_wei",
     "format_eth",
     "format_units",
     "parse_amount",
