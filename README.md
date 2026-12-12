@@ -210,8 +210,8 @@ The metric is defined by the saved script (v507); an opt-in live test
 smoothed line, and entry/exit weights) plus `Auto (Volatility)` mode against it.
 
 Background research and operational notes live under [`docs/quant/risk/`](docs/quant/risk/v507-tuning-study.md):
-- [v507 Empirical Tuning Study](docs/quant/risk/v507-tuning-study.md) (Stages 1–4 parameter calibration & `Auto (Volatility)` analysis)
-- [v507 Forward Capital Allocation Playbook](docs/quant/risk/v507-forward-allocation.md) (6-regime forward deployment scenarios & sizing rules)
+- [Empirical Tuning Study](docs/quant/risk/v507-tuning-study.md) (Stages 1 to 4 parameter calibration and Auto Volatility analysis)
+- [Forward Capital Allocation Playbook](docs/quant/risk/v507-forward-allocation.md) (six forward market scenarios and sizing rules)
 
 ## paradex-cli
 

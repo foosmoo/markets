@@ -8,15 +8,15 @@ A Python 3.14 monorepo. Packages live under `src/` and their tests under
 `tests/`, sharing the root `.venv`. Service clients are grouped under
 `src/clients/`; analytics live under `src/quant/`.
 
-- `src/paradex_cli/` — Paradex REST client, deposit planner and limit-order CLI.
-- `src/clients/tvc/` — read-only client for the TradingView MCP server (`tvc`
+- `src/paradex_cli/`: Paradex REST client, deposit planner and limit-order CLI.
+- `src/clients/tvc/`: read-only client for the TradingView MCP server (`tvc`
   CLI; OAuth login, tokens in the OS keyring).
-- `src/quant/ibp/` — Binance BTCUSDT 5-minute session slicer.
-- `src/quant/rebalance_arb/` — NDX rebalance flow scanner.
-- `src/quant/risk/` — Relative Risk Metric analysis (`risk-metric` CLI) with
+- `src/quant/ibp/`: Binance BTCUSDT 5-minute session slicer.
+- `src/quant/rebalance_arb/`: NDX rebalance flow scanner.
+- `src/quant/risk/`: Relative Risk Metric analysis (`risk-metric` CLI) with
   pluggable price sources (tvc / binance / yahoo / csv).
 - `tests/paradex_cli/`, `tests/clients/tvc/`, `tests/quant/ibp/`,
-  `tests/quant/rebalance_arb/`, `tests/quant/risk/` — their tests.
+  `tests/quant/rebalance_arb/`, `tests/quant/risk/`: their tests.
 
 At the root, `make install` creates `.venv` and installs the packages;
 `make test`, `make coverage` and `make run` aggregate the project targets. Each
@@ -27,19 +27,28 @@ root with `make -C`.
 
 ## Scratch space
 
-Put throwaway artifacts — research and decision notes, one-off scripts, drafts —
+Put throwaway artifacts (research and decision notes, one-off scripts, drafts)
 in `.scratch/` at the repository root, which is gitignored. Keep durable docs in
 `docs/` (`docs/specs/` for specs), and promote an artifact out of `.scratch/`
 into `docs/` if it turns out to be worth keeping. `.scratch/` is per-clone and
 never shared, so nothing there is backed up.
 
+## Documentation style
+
+Use quasi-STE (Simplified Technical English) for durable documentation under `docs/` and repository guides:
+
+- **Use short, single-idea sentences.** Prefer active voice and simple verb tenses. Aim for under 25 words per sentence in explanatory and procedural prose.
+- **Define domain and model terms on first use.** Do not drop unexplained variable names, internal shorthand, or abbreviations into prose or table headers. Use one consistent term per concept. Keep standard financial and statistical terms natural (`drawdown`, `volatility`, `moving average`, `VWAP`, `threshold`).
+- **Keep headings short and plain.** Use simple noun phrases for document and section titles. Put budgets, version numbers, parameters, and caveats in the opening sentences rather than overloading headings.
+- **Avoid em-dashes.** Do not use em-dashes in prose or headings. Use periods, colons, commas, or parentheses instead.
+
 ## Branching and merging
 
 Long-lived branches:
 
-- `main` — releases only. Nothing lands here except a merge from `develop`.
-- `develop` — the default and integration branch. All feature PRs target it.
-- `feat/*`, `fix/*`, `chore/*` — short-lived branches cut from `develop`.
+- `main`: releases only. Nothing lands here except a merge from `develop`.
+- `develop`: the default and integration branch. All feature PRs target it.
+- `feat/*`, `fix/*`, `chore/*`: short-lived branches cut from `develop`.
 
 Flow: cut a short-lived branch from `develop`, open a PR into `develop` (a person
 merges it), then open a PR from `develop` into `main` to release.
