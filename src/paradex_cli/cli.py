@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Command-line client for the Paradex REST API, deposit planner, and limit-order CLI.
 
-Credentials are read from a local JSON file (see ``paradex_credentials``), so
-the L2 key never has to appear in the environment or on the command line.
+Public addresses are read from a local JSON file (see ``paradex_cli.credentials``)
+while L2 private keys are stored in the OS keyring, never on disk or in the environment.
 """
 
 from __future__ import annotations
@@ -409,11 +409,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     auth_migrate = auth_sub.add_parser(
         "migrate",
-        help="rewrite an older store to the current format",
+        help="upgrade a version 1 or version 2 store to OS keyring storage",
         description=(
-            "Version 1 stored the live environment under 'prod'. This renames it to "
-            "'mainnet' in place, refusing when the store is ambiguous. A bare store of "
-            "the current version is left untouched."
+            "Upgrade an older credential file to version 3: renames 'prod' to 'mainnet' "
+            "on version 1 stores, moves L2 private keys into the OS keyring, verifies "
+            "readback, and scrubs plaintext keys from credentials.json."
         ),
     )
     auth_migrate.add_argument(

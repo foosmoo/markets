@@ -7,6 +7,7 @@ itself. Offline: the fake server binds loopback and records what it serves.
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -27,20 +28,59 @@ SUPPORT = HERE.parents[1] / "support"
 CONSOLE_SCRIPT = Path(sys.executable).with_name("paradex-cli")
 
 
+class _FileKeyring:
+    """File-backed test keyring matching tests/support/sitecustomize.py."""
+
+    def __init__(self, store_path: Path) -> None:
+        self._path = store_path
+
+    def get_keyring(self) -> _FileKeyring:
+        return self
+
+    def _load(self) -> dict[str, str]:
+        if not self._path.exists():
+            return {}
+        return json.loads(self._path.read_text(encoding="utf-8"))
+
+    def get_password(self, service: str, username: str) -> str | None:
+        return self._load().get(f"{service}\0{username}")
+
+    def set_password(self, service: str, username: str, password: str) -> None:
+        data = self._load()
+        data[f"{service}\0{username}"] = password
+        self._path.write_text(json.dumps(data), encoding="utf-8")
+
+    def delete_password(self, service: str, username: str) -> None:
+        data = self._load()
+        key = f"{service}\0{username}"
+        if key not in data:
+            raise KeyError(username)
+        del data[key]
+        self._path.write_text(json.dumps(data), encoding="utf-8")
+
+
 def _store(tmp_path: Path) -> Path:
     path = tmp_path / "credentials.json"
-    creds.save_credential(
-        path, "testnet", Credential(THROWAWAY_L2_ADDRESS, THROWAWAY_L2_KEY)
-    )
+    keyring_path = tmp_path / "keyring.json"
+    previous = creds.keyring
+    creds.keyring = _FileKeyring(keyring_path)
+    try:
+        creds.save_credential(
+            path, "testnet", Credential(THROWAWAY_L2_ADDRESS, THROWAWAY_L2_KEY)
+        )
+    finally:
+        creds.keyring = previous
+    assert "l2_private_key" not in path.read_text(encoding="utf-8")
     return path
 
 
-def _child_env(server: FakeServer) -> dict[str, str]:
+def _child_env(server: FakeServer, path: Path) -> dict[str, str]:
     env = dict(os.environ)
     env["PYTHONPATH"] = os.pathsep.join(
         filter(None, [str(SUPPORT), env.get("PYTHONPATH", "")])
     )
     env["PARADEX_TEST_API_URL"] = server.url
+    env["PARADEX_TEST_KEYRING_FILE"] = str(path.with_name("keyring.json"))
     return env
 
 
@@ -53,7 +93,7 @@ def _run(
     cmd = list(command or [sys.executable, "-m", "paradex_cli"])
     cmd += ["--env", "testnet", "--credentials", str(path), *args]
     return subprocess.run(
-        cmd, env=_child_env(server), capture_output=True, text=True, timeout=60
+        cmd, env=_child_env(server, path), capture_output=True, text=True, timeout=60
     )
 
 

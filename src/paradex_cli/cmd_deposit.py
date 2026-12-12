@@ -13,7 +13,12 @@ import httpx
 
 from paradex_cli.bridge import BridgeHealth, health_to_dict
 from paradex_cli.cmd_auth import _load_credential
-from paradex_cli.credentials import DEFAULT_ENV, CredentialError, load_credential
+from paradex_cli.credentials import (
+    DEFAULT_ENV,
+    CredentialError,
+    load_credential,
+    load_l1_address,
+)
 from paradex_cli.deposit import (
     Plan,
     bridge_tokens,
@@ -69,13 +74,10 @@ def _rpc_url(ctx: Context, explicit: str | None = None) -> str:
 
 
 def _resolve_l1_address(ctx: Context, explicit: str | None) -> str | None:
-    """Use --l1-address when given, else the address stored for this environment."""
+    """Use --l1-address when given, else the public address stored for this env."""
     if explicit:
         return explicit
-    try:
-        return load_credential(ctx.credentials_path, ctx.env).l1_address
-    except CredentialError:
-        return None
+    return load_l1_address(ctx.credentials_path, ctx.env)
 
 
 def _resolve_l2_address(ctx: Context, explicit: str | None) -> tuple[str, list[str]]:

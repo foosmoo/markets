@@ -219,29 +219,29 @@ make -C src/paradex_cli cli ARGS="system --config"   # any invocation
 
 Run `make -C src/paradex_cli help` (or `make help-commands` at the root) to list all package targets.
 
-Store L2 credentials once. The CLI prompts for the private key without echoing it and writes the file atomically with mode `0600`:
+Store L2 credentials once. The CLI prompts for the private key without echoing it, stores the secret in your **OS keyring** (under service `markets.paradex`), and writes public addresses to disk atomically with mode `0600`:
 
 ```bash
 .venv/bin/paradex-cli auth set --address 0x...   # or: python -m paradex_cli auth set ...
 ```
 
-Credentials live in `$XDG_CONFIG_HOME/paradex/credentials.json` (`~/.config/paradex/credentials.json` by default), holding one entry per environment:
+Public account metadata lives in `$XDG_CONFIG_HOME/paradex/credentials.json` (`~/.config/paradex/credentials.json` by default) at format version 3, with no private keys on disk:
 
 ```json
-{"version": 2, "environments": {
-  "mainnet": {"l1_address": "0x0e0D…", "l2_address": "0x4079…", "l2_private_key": "0x…"},
-  "testnet": {"l1_address": "0x0F25…", "l2_address": "0x484b…", "l2_private_key": "0x…"}}}
+{"version": 3, "environments": {
+  "mainnet": {"l1_address": "0x0e0D…", "l2_address": "0x4079…"},
+  "testnet": {"l1_address": "0x0F25…", "l2_address": "0x484b…"}}}
 ```
 
 ### Environment Naming
 
 Paradex API hostnames and `paradex-py` use `prod`, while Ethereum uses `mainnet` and `testnet`. This tool standardizes on **`mainnet` and `testnet`**. It keeps the SDK literal behind `client.sdk_env`, so raw SDK errors may still mention `prod`.
 
-Version 2 credential stores key the live environment as `mainnet` (version 1 used `prod`). Commands refuse version 1 files with an error naming `auth migrate` instead of rewriting them silently:
+Version 3 stores public metadata on disk and keeps L2 private keys in the OS keyring (`markets.paradex`). Older version 1 (`prod` key, plaintext secrets) and version 2 (`mainnet` key, plaintext secrets) files are refused with an error naming `auth migrate` instead of rewriting them silently:
 
 ```bash
-.venv/bin/paradex-cli auth migrate --dry-run   # report changes without writing
-.venv/bin/paradex-cli auth migrate             # rename in place, preserving mode 0600
+.venv/bin/paradex-cli auth migrate --dry-run   # preview renames and key moves
+.venv/bin/paradex-cli auth migrate             # move keys to OS keyring and scrub disk
 ```
 
 Passing `--env prod` or `PARADEX_ENV=prod` fails and points to `mainnet` instead of aliasing. `testnet` and `nightly` remain unchanged.
@@ -252,18 +252,14 @@ Passing `--env prod` or `PARADEX_ENV=prod` fails and points to `mainnet` instead
 
 Writes refuse to run against `mainnet` unless `--allow-mainnet` is passed. Testnet requires no flag, and read commands are never blocked. The five guarded write commands are `deposit page`, `order place`, `order modify`, `order cancel`, and `order cancel-all`.
 
-**Credential storage is interim (TODO).** The L2 private key currently sits in plaintext JSON protected only by file mode `0600`. Planned remediation options:
-
-- Preferred: support Paradex **read-only tokens** (GET-only JWTs from the UI) so no signing key sits on disk.
-- Keep signing keys out of `~/.config`: OS keyring (`keyring`), 1Password CLI (`op read`), or encrypted files (`age`/`sops`).
-- Prefer a registered **subkey** (a trade-only L2 key that cannot withdraw or transfer) over the **main signer** (the account's root L2 key).
+**Key storage and subkey guidance.** L2 private keys live in the OS keyring (`markets.paradex`) with zero plaintext secrets on disk. When no keyring backend is available or unlocked, authenticated commands fail loudly rather than writing plaintext keys. Prefer a registered **subkey** (a trade-only L2 key that cannot withdraw or transfer) over the **main signer** (the account's root L2 key); CLI subkey management commands are planned next.
 
 | Command | Description |
 | --- | --- |
-| `auth set --address 0x... [--check]` | Store or replace the L2 key for the active environment |
-| `auth status [--check]` | Show stored addresses, masked key, and file mode |
-| `auth clear [--all]` | Remove one environment or delete the credential file |
-| `auth migrate [--dry-run]` | Rename a version 1 `prod` entry to `mainnet` |
+| `auth set --address 0x... [--check]` | Store or replace the L2 key in the OS keyring for the active environment |
+| `auth status [--check]` | Show stored addresses, masked key, storage backend, and file mode |
+| `auth clear [--all]` | Remove one environment or delete the credential file and keyring secrets |
+| `auth migrate [--dry-run]` | Upgrade a version 1 or version 2 file to version 3 and OS keyring storage |
 | `markets [--market M] [--kind PERP,SPOT] [--base BTC,ETH]` | List markets and contract parameters |
 | `summary [--market ALL] [--kind ...] [--base ...]` | Show mark price, best bid/offer, volume, open interest, and funding |
 | `bbo MARKET` | Show best bid and offer |
