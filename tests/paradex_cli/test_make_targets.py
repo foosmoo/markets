@@ -8,6 +8,7 @@ assertions keep that cheatsheet honest.
 
 from __future__ import annotations
 
+import shlex
 import subprocess
 from pathlib import Path
 
@@ -85,3 +86,36 @@ def test_default_target_is_help():
     assert "Paradex package targets" in printed
     assert "Build and engineering" in printed
     assert "test" in printed and "order-plan" in printed
+
+
+def test_paradex_runbook_make_commands_dry_run_cleanly():
+    """runbook-1: every make wrapper documented in paradex-e2e.md must work."""
+    runbook = (HERE / "docs" / "runbooks" / "paradex-e2e.md").read_text(
+        encoding="utf-8"
+    )
+    commands: list[list[str]] = []
+    in_bash = False
+    for raw in runbook.splitlines():
+        stripped = raw.strip()
+        if stripped.startswith("```bash"):
+            in_bash = True
+            continue
+        if in_bash and stripped.startswith("```"):
+            in_bash = False
+            continue
+        if in_bash and stripped.startswith("make -C src/paradex_cli"):
+            tokens = shlex.split(stripped, comments=True)
+            if tokens:
+                commands.append(tokens)
+
+    assert len(commands) >= 10
+    for tokens in commands:
+        result = subprocess.run(
+            ["make", "-n", *tokens[1:]],
+            cwd=HERE,
+            capture_output=True,
+            text=True,
+        )
+        assert result.returncode == 0, (
+            f"runbook command {' '.join(tokens)!r} failed: {result.stderr}"
+        )

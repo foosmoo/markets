@@ -2674,3 +2674,62 @@ def test_python_m_entry_point_runs_the_cli(monkeypatch, capsys):
 
     assert exit_info.value.code == 0
     assert "usage:" in capsys.readouterr().out
+
+
+def test_cli_help_does_not_claim_read_only(capsys):
+    """help-1."""
+    assert "read-only" not in (cli.__doc__ or "").lower()
+
+    with pytest.raises(SystemExit) as exc:
+        cli.build_parser().parse_args(["--help"])
+    assert exc.value.code == 0
+
+    help_text = capsys.readouterr().out
+    header = help_text.split("positional arguments:", 1)[0]
+    assert "read-only" not in header.lower()
+    assert "deposit" in header.lower()
+    assert "order" in header.lower()
+
+
+def _readme_sections(readme: str) -> dict[str, str]:
+    sections: dict[str, str] = {}
+    for chunk in readme.split("\n## ")[1:]:
+        heading, _, body = chunk.partition("\n")
+        sections[heading.strip()] = body
+    return sections
+
+
+def test_readme_paradex_section_has_no_stale_drift():
+    """doc-1."""
+    readme = (Path(__file__).resolve().parents[2] / "README.md").read_text(
+        encoding="utf-8"
+    )
+    sections = _readme_sections(readme)
+
+    assert "Five Python 3.14 tools" in readme
+    assert "Four Python 3.14 tools" not in readme
+    assert "Paraclear" not in sections["rebalance-arb"]
+    assert "test_paradex_page_js.py" not in sections["rebalance-arb"]
+    assert "Paraclear" in sections["paradex-cli"]
+    assert "test_paradex_page_js.py" in sections["paradex-cli"]
+    assert "`order modify` is not implemented" not in readme
+    assert "order modify is not implemented" not in readme
+    assert "PARADEX_E2E=1" not in readme
+    assert "MARKETS_E2E=1" in sections["paradex-cli"]
+
+
+def test_paradex_docs_contain_no_em_dashes():
+    """doc-2."""
+    root = Path(__file__).resolve().parents[2]
+    runbook = (root / "docs" / "runbooks" / "paradex-e2e.md").read_text(
+        encoding="utf-8"
+    )
+    spec = (root / "docs" / "specs" / "paradex-cli-hygiene.md").read_text(
+        encoding="utf-8"
+    )
+    readme = (root / "README.md").read_text(encoding="utf-8")
+    sections = _readme_sections(readme)
+
+    assert "\u2014" not in runbook
+    assert "\u2014" not in spec
+    assert "\u2014" not in sections["paradex-cli"]

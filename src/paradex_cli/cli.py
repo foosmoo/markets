@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only command-line client for the Paradex REST API.
+"""Command-line client for the Paradex REST API, deposit planner, and limit-order CLI.
 
 Credentials are read from a local JSON file (see ``paradex_credentials``), so
 the L2 key never has to appear in the environment or on the command line.
@@ -2174,7 +2174,7 @@ def _propagate_global_options(parser: argparse.ArgumentParser) -> None:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="paradex-cli",
-        description="Read-only Paradex REST API client and deposit planner.",
+        description="Paradex REST API client, key-free L1 deposit planner, and guarded limit-order CLI.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "examples:\n"
