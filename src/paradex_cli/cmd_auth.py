@@ -15,14 +15,17 @@ from paradex_cli.credentials import (
     clear_all,
     clear_credential,
     credential_file_warning,
+    credential_store_status,
     file_mode,
     load_credential,
     mask_private_key,
     migrate_store,
     parse_env_file,
     save_credential,
+    save_subkey_credential,
 )
 from paradex_cli.formatting import Context, Output, _api
+from paradex_cli.subkeys import derive_public_key
 
 
 def _cli() -> Any:
@@ -50,12 +53,28 @@ def cmd_auth_set(ctx: Context, args: argparse.Namespace) -> Output:
     if not private_key.strip():
         raise CredentialError("no private key provided")
 
-    credential = Credential(
-        l2_address=args.address,
-        l2_private_key=private_key,
-        l1_address=getattr(args, "l1_address", None),
-    )
-    save_credential(ctx.credentials_path, ctx.env, credential, force=args.force)
+    is_subkey = bool(getattr(args, "subkey", False))
+    if is_subkey:
+        subkey_pub = derive_public_key(private_key)
+        save_subkey_credential(
+            ctx.credentials_path,
+            ctx.env,
+            public_key=subkey_pub,
+            private_key=private_key,
+            activate=True,
+            l2_address=args.address,
+            l1_address=getattr(args, "l1_address", None),
+            force=args.force,
+        )
+        credential = load_credential(ctx.credentials_path, ctx.env)
+    else:
+        subkey_pub = None
+        credential = Credential(
+            l2_address=args.address,
+            l2_private_key=private_key,
+            l1_address=getattr(args, "l1_address", None),
+        )
+        save_credential(ctx.credentials_path, ctx.env, credential, force=args.force)
 
     verified = False
     account: str | None = None
@@ -70,9 +89,11 @@ def cmd_auth_set(ctx: Context, args: argparse.Namespace) -> Output:
                 f"saved to {ctx.credentials_path}, but the auth check failed: {exc}"
             ) from exc
 
+    key_type = "subkey" if is_subkey else "main"
     lines = [
-        f"Saved {ctx.env} credentials to {ctx.credentials_path}",
+        f"Saved {ctx.env} {key_type} credentials to {ctx.credentials_path}",
         f"  l2_address:     {credential.l2_address}",
+        f"  key_type:       {key_type}" + (f" ({subkey_pub})" if subkey_pub else ""),
         f"  l2_private_key: {mask_private_key(credential.l2_private_key)}",
         f"  secret_storage: keyring ({KEYRING_SERVICE})",
     ]
@@ -87,6 +108,8 @@ def cmd_auth_set(ctx: Context, args: argparse.Namespace) -> Output:
             "credentials_path": str(ctx.credentials_path),
             "l2_address": credential.l2_address,
             "l1_address": credential.l1_address,
+            "key_type": key_type,
+            "subkey_public_key": subkey_pub,
             "secret_storage": "keyring",
             "verified": verified,
             "account": account,
@@ -96,19 +119,29 @@ def cmd_auth_set(ctx: Context, args: argparse.Namespace) -> Output:
 
 
 def cmd_auth_status(ctx: Context, args: argparse.Namespace) -> Output:
-    credential = load_credential(ctx.credentials_path, ctx.env)
+    status_info = credential_store_status(ctx.credentials_path, ctx.env)
+    credential = status_info["credential"]
+    key_type = status_info["key_type"]
+    subkey_pub = status_info["subkey_public_key"]
+    stored_subkeys = status_info["stored_subkeys"]
+    main_key_stored = status_info["main_key_stored"]
     warning = credential_file_warning(ctx.credentials_path)
     mode = file_mode(ctx.credentials_path)
 
+    key_type_line = f"{key_type} ({subkey_pub})" if subkey_pub else key_type
     lines = [
         f"credentials:    {ctx.credentials_path}",
         f"environment:    {ctx.env}",
         f"l2_address:     {credential.l2_address}",
         f"l1_address:     {credential.l1_address or '(not set)'}",
+        f"key_type:       {key_type_line}",
+        f"main_key:       {'stored in keyring' if main_key_stored else 'not in keyring'}",
         f"l2_private_key: {mask_private_key(credential.l2_private_key)}",
         f"secret_storage: keyring ({KEYRING_SERVICE})",
         f"file_mode:      {mode}",
     ]
+    if stored_subkeys:
+        lines.append(f"stored_subkeys: {', '.join(stored_subkeys)}")
     if warning:
         lines.append(f"warning:        {warning}")
 
@@ -133,6 +166,10 @@ def cmd_auth_status(ctx: Context, args: argparse.Namespace) -> Output:
             "credentials_path": str(ctx.credentials_path),
             "l2_address": credential.l2_address,
             "l1_address": credential.l1_address,
+            "key_type": key_type,
+            "subkey_public_key": subkey_pub,
+            "main_key_stored": main_key_stored,
+            "stored_subkeys": stored_subkeys,
             "l2_private_key": mask_private_key(credential.l2_private_key),
             "secret_storage": "keyring",
             "file_mode": mode,

@@ -16,7 +16,7 @@ import stat
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Final
+from typing import Any, Final, Sequence
 
 import keyring
 from keyring.backends import fail as _fail_backend
@@ -65,13 +65,15 @@ class Credential:
     """An environment's addresses plus the L2 private key that signs for them.
 
     ``l1_address`` is public and optional; ``l2_address`` and ``l2_private_key``
-    are required. Keeping the L1 address here means one file answers "how is
-    this environment configured".
+    are required. When ``is_subkey`` is True, ``l2_private_key`` is the subkey's
+    secret and ``l2_address`` remains the parent account address.
     """
 
     l2_address: str
     l2_private_key: str
     l1_address: str | None = None
+    is_subkey: bool = False
+    subkey_public_key: str | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(
@@ -84,6 +86,13 @@ class Credential:
         )
         if self.l1_address is not None:
             object.__setattr__(self, "l1_address", _normalise_l1(self.l1_address))
+        if self.subkey_public_key is not None:
+            object.__setattr__(
+                self,
+                "subkey_public_key",
+                canonical_hex(self.subkey_public_key, "subkey_public_key"),
+            )
+            object.__setattr__(self, "is_subkey", True)
 
 
 def _normalise_l1(value: object) -> str:
@@ -125,6 +134,11 @@ def _normalise_hex(value: object, field: str) -> str:
     return value
 
 
+def canonical_hex(value: object, field: str = "public_key") -> str:
+    """Return lowercase 0x hex without leading zeros for address/key comparison."""
+    return hex(int(_normalise_hex(value, field), 16))
+
+
 def keyring_available() -> bool:
     """Return True when keyring has a real backend (not its fail stub)."""
     try:
@@ -144,37 +158,50 @@ def _require_keyring() -> None:
 
 def keyring_account(env: str, l2_address: str) -> str:
     """Canonical OS keyring username for an environment and L2 address."""
-    canonical = hex(int(_normalise_hex(l2_address, "l2_address"), 16))
-    return f"{normalise_env(env)}:{canonical}"
+    return f"{normalise_env(env)}:{canonical_hex(l2_address, 'l2_address')}"
 
 
-def _keyring_get(env: str, l2_address: str) -> str | None:
+def keyring_subkey_account(env: str, public_key: str) -> str:
+    """Canonical OS keyring username for a subkey under an environment."""
+    return f"{normalise_env(env)}:subkey:{canonical_hex(public_key, 'public_key')}"
+
+
+def _keyring_get_account(account: str) -> str | None:
     _require_keyring()
-    account = keyring_account(env, l2_address)
     try:
         return keyring.get_password(KEYRING_SERVICE, account)
     except Exception as exc:  # noqa: BLE001 - wrap backend-specific keyring failures
         raise CredentialError(f"OS keyring read failed: {exc}") from exc
 
 
-def _keyring_set(env: str, l2_address: str, private_key: str) -> None:
+def _keyring_set_account(account: str, private_key: str) -> None:
     _require_keyring()
-    account = keyring_account(env, l2_address)
     try:
         keyring.set_password(KEYRING_SERVICE, account, private_key)
     except Exception as exc:  # noqa: BLE001 - wrap backend-specific keyring failures
         raise CredentialError(f"OS keyring write failed: {exc}") from exc
 
 
-def _keyring_delete(env: str, l2_address: str) -> None:
+def _keyring_delete_account(account: str) -> None:
     _require_keyring()
-    account = keyring_account(env, l2_address)
     try:
         keyring.delete_password(KEYRING_SERVICE, account)
     except KeyError, PasswordDeleteError:
         return
     except Exception as exc:  # noqa: BLE001 - wrap backend-specific keyring failures
         raise CredentialError(f"OS keyring delete failed: {exc}") from exc
+
+
+def _keyring_get(env: str, l2_address: str) -> str | None:
+    return _keyring_get_account(keyring_account(env, l2_address))
+
+
+def _keyring_set(env: str, l2_address: str, private_key: str) -> None:
+    _keyring_set_account(keyring_account(env, l2_address), private_key)
+
+
+def _keyring_delete(env: str, l2_address: str) -> None:
+    _keyring_delete_account(keyring_account(env, l2_address))
 
 
 def default_credentials_path() -> Path:
@@ -243,17 +270,63 @@ def _read_document(path: Path) -> dict:
         raise CredentialError(f"{path}: 'environments' must be a JSON object")
 
     for env_name, entry in environments.items():
-        if isinstance(entry, dict) and "l2_private_key" in entry:
-            raise CredentialError(
-                f"{path}: {env_name!r} entry contains a plaintext l2_private_key on disk; "
-                "run `paradex-cli auth migrate` or `paradex-cli auth set` to scrub it"
-            )
+        if isinstance(entry, dict):
+            for secret_field in (
+                "l2_private_key",
+                "subkey_private_key",
+                "private_key",
+            ):
+                if secret_field in entry:
+                    raise CredentialError(
+                        f"{path}: {env_name!r} entry contains a plaintext {secret_field} on disk; "
+                        "run `paradex-cli auth migrate` or `paradex-cli auth set` to scrub it"
+                    )
 
     return {"version": CREDENTIALS_VERSION, "environments": environments}
 
 
-def load_credential(path: Path, env: str) -> Credential:
-    """Load metadata for *env* from *path* and its L2 private key from the OS keyring."""
+def _stored_subkeys(entry: object) -> list[str]:
+    """Return canonical deduplicated subkey public keys recorded in an entry."""
+    if not isinstance(entry, dict):
+        return []
+    raw_list = entry.get("subkeys")
+    keys: set[str] = set()
+    if raw_list is not None:
+        if not isinstance(raw_list, list):
+            raise CredentialError("'subkeys' in credential metadata must be a list")
+        for item in raw_list:
+            keys.add(canonical_hex(item, "subkey_public_key"))
+    active = entry.get("subkey_public_key")
+    if active is not None:
+        keys.add(canonical_hex(active, "subkey_public_key"))
+    return sorted(keys)
+
+
+def _build_entry(
+    l2_address: str,
+    *,
+    l1_address: str | None = None,
+    subkey_public_key: str | None = None,
+    subkeys: Sequence[str] = (),
+) -> dict[str, Any]:
+    """Build a minimal version 3 environment entry without extra empty keys."""
+    entry: dict[str, Any] = {"l2_address": l2_address}
+    if l1_address:
+        entry["l1_address"] = l1_address
+    normalised_subkeys = sorted(
+        {canonical_hex(item, "subkey_public_key") for item in subkeys}
+    )
+    if subkey_public_key is not None:
+        active_pub = canonical_hex(subkey_public_key, "subkey_public_key")
+        entry["subkey_public_key"] = active_pub
+        if active_pub not in normalised_subkeys:
+            normalised_subkeys = sorted([*normalised_subkeys, active_pub])
+    if normalised_subkeys:
+        entry["subkeys"] = normalised_subkeys
+    return entry
+
+
+def _require_entry(path: Path, env: str) -> tuple[dict, str, dict[str, Any]]:
     env = normalise_env(env)
     document = _read_document(path)
     entry = document["environments"].get(env)
@@ -265,11 +338,35 @@ def load_credential(path: Path, env: str) -> Credential:
         )
     if not isinstance(entry, dict):
         raise CredentialError(f"{path}: {env!r} entry must be a JSON object")
-
     if "l2_address" not in entry:
         raise CredentialError(f"{path}: {env!r} entry is missing l2_address")
-
     l2_address = _normalise_hex(entry["l2_address"], "l2_address")
+    return document, l2_address, entry
+
+
+def load_credential(path: Path, env: str) -> Credential:
+    """Load metadata for *env* from *path* and its active L2 key from the OS keyring."""
+    env = normalise_env(env)
+    _, l2_address, entry = _require_entry(path, env)
+
+    raw_subkey = entry.get("subkey_public_key")
+    if raw_subkey is not None:
+        pub = canonical_hex(raw_subkey, "subkey_public_key")
+        private_key = _keyring_get_account(keyring_subkey_account(env, pub))
+        if not private_key:
+            raise CredentialError(
+                f"no subkey private key in OS keyring ({KEYRING_SERVICE}) for {env!r} ({pub}). "
+                f"Switch back with `paradex-cli --env {env} auth subkey use --main` "
+                f"or set a subkey with `auth set --subkey`."
+            )
+        return Credential(
+            l2_address=l2_address,
+            l2_private_key=private_key,
+            l1_address=entry.get("l1_address"),
+            is_subkey=True,
+            subkey_public_key=pub,
+        )
+
     private_key = _keyring_get(env, l2_address)
     if not private_key:
         raise CredentialError(
@@ -277,6 +374,24 @@ def load_credential(path: Path, env: str) -> Credential:
             f"Run `paradex-cli --env {env} auth set --address {l2_address}` first."
         )
 
+    return Credential(
+        l2_address=l2_address,
+        l2_private_key=private_key,
+        l1_address=entry.get("l1_address"),
+    )
+
+
+def load_main_credential(path: Path, env: str) -> Credential:
+    """Load the main-signer credential for *env* regardless of active subkey."""
+    env = normalise_env(env)
+    _, l2_address, entry = _require_entry(path, env)
+    private_key = _keyring_get(env, l2_address)
+    if not private_key:
+        raise CredentialError(
+            f"main account private key is not in OS keyring ({KEYRING_SERVICE}) for {env!r} ({l2_address}); "
+            f"subkey management requires the main account key. "
+            f"Restore it with `paradex-cli --env {env} auth set --address {l2_address}`."
+        )
     return Credential(
         l2_address=l2_address,
         l2_private_key=private_key,
@@ -309,6 +424,7 @@ def save_credential(
     document = _empty_document() if force else _read_document(path)
     existing = document["environments"].get(env)
     old_l2 = existing.get("l2_address") if isinstance(existing, dict) else None
+    old_subkeys = _stored_subkeys(existing) if not force else []
 
     # Replacing a key (e.g. rotating it) must not silently drop the address.
     l1_address = credential.l1_address
@@ -317,13 +433,13 @@ def save_credential(
 
     _keyring_set(env, credential.l2_address, credential.l2_private_key)
 
-    entry: dict[str, str] = {"l2_address": credential.l2_address}
-    if l1_address:
-        entry["l1_address"] = l1_address
-    document["environments"][env] = entry
-
     new_account = keyring_account(env, credential.l2_address)
     old_account = keyring_account(env, old_l2) if old_l2 else None
+    kept_subkeys = old_subkeys if old_account == new_account else []
+    document["environments"][env] = _build_entry(
+        credential.l2_address, l1_address=l1_address, subkeys=kept_subkeys
+    )
+
     try:
         _write_document(path, document)
     except CredentialError:
@@ -336,6 +452,200 @@ def save_credential(
 
     if old_l2 and old_account != new_account:
         _keyring_delete(env, old_l2)
+        for pk in old_subkeys:
+            _keyring_delete_account(keyring_subkey_account(env, pk))
+
+
+def save_subkey_credential(
+    path: Path,
+    env: str,
+    *,
+    public_key: str,
+    private_key: str,
+    activate: bool = False,
+    scrub_main: bool = False,
+    l2_address: str | None = None,
+    l1_address: str | None = None,
+    force: bool = False,
+) -> str:
+    """Store a subkey secret in the OS keyring and record public metadata in *path*."""
+    if scrub_main and not activate:
+        raise CredentialError(
+            "--scrub-main requires --use so an active subkey remains configured"
+        )
+
+    env = normalise_env(env)
+    pub = canonical_hex(public_key, "public_key")
+    priv = _normalise_hex(private_key, "l2_private_key")
+
+    document = _empty_document() if force else _read_document(path)
+    existing = document["environments"].get(env)
+    existing_l2 = (
+        _normalise_hex(existing["l2_address"], "l2_address")
+        if isinstance(existing, dict) and existing.get("l2_address")
+        else None
+    )
+    resolved_l2 = (
+        _normalise_hex(l2_address, "l2_address")
+        if l2_address is not None
+        else existing_l2
+    )
+    if not resolved_l2:
+        raise CredentialError(
+            f"no {env!r} account address stored in {path}; pass --address 0x... first"
+        )
+
+    resolved_l1 = (
+        _normalise_l1(l1_address)
+        if l1_address is not None
+        else (existing.get("l1_address") if isinstance(existing, dict) else None)
+    )
+
+    account_changed = bool(
+        existing_l2
+        and keyring_account(env, existing_l2) != keyring_account(env, resolved_l2)
+    )
+    prior_subkeys = [] if (force or account_changed) else _stored_subkeys(existing)
+    prior_active = (
+        existing.get("subkey_public_key")
+        if isinstance(existing, dict) and not account_changed and not force
+        else None
+    )
+
+    subkey_account = keyring_subkey_account(env, pub)
+    _keyring_set_account(subkey_account, priv)
+    if _keyring_get_account(subkey_account) != priv:
+        raise CredentialError(
+            f"failed to verify OS keyring write for {env!r} subkey ({pub})"
+        )
+
+    active_pub = pub if activate else prior_active
+    next_subkeys = sorted({*prior_subkeys, pub})
+    document["environments"][env] = _build_entry(
+        resolved_l2,
+        l1_address=resolved_l1,
+        subkey_public_key=active_pub,
+        subkeys=next_subkeys,
+    )
+
+    try:
+        _write_document(path, document)
+    except CredentialError:
+        if pub not in prior_subkeys:
+            try:
+                _keyring_delete_account(subkey_account)
+            except CredentialError:
+                pass
+        raise
+
+    if account_changed and existing_l2:
+        _keyring_delete(env, existing_l2)
+        for old_pk in _stored_subkeys(existing):
+            if old_pk != pub:
+                _keyring_delete_account(keyring_subkey_account(env, old_pk))
+
+    if scrub_main:
+        _keyring_delete(env, resolved_l2)
+
+    return pub
+
+
+def use_subkey(
+    path: Path,
+    env: str,
+    *,
+    public_key: str | None = None,
+    use_main: bool = False,
+) -> Credential:
+    """Switch the active credential for *env* between a stored subkey and main key."""
+    if bool(public_key) == bool(use_main):
+        raise CredentialError("pass either public_key or use_main=True")
+
+    env = normalise_env(env)
+    document, l2_address, entry = _require_entry(path, env)
+    subkeys = _stored_subkeys(entry)
+    l1_address = entry.get("l1_address")
+
+    if use_main:
+        if not _keyring_get(env, l2_address):
+            raise CredentialError(
+                f"main account private key is not in OS keyring ({KEYRING_SERVICE}) for {env!r} ({l2_address}). "
+                f"Restore it with `paradex-cli --env {env} auth set --address {l2_address}`."
+            )
+        document["environments"][env] = _build_entry(
+            l2_address, l1_address=l1_address, subkey_public_key=None, subkeys=subkeys
+        )
+    else:
+        pub = canonical_hex(public_key, "public_key")
+        if not _keyring_get_account(keyring_subkey_account(env, pub)):
+            raise CredentialError(
+                f"no subkey private key in OS keyring ({KEYRING_SERVICE}) for {env!r} ({pub})"
+            )
+        document["environments"][env] = _build_entry(
+            l2_address,
+            l1_address=l1_address,
+            subkey_public_key=pub,
+            subkeys=[*subkeys, pub],
+        )
+
+    _write_document(path, document)
+    return load_credential(path, env)
+
+
+def remove_subkey_credential(path: Path, env: str, public_key: str) -> dict[str, Any]:
+    """Delete a subkey secret from OS keyring and remove its metadata from *path*."""
+    env = normalise_env(env)
+    pub = canonical_hex(public_key, "public_key")
+    subkey_account = keyring_subkey_account(env, pub)
+    removed_from_keyring = _keyring_get_account(subkey_account) is not None
+    _keyring_delete_account(subkey_account)
+
+    was_active = False
+    main_key_stored = False
+    if path.exists():
+        document = _read_document(path)
+        entry = document["environments"].get(env)
+        if isinstance(entry, dict) and entry.get("l2_address"):
+            l2_address = _normalise_hex(entry["l2_address"], "l2_address")
+            l1_address = entry.get("l1_address")
+            raw_active = entry.get("subkey_public_key")
+            active_pub = (
+                canonical_hex(raw_active, "subkey_public_key")
+                if raw_active is not None
+                else None
+            )
+            was_active = active_pub == pub
+            next_active = None if was_active else active_pub
+            remaining = [pk for pk in _stored_subkeys(entry) if pk != pub]
+            document["environments"][env] = _build_entry(
+                l2_address,
+                l1_address=l1_address,
+                subkey_public_key=next_active,
+                subkeys=remaining,
+            )
+            _write_document(path, document)
+            main_key_stored = _keyring_get(env, l2_address) is not None
+
+    return {
+        "public_key": pub,
+        "removed_from_keyring": removed_from_keyring,
+        "was_active": was_active,
+        "main_key_stored": main_key_stored,
+    }
+
+
+def credential_store_status(path: Path, env: str) -> dict[str, Any]:
+    """Return active credential plus keyring and subkey metadata for *env*."""
+    env = normalise_env(env)
+    active = load_credential(path, env)
+    _, _, entry = _require_entry(path, env)
+    return {
+        "credential": active,
+        "key_type": "subkey" if active.is_subkey else "main",
+        "subkey_public_key": active.subkey_public_key,
+        "stored_subkeys": _stored_subkeys(entry),
+        "main_key_stored": _keyring_get(env, active.l2_address) is not None,
+    }
 
 
 def parse_env_file(path: Path) -> dict[str, str]:
@@ -387,7 +697,7 @@ def credential_from_env_file(path: Path) -> tuple[Credential, dict[str, str]]:
 
 
 def clear_credential(path: Path, env: str) -> bool:
-    """Remove *env* from *path* and its secret from the OS keyring."""
+    """Remove *env* from *path* and its secrets from the OS keyring."""
     env = normalise_env(env)
     document = _read_document(path)
     if env not in document["environments"]:
@@ -396,6 +706,8 @@ def clear_credential(path: Path, env: str) -> bool:
     entry = document["environments"][env]
     if isinstance(entry, dict) and entry.get("l2_address"):
         _keyring_delete(env, entry["l2_address"])
+    for pk in _stored_subkeys(entry):
+        _keyring_delete_account(keyring_subkey_account(env, pk))
 
     del document["environments"][env]
     if document["environments"]:
@@ -419,11 +731,15 @@ def clear_all(path: Path) -> bool:
     if isinstance(environments, dict) and environments:
         _require_keyring()
         for env_name, entry in environments.items():
-            if not isinstance(entry, dict) or not entry.get("l2_address"):
+            if not isinstance(entry, dict):
                 continue
             target_env = RENAMED_ENVIRONMENTS.get(env_name, env_name)
-            if target_env in VALID_ENVIRONMENTS:
+            if target_env not in VALID_ENVIRONMENTS:
+                continue
+            if entry.get("l2_address"):
                 _keyring_delete(target_env, entry["l2_address"])
+            for pk in _stored_subkeys(entry):
+                _keyring_delete_account(keyring_subkey_account(target_env, pk))
 
     try:
         path.unlink()

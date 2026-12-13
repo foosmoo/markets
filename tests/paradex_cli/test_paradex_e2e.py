@@ -13,7 +13,12 @@ it cannot happen reliably here, and pretending otherwise would be a lie.
 from __future__ import annotations
 
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
+import json
+import shutil
 
+from paradex_py import ParadexSubkey
+
+from paradex_cli import cli
 from paradex_cli import client as pc
 from paradex_cli import credentials as creds
 from paradex_cli import orders
@@ -76,3 +81,98 @@ def test_place_and_cancel_a_resting_order_on_testnet():
         o.get("id") for o in (api.fetch_orders({"market": MARKET}).get("results") or [])
     }
     assert order_id not in open_ids
+
+
+def test_subkey_lifecycle_on_testnet(tmp_path, capsys):
+    """e2e-1: create, inspect, authenticate via ParadexSubkey, and revoke a testnet subkey."""
+    real_path = creds.default_credentials_path()
+    before_bytes = real_path.read_bytes()
+    tmp_creds = tmp_path / "credentials.json"
+    shutil.copy2(real_path, tmp_creds)
+
+    main_cred = creds.load_main_credential(tmp_creds, "testnet")
+    assert (
+        cli.main(
+            [
+                "--env",
+                "testnet",
+                "--credentials",
+                str(tmp_creds),
+                "--json",
+                "auth",
+                "subkey",
+                "create",
+                "--name",
+                "markets-e2e-ephemeral",
+                "--use",
+            ]
+        )
+        == 0
+    )
+    created = json.loads(capsys.readouterr().out)
+    pub = created["public_key"]
+
+    try:
+        assert (
+            cli.main(
+                [
+                    "--env",
+                    "testnet",
+                    "--credentials",
+                    str(tmp_creds),
+                    "--json",
+                    "auth",
+                    "subkey",
+                    "list",
+                ]
+            )
+            == 0
+        )
+        listed = json.loads(capsys.readouterr().out)
+        assert any(
+            item.get("public_key") == pub and item.get("active_local") is True
+            for item in listed["results"]
+        )
+
+        assert (
+            cli.main(
+                [
+                    "--env",
+                    "testnet",
+                    "--credentials",
+                    str(tmp_creds),
+                    "--json",
+                    "auth",
+                    "subkey",
+                    "show",
+                    pub,
+                ]
+            )
+            == 0
+        )
+        shown = json.loads(capsys.readouterr().out)
+        assert shown["name"] == "markets-e2e-ephemeral"
+
+        active = creds.load_credential(tmp_creds, "testnet")
+        assert active.is_subkey is True
+        subkey_client = pc.make_authenticated_client("testnet", active, timeout=30.0)
+        assert isinstance(subkey_client, ParadexSubkey)
+        assert subkey_client.can_withdraw is False
+        summary = subkey_client.api_client.fetch_account_summary()
+        assert int(summary.account, 16) == int(main_cred.l2_address, 16)
+    finally:
+        revoke_rc = cli.main(
+            [
+                "--env",
+                "testnet",
+                "--credentials",
+                str(tmp_creds),
+                "auth",
+                "subkey",
+                "revoke",
+                pub,
+            ]
+        )
+        creds.remove_subkey_credential(tmp_creds, "testnet", pub)
+        assert real_path.read_bytes() == before_bytes
+        assert revoke_rc == 0

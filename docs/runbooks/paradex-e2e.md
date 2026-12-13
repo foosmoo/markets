@@ -39,7 +39,7 @@ Verify your stored testnet credential against the API:
 .venv/bin/paradex-cli --env testnet auth status --check
 ```
 
-Expect your L2 and L1 addresses plus `auth check: OK`. A failure here points to a bad or mismatched key.
+Expect your L2 and L1 addresses plus `auth check: OK`. A failure here points to a bad or mismatched key. To trade with a scoped **subkey** (a trade-only Starknet key without withdrawal rights), run `.venv/bin/paradex-cli --env testnet auth subkey create --name testnet-cli --use`.
 
 ## Read-Only Smoke Checks
 

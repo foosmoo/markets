@@ -58,7 +58,7 @@ def sdk(
     monkeypatch.setattr(
         cli,
         "make_authenticated_client",
-        lambda env, credential, timeout: make_authed_l2(paradex, env),
+        lambda env, credential, timeout: make_authed_l2(paradex, env, credential),
     )
     path = tmp_path / "credentials.json"
     creds.save_credential(
