@@ -34,6 +34,16 @@ from paradex_cli.cmd_auth import (
     cmd_auth_set,
     cmd_auth_status,
 )
+from paradex_cli.cmd_subkeys import (
+    cmd_auth_subkey_cidrs as cmd_auth_subkey_cidrs,
+    cmd_auth_subkey_create as cmd_auth_subkey_create,
+    cmd_auth_subkey_list as cmd_auth_subkey_list,
+    cmd_auth_subkey_rename as cmd_auth_subkey_rename,
+    cmd_auth_subkey_revoke as cmd_auth_subkey_revoke,
+    cmd_auth_subkey_show as cmd_auth_subkey_show,
+    cmd_auth_subkey_use as cmd_auth_subkey_use,
+    register_subkey_parsers,
+)
 from paradex_cli.cmd_deposit import (
     DEFAULT_WATCH_INTERVAL,
     DEFAULT_WATCH_TIMEOUT,
@@ -374,6 +384,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--force", action="store_true", help="overwrite the file even if it is invalid"
     )
     auth_set.add_argument(
+        "--subkey",
+        action="store_true",
+        help="store a pre-registered subkey without overwriting the main key",
+    )
+    auth_set.add_argument(
         "--check", action="store_true", help="verify the credentials against the API"
     )
     auth_set.set_defaults(func=cmd_auth_set)
@@ -420,6 +435,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--dry-run", action="store_true", help="report the change without writing"
     )
     auth_migrate.set_defaults(func=cmd_auth_migrate)
+    register_subkey_parsers(auth_sub, add_write_arguments=_add_write_arguments)
 
     markets = subparsers.add_parser("markets", help="list markets")
     _add_market_filter(markets, "market symbol, e.g. BTC-USD-PERP")

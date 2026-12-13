@@ -250,16 +250,23 @@ Passing `--env prod` or `PARADEX_ENV=prod` fails and points to `mainnet` instead
 
 ### Mainnet Write Guard
 
-Writes refuse to run against `mainnet` unless `--allow-mainnet` is passed. Testnet requires no flag, and read commands are never blocked. The five guarded write commands are `deposit page`, `order place`, `order modify`, `order cancel`, and `order cancel-all`.
+Writes refuse to run against `mainnet` unless `--allow-mainnet` is passed. Testnet requires no flag, and read commands are never blocked. The nine guarded write commands are `auth subkey create`, `auth subkey rename`, `auth subkey cidrs`, `auth subkey revoke`, `deposit page`, `order place`, `order modify`, `order cancel`, and `order cancel-all`.
 
-**Key storage and subkey guidance.** L2 private keys live in the OS keyring (`markets.paradex`) with zero plaintext secrets on disk. When no keyring backend is available or unlocked, authenticated commands fail loudly rather than writing plaintext keys. Prefer a registered **subkey** (a trade-only L2 key that cannot withdraw or transfer) over the **main signer** (the account's root L2 key); CLI subkey management commands are planned next.
+**Key storage and subkey guidance.** L2 private keys live in the OS keyring (`markets.paradex`) with zero plaintext secrets on disk. When no keyring backend is available or unlocked, authenticated commands fail loudly rather than writing plaintext keys. Create and activate a trade-only **subkey** (`paradex-cli auth subkey create --name cli --use`, adding `--scrub-main` to remove the **main signer** from the OS keyring) so trading commands instantiate `ParadexSubkey` (`can_withdraw=False`).
 
 | Command | Description |
 | --- | --- |
-| `auth set --address 0x... [--check]` | Store or replace the L2 key in the OS keyring for the active environment |
-| `auth status [--check]` | Show stored addresses, masked key, storage backend, and file mode |
+| `auth set --address 0x... [--subkey] [--check]` | Store or replace the main L2 key (or a pre-registered subkey) in the OS keyring |
+| `auth status [--check]` | Show stored addresses, active key type, masked key, storage backend, and file mode |
 | `auth clear [--all]` | Remove one environment or delete the credential file and keyring secrets |
 | `auth migrate [--dry-run]` | Upgrade a version 1 or version 2 file to version 3 and OS keyring storage |
+| `auth subkey list [--with-revoked]` | List registered subkeys and mark the locally active key |
+| `auth subkey show PUBKEY` | Show status, timestamps, and IP allowlist for one subkey |
+| `auth subkey create --name N [--cidr C] [--use] [--scrub-main] [--allow-mainnet]` | Generate, register, and store a trade-only subkey in the OS keyring |
+| `auth subkey rename PUBKEY --name N [--allow-mainnet]` | Rename a registered subkey |
+| `auth subkey cidrs PUBKEY (--cidr C \| --clear) [--allow-mainnet]` | Replace or clear the IP CIDR allowlist on a subkey |
+| `auth subkey revoke PUBKEY [--allow-mainnet]` | Revoke a subkey on Paradex and delete it from the OS keyring |
+| `auth subkey use (--public-key PUBKEY \| --main)` | Switch the active local signing key without a network call |
 | `markets [--market M] [--kind PERP,SPOT] [--base BTC,ETH]` | List markets and contract parameters |
 | `summary [--market ALL] [--kind ...] [--base ...]` | Show mark price, best bid/offer, volume, open interest, and funding |
 | `bbo MARKET` | Show best bid and offer |

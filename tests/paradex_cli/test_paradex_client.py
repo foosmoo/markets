@@ -136,3 +136,71 @@ def test_http_client_leaves_error_statuses_to_the_sdk():
         assert response.status_code == 500
     finally:
         client.close()
+
+
+def test_make_authenticated_client_selects_paradex_subkey(monkeypatch):
+    """client-1: active subkey credentials instantiate ParadexSubkey (AuthLevel.TRADING)."""
+    from paradex_py import AuthLevel, ParadexSubkey
+    from tests.paradex_cli.fakes import FakeParadex, make_system_config
+
+    captured: dict = {}
+
+    class Recorder:
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+
+    monkeypatch.setattr(pc, "ParadexSubkey", Recorder)
+    sub_cred = Credential(
+        l2_address="0xabc",
+        l2_private_key="0xdef",
+        is_subkey=True,
+        subkey_public_key="0x123",
+    )
+
+    result = pc.make_authenticated_client("testnet", sub_cred, timeout=5.0)
+    try:
+        assert isinstance(result, Recorder)
+        assert captured["env"] == "testnet"
+        assert captured["l2_address"] == "0xabc"
+        assert captured["l2_private_key"] == "0xdef"
+        assert captured["ws_enabled"] is False
+        assert pc.key_kind(result, sub_cred) == "subkey"
+    finally:
+        captured["http_client"].close()
+
+    http_client = pc._JsonGuardClient(transport=FakeParadex().transport)
+    try:
+        real_sub = ParadexSubkey(
+            env="testnet",
+            l2_private_key="0xdef",
+            l2_address="0xabc",
+            ws_enabled=False,
+            config=make_system_config(),
+            http_client=http_client,
+        )
+        assert real_sub.can_withdraw is False
+        assert real_sub.auth_level == AuthLevel.TRADING
+    finally:
+        http_client.close()
+
+
+def test_http_client_allows_empty_201_but_rejects_non_json_201_and_empty_200():
+    """client-2: empty 201 passes through; non-JSON 201 and empty 200 raise ApiResponseError."""
+    empty_201 = _guard_client(lambda request: httpx.Response(201, content=b""))
+    json_201 = _guard_client(lambda request: httpx.Response(201, json={"ok": True}))
+    bad_201 = _guard_client(
+        lambda request: httpx.Response(201, text="<html>bad</html>")
+    )
+    empty_200 = _guard_client(lambda request: httpx.Response(200, content=b""))
+    try:
+        assert empty_201.post("https://x/v1/account/keys/subkeys").status_code == 201
+        assert json_201.post("https://x/v1/account/keys/subkeys").json() == {"ok": True}
+        with pytest.raises(pc.ApiResponseError, match="non-JSON"):
+            bad_201.post("https://x/v1/account/keys/subkeys")
+        with pytest.raises(pc.ApiResponseError, match="non-JSON"):
+            empty_200.get("https://x/v1/markets")
+    finally:
+        empty_201.close()
+        json_201.close()
+        bad_201.close()
+        empty_200.close()

@@ -21,7 +21,8 @@ import httpx
 from keyring.backends import fail as _fail_backend
 
 from paradex_cli import client as pc
-from paradex_py import ParadexL2
+from paradex_cli.credentials import Credential
+from paradex_py import ParadexL2, ParadexSubkey
 from paradex_py.api.api_client import ParadexApiClient
 from paradex_py.api.models import BridgedToken, SystemConfig
 
@@ -174,6 +175,7 @@ AUTH_ROUTES: dict[tuple[str, str], dict] = {
     ("GET", "fills"): {"results": []},
     ("GET", "transfers"): {"results": []},
     ("GET", "onboarding"): ONBOARDING_RAW,
+    ("GET", "account/keys/subkeys"): {"results": []},
 }
 
 
@@ -242,6 +244,54 @@ class FakeParadex:
             return override
         if request.method == "POST" and path == "orders":
             return httpx.Response(200, json={"id": "ord-1", "status": "OPEN"})
+        if (
+            request.method == "POST"
+            and path == "account/keys/subkeys"
+            and ("POST", path) not in self.routes
+        ):
+            return httpx.Response(201, content=b"")
+        if (request.method, path) not in self.routes and path.startswith(
+            "account/keys/subkeys/"
+        ):
+            tail = path.removeprefix("account/keys/subkeys/")
+            body_json = json.loads(body) if body else {}
+            if request.method == "PUT" and tail.endswith("/allowed-cidrs"):
+                pk = tail.removesuffix("/allowed-cidrs")
+                return httpx.Response(
+                    200,
+                    json={
+                        "id": 1,
+                        "public_key": pk,
+                        "name": "subkey",
+                        "state": "active",
+                        "allowed_cidrs": body_json.get("allowed_cidrs") or [],
+                    },
+                )
+            if request.method == "GET" and "/" not in tail:
+                return httpx.Response(
+                    200,
+                    json={
+                        "id": 1,
+                        "public_key": tail,
+                        "name": "subkey",
+                        "state": "active",
+                        "allowed_cidrs": [],
+                        "created_at": 1_700_000_000_000_000_000,
+                    },
+                )
+            if request.method == "PUT" and "/" not in tail:
+                return httpx.Response(
+                    200,
+                    json={
+                        "id": 1,
+                        "public_key": tail,
+                        "name": body_json.get("name", "subkey"),
+                        "state": "active",
+                        "allowed_cidrs": [],
+                    },
+                )
+            if request.method == "DELETE" and "/" not in tail:
+                return httpx.Response(200, json={"public_key": tail})
         payload = self.routes.get((request.method, path))
         if payload is None:
             return httpx.Response(
@@ -344,11 +394,20 @@ def make_public_api(fake: FakeParadex, env: str = TESTNET) -> ParadexApiClient:
     )
 
 
-def make_authed_l2(fake: FakeParadex, env: str = TESTNET) -> ParadexL2:
-    return ParadexL2(
+def make_authed_l2(
+    fake: FakeParadex, env: str = TESTNET, credential: Credential | None = None
+) -> ParadexL2:
+    client_cls = (
+        ParadexSubkey if credential is not None and credential.is_subkey else ParadexL2
+    )
+    return client_cls(
         env=pc.sdk_env(env),
-        l2_private_key=THROWAWAY_L2_KEY,
-        l2_address=THROWAWAY_L2_ADDRESS,
+        l2_private_key=(
+            credential.l2_private_key if credential is not None else THROWAWAY_L2_KEY
+        ),
+        l2_address=(
+            credential.l2_address if credential is not None else THROWAWAY_L2_ADDRESS
+        ),
         ws_enabled=False,
         config=make_system_config(),
         http_client=pc._JsonGuardClient(transport=fake.transport),

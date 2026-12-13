@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 EXTRACTED_MODULES = (
     "paradex_cli.formatting",
     "paradex_cli.cmd_auth",
+    "paradex_cli.cmd_subkeys",
     "paradex_cli.cmd_markets",
     "paradex_cli.cmd_orders",
     "paradex_cli.cmd_deposit",
@@ -33,6 +34,7 @@ def test_extracted_modules_import_independently():
 
     formatting = importlib.import_module("paradex_cli.formatting")
     cmd_auth = importlib.import_module("paradex_cli.cmd_auth")
+    cmd_subkeys = importlib.import_module("paradex_cli.cmd_subkeys")
     cmd_markets = importlib.import_module("paradex_cli.cmd_markets")
     cmd_orders = importlib.import_module("paradex_cli.cmd_orders")
     cmd_deposit = importlib.import_module("paradex_cli.cmd_deposit")
@@ -47,6 +49,16 @@ def test_extracted_modules_import_independently():
         "cmd_auth_migrate",
     ):
         assert hasattr(cmd_auth, attr)
+    for attr in (
+        "cmd_auth_subkey_list",
+        "cmd_auth_subkey_show",
+        "cmd_auth_subkey_create",
+        "cmd_auth_subkey_rename",
+        "cmd_auth_subkey_cidrs",
+        "cmd_auth_subkey_revoke",
+        "cmd_auth_subkey_use",
+    ):
+        assert hasattr(cmd_subkeys, attr)
     for attr in (
         "cmd_markets",
         "cmd_summary",
@@ -134,6 +146,13 @@ def test_cli_facade_reexports_all_command_and_helper_symbols():
         "cmd_auth_import",
         "cmd_auth_clear",
         "cmd_auth_migrate",
+        "cmd_auth_subkey_list",
+        "cmd_auth_subkey_show",
+        "cmd_auth_subkey_create",
+        "cmd_auth_subkey_rename",
+        "cmd_auth_subkey_cidrs",
+        "cmd_auth_subkey_revoke",
+        "cmd_auth_subkey_use",
         "cmd_markets",
         "cmd_summary",
         "cmd_bbo",
