@@ -176,3 +176,138 @@ def test_subkey_lifecycle_on_testnet(tmp_path, capsys):
         creds.remove_subkey_credential(tmp_creds, "testnet", pub)
         assert real_path.read_bytes() == before_bytes
         assert revoke_rc == 0
+
+
+def test_order_modify_client_id_and_history_on_testnet(capsys):
+    """e2e-1: POST_ONLY place, show --client-id, partial modify, cancel --client-id, history, funding, transfers."""
+    import time
+    import uuid
+
+    api = _live_api()
+    markets = api.fetch_markets({"market": MARKET})
+    spec = orders.find_market(markets.get("results") or [], MARKET)
+    summary = api.fetch_markets_summary({"market": MARKET})
+    mark = Decimal(str((summary.get("results") or [{}])[0]["mark_price"]))
+
+    price = _round_to(mark / 2, spec.price_tick, ROUND_FLOOR)
+    new_price = price + spec.price_tick
+    min_size = (spec.min_notional or Decimal("0")) / price
+    size = _round_to(min_size, spec.size_increment, ROUND_CEILING)
+    cid = f"e2e-{uuid.uuid4().hex[:16]}"
+
+    assert (
+        cli.main(
+            [
+                "--env",
+                "testnet",
+                "--json",
+                "order",
+                "place",
+                "--market",
+                MARKET,
+                "--side",
+                "buy",
+                "--size",
+                str(size),
+                "--price",
+                str(price),
+                "--instruction",
+                "POST_ONLY",
+                "--client-id",
+                cid,
+            ]
+        )
+        == 0
+    )
+    placed = json.loads(capsys.readouterr().out)
+    order_id = placed["result"]["id"]
+    assert order_id
+
+    cancelled_via_cid = False
+    try:
+        assert (
+            cli.main(
+                [
+                    "--env",
+                    "testnet",
+                    "--json",
+                    "order",
+                    "show",
+                    "--client-id",
+                    cid,
+                ]
+            )
+            == 0
+        )
+        shown = json.loads(capsys.readouterr().out)
+        assert shown["order"]["id"] == order_id
+        assert shown["order"]["instruction"] == "POST_ONLY"
+
+        assert (
+            cli.main(
+                [
+                    "--env",
+                    "testnet",
+                    "--json",
+                    "order",
+                    "modify",
+                    order_id,
+                    "--price",
+                    str(new_price),
+                ]
+            )
+            == 0
+        )
+        modified = json.loads(capsys.readouterr().out)
+        assert Decimal(str(modified["result"]["price"])) == new_price
+    finally:
+        rc = cli.main(
+            [
+                "--env",
+                "testnet",
+                "--json",
+                "order",
+                "cancel",
+                "--client-id",
+                cid,
+            ]
+        )
+        capsys.readouterr()
+        if rc == 0:
+            cancelled_via_cid = True
+        else:
+            api.cancel_order(order_id)
+
+    assert cancelled_via_cid is True
+
+    # Confirm the order appears in historical orders (brief poll for indexer lag).
+    found_in_history = False
+    for _ in range(6):
+        assert (
+            cli.main(
+                [
+                    "--env",
+                    "testnet",
+                    "--json",
+                    "orders",
+                    "--history",
+                    "--client-id",
+                    cid,
+                    "--limit",
+                    "5",
+                ]
+            )
+            == 0
+        )
+        hist = json.loads(capsys.readouterr().out)
+        if any(item.get("id") == order_id for item in hist["results"]):
+            found_in_history = True
+            break
+        time.sleep(0.5)
+    assert found_in_history is True
+
+    assert cli.main(["--env", "testnet", "--json", "funding", "--limit", "5"]) == 0
+    assert "results" in json.loads(capsys.readouterr().out)
+
+    assert cli.main(["--env", "testnet", "--json", "transfers", "--limit", "5"]) == 0
+    assert "results" in json.loads(capsys.readouterr().out)

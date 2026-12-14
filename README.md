@@ -275,14 +275,16 @@ Writes refuse to run against `mainnet` unless `--allow-mainnet` is passed. Testn
 | `account` | Show margin, collateral, and account value |
 | `balances` | List token balances |
 | `positions [--market M] [--all]` | List open positions (include closed with `--all`) |
-| `orders [--market M]` | List open orders |
-| `order plan --market M --side buy\|sell --size N [--price P\|mark]` | Validate a limit order and print its preview without submitting |
-| `order place --market M --side buy\|sell --size N [--price P\|mark] [--client-id ID] [--reduce-only] [--allow-mainnet]` | Validate and submit a limit order |
-| `order modify ORDER_ID --market M --side buy\|sell --size N [--price P\|mark] [--dry-run] [--allow-mainnet]` | Atomically replace an open limit order (`--dry-run` previews only) |
-| `order show ORDER_ID` | Show market, side, size, price, and status for one order |
-| `order cancel ORDER_ID [--allow-mainnet]` | Cancel one order |
+| `orders [--market M] [--history] [--client-id ID] [--status OPEN\|CLOSED\|NEW] [--side buy\|sell] [--start ...] [--end ...] [--limit N]` | List open orders, or query closed and filled order history with `orders --history` |
+| `order plan --market M --side buy\|sell --size N [--price P\|mark] [--instruction GTC\|POST_ONLY\|IOC]` | Validate a limit order and print its preview without submitting |
+| `order place --market M --side buy\|sell --size N [--price P\|mark] [--instruction GTC\|POST_ONLY\|IOC] [--client-id ID] [--reduce-only] [--allow-mainnet]` | Validate and submit a limit order |
+| `order modify ORDER_ID [--price P\|mark] [--size N] [--instruction GTC\|POST_ONLY\|IOC] [--dry-run] [--allow-mainnet]` | Modify an open limit order's price or size (`--dry-run` previews only) |
+| `order show (ORDER_ID \| --client-id ID)` | Show market, side, size, price, and status for one open order |
+| `order cancel (ORDER_ID \| --client-id ID) [--allow-mainnet]` | Cancel one open order by server id or `--client-id` |
 | `order cancel-all [--market M] [--allow-mainnet]` | Cancel all open orders, optionally for one market |
 | `fills [--market M] [--limit N] [--start ...] [--end ...]` | List recent fills, newest first |
+| `funding [--market M] [--limit N] [--start ...] [--end ...]` | List perpetual funding payments |
+| `transfers [--status PENDING\|AVAILABLE\|COMPLETED\|FAILED] [--limit N] [--start ...] [--end ...]` | List account deposit, withdrawal, and transfer records |
 | `system [--config]` | Show system status, server time, and optional chain config |
 | `options list [--underlying BTC,ETH] [--type C,P] [--expiry DATE] [--min-dte N] [--max-dte N] [--strike MIN-MAX] [--sort expiry\|strike\|symbol] [--limit N]` | Filter the option chain (11,000+ markets on testnet) |
 | `options show SYMBOL` | Show mark, implied volatility, greeks, and contract rules |
@@ -298,11 +300,12 @@ Every command prints a table or key-value block by default; pass `--json` for ra
 
 Order commands are **limit-only** (`--type market` is rejected): testnet options have no order book, and testnet perps have thin, wide books.
 
-- `order plan` and `order place` run the same validation path. `order plan` prints market, side, size, price, notional, `client_id`, and free collateral without submitting.
+- `order plan` and `order place` run the same validation path. `order plan` prints market, side, size, price, instruction, notional, `client_id`, and free collateral without submitting.
+- `--instruction` selects time-in-force execution: `GTC` (default), `POST_ONLY` (maker-only), or `IOC` (immediate-or-cancel).
 - `--size` uses contract units checked against `order_size_increment` and `max_order_size`. `--price` checks `price_tick_size`, and `--price mark` snaps the mark price to the nearest tick. Minimum notional stays server-side because Paradex evaluates it against mark or spot rather than limit price.
-- `order modify ORDER_ID ...` atomically replaces an open order through the same validation path; `--dry-run` previews without submitting.
-- Every submit carries a `client_id` (generated if omitted, or supplied via `--client-id` for safe retries) and supports `--reduce-only`.
-- `order place`, `order modify`, `order cancel`, and `order cancel-all` require `--allow-mainnet` on `mainnet`. Read commands (`order plan`, `order show`) never do.
+- `order modify ORDER_ID ...` fetches the open order, inherits any omitted `market`, `side`, `size`, `price`, `instruction`, and `REDUCE_ONLY` flag, signs a SNIP-12 `ModifyOrder` payload, and replaces the order atomically (`--dry-run` previews without submitting).
+- Every submit carries a `client_id` (generated if omitted, or supplied via `--client-id` for safe retries) and supports `--reduce-only`. `order show --client-id ID` and `order cancel --client-id ID` operate on open orders by client id, while `orders --history` queries filled, cancelled, and expired orders.
+- `order place`, `order modify`, `order cancel`, and `order cancel-all` require `--allow-mainnet` on `mainnet`. Read commands (`order plan`, `order show`, `orders --history`, `funding`, `transfers`) never do.
 - Order commands check the signing key against `/onboarding`. A **main signer** triggers a non-blocking warning because it can also withdraw and transfer; a **subkey** prints no warning.
 - Market orders, stop/TP/SL, and MMP are out of scope.
 

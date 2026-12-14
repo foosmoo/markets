@@ -25,8 +25,11 @@ __all__ = [
     "OrderSide",
     "OrderType",
     "PreparedOrder",
+    "VALID_INSTRUCTIONS",
     "build_order",
     "find_market",
+    "merge_modify_fields",
+    "parse_instruction",
     "parse_side",
     "prepare",
     "preview",
@@ -38,6 +41,7 @@ __all__ = [
 ]
 
 PRICE_MARK = "mark"
+VALID_INSTRUCTIONS: tuple[str, ...] = ("GTC", "POST_ONLY", "IOC")
 
 _SIDES: dict[str, OrderSide] = {"buy": OrderSide.Buy, "sell": OrderSide.Sell}
 
@@ -63,6 +67,19 @@ def parse_side(value: str) -> str:
     if name not in _SIDES:
         raise ValueError(f"side must be buy or sell, got {value!r}")
     return name
+
+
+def parse_instruction(value: str | None) -> str:
+    """Normalise and validate a limit time-in-force instruction."""
+    raw = (value or "").strip()
+    if not raw:
+        return "GTC"
+    normalised = raw.upper().replace("-", "_")
+    if normalised not in VALID_INSTRUCTIONS:
+        raise ValueError(
+            f"unknown instruction {value!r}; expected one of {', '.join(VALID_INSTRUCTIONS)}"
+        )
+    return normalised
 
 
 def resolve_order_type(value: str | None) -> str:
@@ -157,6 +174,8 @@ class OrderRequest:
     type: str = "limit"
     client_id: str | None = None
     reduce_only: bool = False
+    instruction: str = "GTC"
+    order_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -177,6 +196,8 @@ def build_order(
     price: Decimal,
     client_id: str = "",
     reduce_only: bool = False,
+    instruction: str = "GTC",
+    order_id: str | None = None,
 ) -> Order:
     """Build the SDK order. Size and price are already validated Decimals."""
     return Order(
@@ -186,8 +207,76 @@ def build_order(
         size=size,
         limit_price=price,
         client_id=client_id,
-        instruction="GTC",
+        instruction=parse_instruction(instruction),
         reduce_only=reduce_only,
+        order_id=order_id,
+    )
+
+
+def merge_modify_fields(
+    existing: dict[str, Any],
+    *,
+    order_id: str,
+    market: str | None = None,
+    side: str | None = None,
+    size: str | None = None,
+    price: str | None = None,
+    instruction: str | None = None,
+    type_name: str = "limit",
+    client_id: str | None = None,
+    reduce_only: bool | None = None,
+) -> OrderRequest:
+    """Merge partial modify arguments onto a fetched open order."""
+    if size is None and price is None:
+        raise ValueError("order modify requires at least --price or --size to update")
+    resolve_order_type(type_name)
+    existing_type = str(existing.get("type") or "LIMIT").strip()
+    resolve_order_type(existing_type)
+
+    existing_market = str(existing.get("market") or "").strip()
+    if not existing_market:
+        raise ValueError(f"open order {order_id!r} has no market field")
+    if market is not None and market.strip().upper() != existing_market.upper():
+        raise ValueError(
+            f"order {order_id} is on {existing_market}, not {market.strip()}; "
+            "cancel and place a new order to change market"
+        )
+
+    existing_side = parse_side(str(existing.get("side") or ""))
+    if side is not None and parse_side(side) != existing_side:
+        raise ValueError(
+            f"order {order_id} side is {existing_side}, not {parse_side(side)}; "
+            "cancel and place a new order to change side"
+        )
+
+    resolved_size = size if size is not None else str(existing.get("size") or "")
+    resolved_price = price if price is not None else str(existing.get("price") or "")
+    resolved_instruction = (
+        parse_instruction(instruction)
+        if instruction is not None
+        else parse_instruction(str(existing.get("instruction") or "GTC"))
+    )
+    existing_flags = {str(flag).upper() for flag in (existing.get("flags") or [])}
+    resolved_reduce_only = (
+        ("REDUCE_ONLY" in existing_flags) if reduce_only is None else bool(reduce_only)
+    )
+
+    resolved_client_id = (
+        client_id
+        if client_id is not None
+        else (str(existing.get("client_id") or "").strip() or None)
+    )
+
+    return OrderRequest(
+        market=existing_market,
+        side=existing_side,
+        size=resolved_size,
+        price=resolved_price,
+        type="limit",
+        client_id=resolved_client_id,
+        reduce_only=resolved_reduce_only,
+        instruction=resolved_instruction,
+        order_id=order_id,
     )
 
 
@@ -196,6 +285,7 @@ def prepare(
 ) -> PreparedOrder:
     """Validate *request* against *spec* and build the order plus its preview data."""
     resolve_order_type(request.type)
+    instruction = parse_instruction(request.instruction)
     size = validate_size(spec, request.size)
 
     raw_price = (request.price or "").strip()
@@ -224,6 +314,8 @@ def prepare(
         price=price,
         client_id=client_id,
         reduce_only=request.reduce_only,
+        instruction=instruction,
+        order_id=request.order_id,
     )
     return PreparedOrder(
         order=order,

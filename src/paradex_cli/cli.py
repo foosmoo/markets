@@ -72,15 +72,18 @@ from paradex_cli.cmd_markets import (
 from paradex_cli.cmd_orders import (
     cmd_account,
     cmd_balances,
-    cmd_fills,
-    cmd_order_cancel,
-    cmd_order_cancel_all,
-    cmd_order_modify,
-    cmd_order_place,
-    cmd_order_plan,
-    cmd_order_show,
-    cmd_orders,
+    cmd_fills as cmd_fills,
+    cmd_funding as cmd_funding,
+    cmd_order_cancel as cmd_order_cancel,
+    cmd_order_cancel_all as cmd_order_cancel_all,
+    cmd_order_modify as cmd_order_modify,
+    cmd_order_place as cmd_order_place,
+    cmd_order_plan as cmd_order_plan,
+    cmd_order_show as cmd_order_show,
+    cmd_orders as cmd_orders,
     cmd_positions,
+    cmd_transfers as cmd_transfers,
+    register_order_parsers,
 )
 from paradex_cli.credentials import (
     DEFAULT_ENV,
@@ -156,32 +159,6 @@ def _add_write_arguments(parser: argparse.ArgumentParser) -> None:
         "--allow-mainnet",
         action="store_true",
         help="required for a write against mainnet (the real environment); testnet needs nothing",
-    )
-
-
-def _add_order_arguments(parser: argparse.ArgumentParser) -> None:
-    """The shared arguments of `order plan` and `order place`."""
-    parser.add_argument(
-        "--market", required=True, help="market symbol, e.g. BTC-USD-PERP"
-    )
-    parser.add_argument(
-        "--side", required=True, choices=("buy", "sell"), help="order side"
-    )
-    parser.add_argument(
-        "--size", required=True, help="size in the market's own units (not notional)"
-    )
-    parser.add_argument(
-        "--price", help="limit price, or the word 'mark' to use the mark price"
-    )
-    parser.add_argument(
-        "--type", default="limit", help="order type (only limit is supported)"
-    )
-    parser.add_argument(
-        "--client-id",
-        help="client order id (generated when omitted; reuse it to retry safely)",
-    )
-    parser.add_argument(
-        "--reduce-only", action="store_true", help="only reduce an existing position"
     )
 
 
@@ -505,73 +482,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     positions.set_defaults(func=cmd_positions)
 
-    orders_cmd = subparsers.add_parser(
-        "orders", help="list open orders (requires credentials)"
+    register_order_parsers(
+        subparsers,
+        add_write_arguments=_add_write_arguments,
+        add_market_filter=_add_market_filter,
+        add_limit_argument=_add_limit_argument,
+        add_time_range_arguments=_add_time_range_arguments,
     )
-    _add_market_filter(orders_cmd)
-    orders_cmd.set_defaults(func=cmd_orders)
-
-    order = subparsers.add_parser(
-        "order", help="place, inspect and cancel orders (requires credentials)"
-    )
-    order_sub = order.add_subparsers(dest="order_command", required=True)
-
-    order_plan = order_sub.add_parser(
-        "plan",
-        help="validate an order and print the preview without submitting it",
-        description="Builds the same order `order place` would send, checks it against the market, and prints it.",
-    )
-    _add_order_arguments(order_plan)
-    order_plan.set_defaults(func=cmd_order_plan)
-
-    order_place = order_sub.add_parser(
-        "place",
-        help="validate and submit a limit order",
-        description="Runs the same checks as `order plan`, then submits the order.",
-    )
-    _add_order_arguments(order_place)
-    _add_write_arguments(order_place)
-    order_place.set_defaults(func=cmd_order_place)
-
-    order_modify = order_sub.add_parser(
-        "modify",
-        help="replace an open limit order (use --dry-run to preview)",
-        description=(
-            "Builds the replacement with the same checks as `place`, then submits it against an "
-            "existing order id. It replaces the whole order, not a partial patch; --dry-run previews."
-        ),
-    )
-    order_modify.add_argument("order_id", help="order id to modify")
-    _add_order_arguments(order_modify)
-    order_modify.add_argument(
-        "--dry-run", action="store_true", help="validate and preview without submitting"
-    )
-    _add_write_arguments(order_modify)
-    order_modify.set_defaults(func=cmd_order_modify)
-
-    order_show = order_sub.add_parser("show", help="show one order by id")
-    order_show.add_argument("order_id", help="order id")
-    order_show.set_defaults(func=cmd_order_show)
-
-    order_cancel = order_sub.add_parser("cancel", help="cancel one order by id")
-    order_cancel.add_argument("order_id", help="order id")
-    _add_write_arguments(order_cancel)
-    order_cancel.set_defaults(func=cmd_order_cancel)
-
-    order_cancel_all = order_sub.add_parser(
-        "cancel-all", help="cancel all open orders, optionally for one market"
-    )
-    _add_market_filter(order_cancel_all, "limit the cancel to this market")
-    _add_write_arguments(order_cancel_all)
-    order_cancel_all.set_defaults(func=cmd_order_cancel_all)
-
-    fills = subparsers.add_parser("fills", help="list fills (requires credentials)")
-    _add_market_filter(fills)
-    _add_limit_argument(
-        fills, "number of fills to fetch (default: %(default)s)", default=50
-    )
-    _add_time_range_arguments(fills)
-    fills.set_defaults(func=cmd_fills)
 
     options = subparsers.add_parser(
         "options", help="discover option markets (no collateral needed)"
