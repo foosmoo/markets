@@ -29,7 +29,9 @@ root with `make -C`.
 
 Put throwaway artifacts (research and decision notes, one-off scripts, drafts)
 in `.scratch/` at the repository root, which is gitignored. Keep durable docs in
-`docs/` (`docs/specs/` for specs), and promote an artifact out of `.scratch/`
+`docs/` (`docs/specs/<package>/` for package specs, `docs/specs/common/` for
+cross-package specs, and `docs/specs/hygiene/` for repo layout, CI, and
+security specs), and promote an artifact out of `.scratch/`
 into `docs/` if it turns out to be worth keeping. `.scratch/` is per-clone and
 never shared, so nothing there is backed up.
 

@@ -62,9 +62,7 @@ baseline still applies, but "red" means something different here.
 3. Probe the remaining dimensions with the user.
 4. Write each criterion as a falsifiable Given/When/Then statement, and map each
    to at least one planned test.
-5. Write the spec to `docs/specs/<slug>.md` using `templates/spec.md`, where
-   `<slug>` is a short kebab-case name and `docs/` is relative to the project
-   being changed.
+5. Write the spec to `docs/specs/<package>/<slug>.md` (using `docs/specs/common/<slug>.md` for cross-package specs, or `docs/specs/hygiene/<slug>.md` for repo layout, CI, and security specs) using `templates/spec.md`, where `<slug>` is a short kebab-case name.
 6. **Gate:** present the spec and criteria list and get explicit approval before
    writing production code. If the user edits criteria, update the spec first.
 
@@ -101,7 +99,7 @@ For each slice, smallest first:
 - Every acceptance criterion maps to a passing test, or is explicitly listed as
   manually verified with the method stated.
 - The full project suite passes and nothing unrelated was weakened.
-- The spec at `docs/specs/<slug>.md` reflects what was actually built.
+- The spec at `docs/specs/<package>/<slug>.md` (or `docs/specs/common/<slug>.md` / `docs/specs/hygiene/<slug>.md`) reflects what was actually built.
 
 ## References
 

@@ -245,7 +245,7 @@ def test_monkeypatching_cli_seams_intercepts_extracted_commands(monkeypatch, tmp
 
 def test_split_spec_contains_no_em_dashes():
     """doc-1: spec obeys quasi-STE with zero em-dashes."""
-    spec = (ROOT / "docs" / "specs" / "paradex-cli-split.md").read_text(
+    spec = (ROOT / "docs" / "specs" / "paradex_cli" / "paradex-cli-split.md").read_text(
         encoding="utf-8"
     )
     assert "\u2014" not in spec

@@ -441,14 +441,15 @@ def test_order_management_docs_and_makefile_contract():
         "transfers", STATUS="COMPLETED", LIMIT="10"
     )
 
-    readme = (root / "README.md").read_text(encoding="utf-8")
+    paradex_readme = (root / "src" / "paradex_cli" / "README.md").read_text(
+        encoding="utf-8"
+    )
     runbook = (root / "docs" / "runbooks" / "paradex-e2e.md").read_text(
         encoding="utf-8"
     )
-    spec = (root / "docs" / "specs" / "paradex-cli-order-management.md").read_text(
-        encoding="utf-8"
-    )
-    paradex_readme = readme.split("\n## paradex-cli\n", 1)[1].split("\n## ", 1)[0]
+    spec = (
+        root / "docs" / "specs" / "paradex_cli" / "paradex-cli-order-management.md"
+    ).read_text(encoding="utf-8")
 
     assert "\u2014" not in paradex_readme
     assert "\u2014" not in runbook
