@@ -46,6 +46,12 @@ def test_make_order_plan_echoes_the_command():
     assert "--side buy" in printed
     assert "--size 0.01" in printed
 
+    notional_printed = make_echo(
+        "order-plan", MARKET="BTC-USD-PERP", SIDE="buy", NOTIONAL="250", PRICE="mark"
+    )
+    assert "--notional 250" in notional_printed
+    assert "--size" not in notional_printed
+
 
 def test_make_order_place_passes_allow_mainnet():
     with_flag = make_echo(

@@ -311,3 +311,111 @@ def test_order_modify_client_id_and_history_on_testnet(capsys):
 
     assert cli.main(["--env", "testnet", "--json", "transfers", "--limit", "5"]) == 0
     assert "results" in json.loads(capsys.readouterr().out)
+
+
+def test_notional_order_plan_place_and_modify_on_testnet(capsys):
+    """e2e-1 (Track 4): plan --notional (with live BBO), place --notional, modify --notional, and cancel."""
+    import uuid
+
+    api = _live_api()
+    markets = api.fetch_markets({"market": MARKET})
+    spec = orders.find_market(markets.get("results") or [], MARKET)
+    summary = api.fetch_markets_summary({"market": MARKET})
+    mark = Decimal(str((summary.get("results") or [{}])[0]["mark_price"]))
+
+    # Rest well below mark so it cannot fill; pick USD budgets well above min_notional (10 USD).
+    price = _round_to(mark / 2, spec.price_tick, ROUND_FLOOR)
+    initial_budget = max((spec.min_notional or Decimal("10")) * 3, Decimal("30"))
+    updated_budget = initial_budget + Decimal("15")
+    cid = f"e2e-notional-{uuid.uuid4().hex[:12]}"
+
+    assert (
+        cli.main(
+            [
+                "--env",
+                "testnet",
+                "--json",
+                "order",
+                "plan",
+                "--market",
+                MARKET,
+                "--side",
+                "buy",
+                "--notional",
+                str(initial_budget),
+                "--price",
+                str(price),
+                "--instruction",
+                "POST_ONLY",
+            ]
+        )
+        == 0
+    )
+    planned = json.loads(capsys.readouterr().out)
+    assert planned["size_source"] == "notional"
+    assert Decimal(planned["notional"]) <= initial_budget
+    assert planned["bbo_status"] in {"ok", "empty"}
+
+    assert (
+        cli.main(
+            [
+                "--env",
+                "testnet",
+                "--json",
+                "order",
+                "place",
+                "--market",
+                MARKET,
+                "--side",
+                "buy",
+                "--notional",
+                str(initial_budget),
+                "--price",
+                str(price),
+                "--instruction",
+                "POST_ONLY",
+                "--client-id",
+                cid,
+            ]
+        )
+        == 0
+    )
+    placed = json.loads(capsys.readouterr().out)
+    order_id = placed["result"]["id"]
+    initial_size = Decimal(str(placed["size"]))
+    assert order_id and initial_size > 0
+
+    try:
+        assert (
+            cli.main(
+                [
+                    "--env",
+                    "testnet",
+                    "--json",
+                    "order",
+                    "modify",
+                    order_id,
+                    "--notional",
+                    str(updated_budget),
+                ]
+            )
+            == 0
+        )
+        modified = json.loads(capsys.readouterr().out)
+        updated_size = Decimal(str(modified["result"]["size"]))
+        assert updated_size > initial_size
+        assert updated_size * price <= updated_budget
+    finally:
+        rc = cli.main(
+            [
+                "--env",
+                "testnet",
+                "--json",
+                "order",
+                "cancel",
+                order_id,
+            ]
+        )
+        capsys.readouterr()
+        if rc != 0:
+            api.cancel_order(order_id)
