@@ -64,9 +64,9 @@ help:
 	@echo "  account | balances"
 	@echo "  positions [MARKET=SYM] [ALL=1] | orders [MARKET=SYM] [HISTORY=1] [CLIENT_ID=...] [STATUS=...]"
 	@echo "  fills [MARKET=SYM] [LIMIT=N] | funding [MARKET=SYM] [LIMIT=N] | transfers [STATUS=...] [LIMIT=N]"
-	@echo "  order-plan MARKET=SYM SIDE=buy|sell SIZE=N [PRICE=P|mark] [INSTRUCTION=GTC|POST_ONLY|IOC] [CLIENT_ID=...] [REDUCE_ONLY=1]"
+	@echo "  order-plan MARKET=SYM SIDE=buy|sell (SIZE=N | NOTIONAL=USD) [PRICE=P|mark] [INSTRUCTION=GTC|POST_ONLY|IOC] [CLIENT_ID=...] [REDUCE_ONLY=1]"
 	@echo "  order-place  (same) [ALLOW_MAINNET=1]"
-	@echo "  order-modify ORDER_ID=... [PRICE=P|mark] [SIZE=N] [INSTRUCTION=...] [DRY_RUN=1] [ALLOW_MAINNET=1]"
+	@echo "  order-modify ORDER_ID=... [PRICE=P|mark] [SIZE=N | NOTIONAL=USD] [INSTRUCTION=...] [DRY_RUN=1] [ALLOW_MAINNET=1]"
 	@echo "  order-show [ORDER_ID=... | CLIENT_ID=...] | order-cancel [ORDER_ID=... | CLIENT_ID=...] [ALLOW_MAINNET=1]"
 	@echo "  order-cancel-all [MARKET=SYM] [ALLOW_MAINNET=1]"
 	@echo "  options [UNDERLYING=BTC,ETH] [TYPE=C,P] [EXPIRY=YYYY-MM-DD]"
@@ -143,16 +143,16 @@ orders:
 	$(call run,$(CLI) orders$(if $(HISTORY), --history)$(if $(MARKET), --market $(MARKET))$(if $(CLIENT_ID), --client-id $(CLIENT_ID))$(if $(STATUS), --status $(STATUS))$(if $(SIDE), --side $(SIDE))$(if $(LIMIT), --limit $(LIMIT)))
 
 order-plan:
-	@[ -n "$(MARKET)" ] && [ -n "$(SIDE)" ] && [ -n "$(SIZE)" ] || { echo 'usage: make order-plan MARKET=SYM SIDE=buy|sell SIZE=N [PRICE=P|mark] [INSTRUCTION=GTC|POST_ONLY|IOC] [CLIENT_ID=...] [REDUCE_ONLY=1]'; exit 1; }
-	$(call run,$(CLI) order plan --market $(MARKET) --side $(SIDE) --size $(SIZE)$(if $(PRICE), --price $(PRICE))$(if $(INSTRUCTION), --instruction $(INSTRUCTION))$(if $(CLIENT_ID), --client-id $(CLIENT_ID))$(if $(REDUCE_ONLY), --reduce-only))
+	@[ -n "$(MARKET)" ] && [ -n "$(SIDE)" ] && { [ -n "$(SIZE)" ] || [ -n "$(NOTIONAL)" ]; } || { echo 'usage: make order-plan MARKET=SYM SIDE=buy|sell (SIZE=N | NOTIONAL=USD) [PRICE=P|mark] [INSTRUCTION=GTC|POST_ONLY|IOC] [CLIENT_ID=...] [REDUCE_ONLY=1]'; exit 1; }
+	$(call run,$(CLI) order plan --market $(MARKET) --side $(SIDE)$(if $(SIZE), --size $(SIZE))$(if $(NOTIONAL), --notional $(NOTIONAL))$(if $(PRICE), --price $(PRICE))$(if $(INSTRUCTION), --instruction $(INSTRUCTION))$(if $(CLIENT_ID), --client-id $(CLIENT_ID))$(if $(REDUCE_ONLY), --reduce-only))
 
 order-place:
-	@[ -n "$(MARKET)" ] && [ -n "$(SIDE)" ] && [ -n "$(SIZE)" ] || { echo 'usage: make order-place MARKET=SYM SIDE=buy|sell SIZE=N [PRICE=P|mark] [INSTRUCTION=GTC|POST_ONLY|IOC] [CLIENT_ID=...] [REDUCE_ONLY=1] [ALLOW_MAINNET=1]'; exit 1; }
-	$(call run,$(CLI) order place --market $(MARKET) --side $(SIDE) --size $(SIZE)$(if $(PRICE), --price $(PRICE))$(if $(INSTRUCTION), --instruction $(INSTRUCTION))$(if $(CLIENT_ID), --client-id $(CLIENT_ID))$(if $(REDUCE_ONLY), --reduce-only)$(if $(ALLOW_MAINNET), --allow-mainnet))
+	@[ -n "$(MARKET)" ] && [ -n "$(SIDE)" ] && { [ -n "$(SIZE)" ] || [ -n "$(NOTIONAL)" ]; } || { echo 'usage: make order-place MARKET=SYM SIDE=buy|sell (SIZE=N | NOTIONAL=USD) [PRICE=P|mark] [INSTRUCTION=GTC|POST_ONLY|IOC] [CLIENT_ID=...] [REDUCE_ONLY=1] [ALLOW_MAINNET=1]'; exit 1; }
+	$(call run,$(CLI) order place --market $(MARKET) --side $(SIDE)$(if $(SIZE), --size $(SIZE))$(if $(NOTIONAL), --notional $(NOTIONAL))$(if $(PRICE), --price $(PRICE))$(if $(INSTRUCTION), --instruction $(INSTRUCTION))$(if $(CLIENT_ID), --client-id $(CLIENT_ID))$(if $(REDUCE_ONLY), --reduce-only)$(if $(ALLOW_MAINNET), --allow-mainnet))
 
 order-modify:
-	@[ -n "$(ORDER_ID)" ] && { [ -n "$(PRICE)" ] || [ -n "$(SIZE)" ]; } || { echo 'usage: make order-modify ORDER_ID=... [PRICE=P|mark] [SIZE=N] [INSTRUCTION=...] [DRY_RUN=1] [ALLOW_MAINNET=1]'; exit 1; }
-	$(call run,$(CLI) order modify $(ORDER_ID)$(if $(MARKET), --market $(MARKET))$(if $(SIDE), --side $(SIDE))$(if $(SIZE), --size $(SIZE))$(if $(PRICE), --price $(PRICE))$(if $(INSTRUCTION), --instruction $(INSTRUCTION))$(if $(CLIENT_ID), --client-id $(CLIENT_ID))$(if $(REDUCE_ONLY), --reduce-only)$(if $(DRY_RUN), --dry-run)$(if $(ALLOW_MAINNET), --allow-mainnet))
+	@[ -n "$(ORDER_ID)" ] && { [ -n "$(PRICE)" ] || [ -n "$(SIZE)" ] || [ -n "$(NOTIONAL)" ]; } || { echo 'usage: make order-modify ORDER_ID=... [PRICE=P|mark] [SIZE=N | NOTIONAL=USD] [INSTRUCTION=...] [DRY_RUN=1] [ALLOW_MAINNET=1]'; exit 1; }
+	$(call run,$(CLI) order modify $(ORDER_ID)$(if $(MARKET), --market $(MARKET))$(if $(SIDE), --side $(SIDE))$(if $(SIZE), --size $(SIZE))$(if $(NOTIONAL), --notional $(NOTIONAL))$(if $(PRICE), --price $(PRICE))$(if $(INSTRUCTION), --instruction $(INSTRUCTION))$(if $(CLIENT_ID), --client-id $(CLIENT_ID))$(if $(REDUCE_ONLY), --reduce-only)$(if $(DRY_RUN), --dry-run)$(if $(ALLOW_MAINNET), --allow-mainnet))
 
 order-show:
 	@[ -n "$(ORDER_ID)" ] || [ -n "$(CLIENT_ID)" ] || { echo 'usage: make order-show ORDER_ID=... (or CLIENT_ID=...)'; exit 1; }

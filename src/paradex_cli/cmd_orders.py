@@ -265,10 +265,17 @@ def cmd_orders(ctx: Context, args: argparse.Namespace) -> Output:
 
 
 def _order_request(args: argparse.Namespace) -> orders.OrderRequest:
+    raw_size = getattr(args, "size", None)
+    raw_notional = getattr(args, "notional", None)
+    has_size = isinstance(raw_size, str) and bool(raw_size.strip())
+    has_notional = isinstance(raw_notional, str) and bool(raw_notional.strip())
+    if has_size == has_notional:
+        raise ValueError("pass either --size or --notional, not both")
     return orders.OrderRequest(
         market=args.market,
         side=args.side,
-        size=args.size,
+        size=raw_size,
+        notional=raw_notional,
         price=args.price,
         type=getattr(args, "type", "limit"),
         client_id=getattr(args, "client_id", None),
@@ -277,9 +284,28 @@ def _order_request(args: argparse.Namespace) -> orders.OrderRequest:
     )
 
 
+def _fetch_bbo_context(
+    api: Any, symbol: str, prepared: orders.PreparedOrder
+) -> dict[str, Any]:
+    raw_bbo: dict[str, Any] | None = None
+    bbo_err: str | None = None
+    try:
+        fetched = api.fetch_bbo(symbol)
+        raw_bbo = fetched if isinstance(fetched, dict) else jsonable(fetched)
+    except Exception as exc:  # noqa: BLE001 - BBO is non-blocking degraded context
+        bbo_err = str(exc) or exc.__class__.__name__
+    return orders.evaluate_bbo(
+        raw_bbo,
+        side=prepared.order.order_side.value,
+        price=prepared.price,
+        instruction=prepared.order.instruction,
+        error=bbo_err,
+    )
+
+
 def _prepare_request_with_api(
     api: Any, client: Any, credential: Any, request: orders.OrderRequest
-) -> tuple[orders.PreparedOrder, str | None, str]:
+) -> tuple[orders.PreparedOrder, str | None, str, dict[str, Any]]:
     markets = api.fetch_markets({"market": request.market})
     spec = orders.find_market(markets.get("results") or [], request.market)
 
@@ -296,32 +322,51 @@ def _prepare_request_with_api(
     account = api.fetch_account_summary()
     free_collateral = str(getattr(account, "free_collateral", "") or "") or None
     prepared = orders.prepare(request, spec=spec, mark=mark)
-    return prepared, free_collateral, key_kind(client, credential)
+    bbo_ctx = _fetch_bbo_context(api, spec.symbol, prepared)
+    return prepared, free_collateral, key_kind(client, credential), bbo_ctx
 
 
 def _build_order_context(
     ctx: Context, args: argparse.Namespace
-) -> tuple[Any, orders.PreparedOrder, str | None, str]:
+) -> tuple[Any, orders.PreparedOrder, str | None, str, dict[str, Any]]:
     """Shared validation and preview for `order plan` and `order place`."""
     credential = _load_credential(ctx)
     client = _cli().make_authenticated_client(ctx.env, credential, ctx.timeout)
     api = _api(client)
-    prepared, free_collateral, kind = _prepare_request_with_api(
+    prepared, free_collateral, kind, bbo_ctx = _prepare_request_with_api(
         api, client, credential, _order_request(args)
     )
-    return api, prepared, free_collateral, kind
+    return api, prepared, free_collateral, kind, bbo_ctx
+
+
+def _format_bbo_line(data: dict[str, Any]) -> str:
+    status = data.get("bbo_status")
+    bbo = data.get("bbo") or {}
+    if status == "ok":
+        bps = bbo.get("spread_bps")
+        bps_part = f", {bps} bps" if bps is not None else ""
+        return f"{bbo['bid']} / {bbo['ask']}  (spread {bbo['spread']}{bps_part})"
+    if status == "empty":
+        return f"{bbo.get('bid') or '-'} / {bbo.get('ask') or '-'}  (empty book)"
+    if status == "unavailable":
+        return f"unavailable ({data.get('bbo_error') or 'fetch failed'})"
+    return "-"
 
 
 def _render_order_preview(data: dict) -> str:
+    size_line = data["size"]
+    if data.get("size_source") == "notional" and data.get("requested_notional"):
+        size_line += f"  (from notional {data['requested_notional']})"
     price = data["price"] + ("  (from mark)" if data["price_source"] == "mark" else "")
     return "\n".join(
         [
             f"market         {data['market']}",
             f"side           {data['side']}",
             f"type           {data['type']}  {data['instruction']}",
-            f"size           {data['size']}",
+            f"size           {size_line}",
             f"price          {price}",
             f"notional       {data['notional']}",
+            f"bbo            {_format_bbo_line(data)}",
             f"client id      {data['client_id']}",
             f"reduce only    {data['reduce_only']}",
             f"free collat.   {data['free_collateral'] or '-'}",
@@ -330,22 +375,31 @@ def _render_order_preview(data: dict) -> str:
     )
 
 
-def cmd_order_plan(ctx: Context, args: argparse.Namespace) -> Output:
-    _, prepared, free_collateral, kind = _build_order_context(ctx, args)
-    data = orders.preview(prepared, free_collateral=free_collateral)
-    data["key_kind"] = kind
-    message = "plan only: no order is submitted\n\n" + _render_order_preview(data)
+def _append_preview_warnings(message: str, data: dict[str, Any], kind: str) -> str:
+    if data.get("bbo_warning"):
+        message += "\n\n" + str(data["bbo_warning"])
     if kind == "main":
         message += "\n\n" + MAIN_KEY_WARNING
+    return message
+
+
+def cmd_order_plan(ctx: Context, args: argparse.Namespace) -> Output:
+    _, prepared, free_collateral, kind, bbo_ctx = _build_order_context(ctx, args)
+    data = orders.preview(prepared, free_collateral=free_collateral)
+    data.update(bbo_ctx)
+    data["key_kind"] = kind
+    message = "plan only: no order is submitted\n\n" + _render_order_preview(data)
+    message = _append_preview_warnings(message, data, kind)
     return Output(data=data, message=message)
 
 
 def cmd_order_place(ctx: Context, args: argparse.Namespace) -> Output:
-    api, prepared, free_collateral, kind = _build_order_context(ctx, args)
+    api, prepared, free_collateral, kind, bbo_ctx = _build_order_context(ctx, args)
     result = api.submit_order(prepared.order)
     result = result if isinstance(result, dict) else jsonable(result)
 
     data = orders.preview(prepared, free_collateral=free_collateral)
+    data.update(bbo_ctx)
     data["key_kind"] = kind
     data["result"] = result
 
@@ -359,16 +413,20 @@ def cmd_order_place(ctx: Context, args: argparse.Namespace) -> Output:
             _render_order_preview(data),
         ]
     )
-    if kind == "main":
-        message += "\n\n" + MAIN_KEY_WARNING
+    message = _append_preview_warnings(message, data, kind)
     return Output(data=data, message=message)
 
 
 def cmd_order_modify(ctx: Context, args: argparse.Namespace) -> Output:
     raw_size = getattr(args, "size", None)
+    raw_notional = getattr(args, "notional", None)
     raw_price = getattr(args, "price", None)
-    if raw_size is None and raw_price is None:
-        raise ValueError("order modify requires at least --price or --size to update")
+    if raw_size is not None and raw_notional is not None:
+        raise ValueError("pass either --size or --notional, not both")
+    if raw_size is None and raw_notional is None and raw_price is None:
+        raise ValueError(
+            "order modify requires at least --price or --size (or --notional) to update"
+        )
 
     credential = _load_credential(ctx)
     client = _cli().make_authenticated_client(ctx.env, credential, ctx.timeout)
@@ -388,16 +446,18 @@ def cmd_order_modify(ctx: Context, args: argparse.Namespace) -> Output:
         market=getattr(args, "market", None),
         side=getattr(args, "side", None),
         size=raw_size,
+        notional=raw_notional,
         price=raw_price,
         instruction=getattr(args, "instruction", None),
         type_name=getattr(args, "type", "limit"),
         client_id=getattr(args, "client_id", None),
         reduce_only=reduce_override,
     )
-    prepared, free_collateral, kind = _prepare_request_with_api(
+    prepared, free_collateral, kind, bbo_ctx = _prepare_request_with_api(
         api, client, credential, request
     )
     data = orders.preview(prepared, free_collateral=free_collateral)
+    data.update(bbo_ctx)
     data["key_kind"] = kind
     data["order_id"] = args.order_id
 
@@ -405,8 +465,7 @@ def cmd_order_modify(ctx: Context, args: argparse.Namespace) -> Output:
         message = "dry run: no modification is submitted\n\n" + _render_order_preview(
             data
         )
-        if kind == "main":
-            message += "\n\n" + MAIN_KEY_WARNING
+        message = _append_preview_warnings(message, data, kind)
         return Output(data=data, message=message)
 
     result = api.modify_order(args.order_id, prepared.order)
@@ -423,8 +482,7 @@ def cmd_order_modify(ctx: Context, args: argparse.Namespace) -> Output:
             _render_order_preview(data),
         ]
     )
-    if kind == "main":
-        message += "\n\n" + MAIN_KEY_WARNING
+    message = _append_preview_warnings(message, data, kind)
     return Output(data=data, message=message)
 
 
@@ -661,12 +719,15 @@ def _add_order_arguments(
     )
     parser.add_argument(
         "--size",
-        required=not for_modify,
         help=(
-            "replacement size in market units (inherited when omitted)"
+            "replacement size in market units (inherited when omitted; mutually exclusive with --notional)"
             if for_modify
-            else "size in the market's own units (not notional)"
+            else "size in the market's own units (mutually exclusive with --notional)"
         ),
+    )
+    parser.add_argument(
+        "--notional",
+        help="target USD notional on PERP and SPOT markets (floored to order_size_increment; mutually exclusive with --size)",
     )
     parser.add_argument(
         "--price",

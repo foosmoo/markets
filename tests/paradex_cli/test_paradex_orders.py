@@ -259,3 +259,258 @@ def test_merge_modify_fields_inherits_and_rejects_mismatches():
         orders.merge_modify_fields(
             {**existing, "type": "STOP_MARKET"}, order_id="ord-42", price="49500"
         )
+
+
+def test_notional_floors_to_size_increment_on_perp_and_spot():
+    """not-1: notional / price floors to size_increment on PERP and SPOT without exceeding budget."""
+    perp_spec = spec(
+        symbol="BTC-USD-PERP",
+        asset_kind="PERP",
+        size_increment=Decimal("0.001"),
+        price_tick=Decimal("0.1"),
+    )
+    # 710 / 47333.3 = 0.01500001... -> floors to 0.015 -> 0.015 * 47333.3 = 709.9995 <= 710
+    prepared = orders.prepare(
+        orders.OrderRequest(
+            market="BTC-USD-PERP",
+            side="buy",
+            size=None,
+            notional="710",
+            price="47333.3",
+        ),
+        spec=perp_spec,
+    )
+    assert prepared.order.size == Decimal("0.015")
+    assert prepared.notional == Decimal("0.015") * Decimal("47333.3")
+    assert prepared.notional <= Decimal("710")
+    assert prepared.size_source == "notional"
+    assert prepared.requested_notional == Decimal("710")
+
+    prev = orders.preview(prepared)
+    assert prev["size"] == "0.015"
+    assert prev["size_source"] == "notional"
+    assert prev["requested_notional"] == "710"
+    assert prev["notional"] == "709.9995"
+
+    # Also works with --price mark on SPOT markets (and snaps mark first before dividing).
+    spot_spec = orders.find_market(
+        [
+            {
+                "symbol": "DIME-USD",
+                "asset_kind": "SPOT",
+                "order_size_increment": "1",
+                "price_tick_size": "0.01",
+                "min_notional": "10",
+                "max_order_size": "100000",
+            }
+        ],
+        "DIME-USD",
+    )
+    assert spot_spec.asset_kind == "SPOT"
+    spot_prepared = orders.prepare(
+        orders.OrderRequest(
+            market="DIME-USD",
+            side="buy",
+            notional="25",
+            price="mark",
+        ),
+        spec=spot_spec,
+        mark=Decimal("0.333"),
+    )
+    # mark 0.333 snaps to 0.33; 25 / 0.33 = 75.7575... -> floors to 75; 75 * 0.33 = 24.75 <= 25
+    assert spot_prepared.price == Decimal("0.33")
+    assert spot_prepared.order.size == Decimal("75")
+    assert spot_prepared.notional == Decimal("24.75")
+
+
+def test_notional_rejects_option_sub_increment_max_size_and_conflicts():
+    """not-2: OPTION rejection, sub-increment floor, > max_order_size, and size/notional conflicts."""
+    option_spec = orders.find_market(
+        [
+            {
+                "symbol": "BTC-USD-24SEP27-100000-C",
+                "asset_kind": "OPTION",
+                "order_size_increment": "0.001",
+                "price_tick_size": "1",
+                "min_notional": "20",
+                "max_order_size": "100",
+            }
+        ],
+        "BTC-USD-24SEP27-100000-C",
+    )
+    assert option_spec.asset_kind == "OPTION"
+    with pytest.raises(ValueError, match="OPTION.*--size"):
+        orders.prepare(
+            orders.OrderRequest(
+                market="BTC-USD-24SEP27-100000-C",
+                side="buy",
+                notional="500",
+                price="925",
+            ),
+            spec=option_spec,
+        )
+
+    # Sub-increment notional: 1 increment = 0.001 * 50000 = 50 USD > 49.99 USD
+    with pytest.raises(ValueError, match="order size increment"):
+        orders.prepare(
+            orders.OrderRequest(
+                market="BTC-USD-PERP",
+                side="buy",
+                notional="49.99",
+                price="50000",
+            ),
+            spec=spec(),
+        )
+
+    # Non-positive or non-numeric notional
+    for bad in ("0", "-10", "abc"):
+        with pytest.raises(ValueError, match="notional"):
+            orders.prepare(
+                orders.OrderRequest(
+                    market="BTC-USD-PERP",
+                    side="buy",
+                    notional=bad,
+                    price="50000",
+                ),
+                spec=spec(),
+            )
+
+    # Exceeds max_order_size (100 * 50000 = 5,000,000; 6,000,000 -> 120 > 100)
+    with pytest.raises(ValueError, match="maximum order size 100"):
+        orders.prepare(
+            orders.OrderRequest(
+                market="BTC-USD-PERP",
+                side="buy",
+                notional="6000000",
+                price="50000",
+            ),
+            spec=spec(),
+        )
+
+    # Both --size and --notional, or neither
+    with pytest.raises(ValueError, match="either --size or --notional"):
+        orders.prepare(
+            orders.OrderRequest(
+                market="BTC-USD-PERP",
+                side="buy",
+                size="0.01",
+                notional="500",
+                price="50000",
+            ),
+            spec=spec(),
+        )
+    with pytest.raises(ValueError, match="either --size or --notional"):
+        orders.prepare(
+            orders.OrderRequest(
+                market="BTC-USD-PERP",
+                side="buy",
+                size=None,
+                notional=None,
+                price="50000",
+            ),
+            spec=spec(),
+        )
+
+
+def test_merge_modify_fields_supports_notional_and_rejects_conflict():
+    """modn-1 unit: merge_modify_fields clears inherited size when notional is supplied."""
+    existing = {
+        "id": "ord-42",
+        "market": "BTC-USD-PERP",
+        "side": "BUY",
+        "type": "LIMIT",
+        "size": "0.01",
+        "price": "50000",
+        "instruction": "POST_ONLY",
+        "flags": [],
+    }
+    merged = orders.merge_modify_fields(
+        existing,
+        order_id="ord-42",
+        notional="1250",
+    )
+    assert merged.size is None
+    assert merged.notional == "1250"
+    assert merged.price == "50000"
+    assert merged.instruction == "POST_ONLY"
+
+    with pytest.raises(ValueError, match="either --size or --notional"):
+        orders.merge_modify_fields(
+            existing,
+            order_id="ord-42",
+            size="0.02",
+            notional="1000",
+        )
+
+
+def test_evaluate_bbo_spread_empty_unavailable_and_post_only_crossing():
+    """bbo-1/bbo-2 unit: BBO spread math, empty/unavailable states, and POST_ONLY crossing check."""
+    ok = orders.evaluate_bbo(
+        {"bid": "47280", "bid_size": "0.5", "ask": "47320", "ask_size": "0.25"},
+        side="buy",
+        price=Decimal("47250"),
+        instruction="POST_ONLY",
+    )
+    assert ok["bbo_status"] == "ok"
+    assert ok["bbo"]["bid"] == "47280"
+    assert ok["bbo"]["ask"] == "47320"
+    assert ok["bbo"]["spread"] == "40"
+    # 40 / 47300 * 10000 = 8.4566... -> 8.46 bps
+    assert ok["bbo"]["spread_bps"] == "8.46"
+    assert ok["post_only_crosses"] is False
+    assert ok["bbo_warning"] is None
+
+    # POST_ONLY buy at or above ask warns; GTC buy at or above ask does not warn.
+    cross_buy = orders.evaluate_bbo(
+        {"bid": "47280", "ask": "47320"},
+        side="buy",
+        price=Decimal("47320"),
+        instruction="POST_ONLY",
+    )
+    assert cross_buy["post_only_crosses"] is True
+    assert "POST_ONLY" in cross_buy["bbo_warning"]
+    assert "47320" in cross_buy["bbo_warning"]
+
+    cross_sell = orders.evaluate_bbo(
+        {"bid": "47280", "ask": "47320"},
+        side="sell",
+        price=Decimal("47280"),
+        instruction="POST_ONLY",
+    )
+    assert cross_sell["post_only_crosses"] is True
+    assert "47280" in cross_sell["bbo_warning"]
+
+    gtc_cross = orders.evaluate_bbo(
+        {"bid": "47280", "ask": "47320"},
+        side="buy",
+        price=Decimal("47320"),
+        instruction="GTC",
+    )
+    assert gtc_cross["post_only_crosses"] is False
+    assert gtc_cross["bbo_warning"] is None
+
+    # Empty testnet book (0 / 0)
+    empty = orders.evaluate_bbo(
+        {"bid": "0", "ask": "0", "bid_size": "0", "ask_size": "0"},
+        side="buy",
+        price=Decimal("45000"),
+        instruction="POST_ONLY",
+    )
+    assert empty["bbo_status"] == "empty"
+    assert empty["bbo"]["bid"] is None
+    assert empty["bbo"]["ask"] is None
+    assert empty["bbo"]["spread"] is None
+    assert empty["post_only_crosses"] is False
+
+    # Unavailable BBO fetch
+    unavail = orders.evaluate_bbo(
+        None,
+        side="buy",
+        price=Decimal("45000"),
+        instruction="POST_ONLY",
+        error="503 Service Unavailable",
+    )
+    assert unavail["bbo_status"] == "unavailable"
+    assert unavail["bbo"] is None
+    assert unavail["bbo_error"] == "503 Service Unavailable"
+    assert unavail["post_only_crosses"] is False

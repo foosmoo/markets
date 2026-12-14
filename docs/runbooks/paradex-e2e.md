@@ -76,8 +76,9 @@ This target places and cancels a real resting order on testnet far below the mar
 Preview, submit, inspect, and cancel a resting limit order on testnet:
 
 ```bash
-# Preview first; no order is sent.
+# Preview first; no order is sent. Pass SIZE=0.001 or NOTIONAL=100 (on PERP/SPOT).
 make -C src/paradex_cli order-plan MARKET=BTC-USD-PERP SIDE=buy SIZE=0.001 PRICE=mark
+make -C src/paradex_cli order-plan MARKET=BTC-USD-PERP SIDE=buy NOTIONAL=100 PRICE=mark
 
 # Place the order using the same validation path as order-plan.
 make -C src/paradex_cli order-place MARKET=BTC-USD-PERP SIDE=buy SIZE=0.001 PRICE=mark
@@ -85,13 +86,14 @@ make -C src/paradex_cli order-place MARKET=BTC-USD-PERP SIDE=buy SIZE=0.001 PRIC
 make -C src/paradex_cli orders                      # list open orders
 make -C src/paradex_cli order-show ORDER_ID=...
 make -C src/paradex_cli order-modify ORDER_ID=... PRICE=mark DRY_RUN=1
+make -C src/paradex_cli order-modify ORDER_ID=... NOTIONAL=150 DRY_RUN=1
 make -C src/paradex_cli order-cancel ORDER_ID=...   # or order-cancel-all
 make -C src/paradex_cli orders HISTORY=1 LIMIT=10   # closed and filled order history
 make -C src/paradex_cli funding LIMIT=10
 make -C src/paradex_cli transfers LIMIT=10
 ```
 
-Pass `DRY_RUN=1` to `order-modify` to preview a price or size update without re-entering unchanged fields. Set `INSTRUCTION=POST_ONLY` or `INSTRUCTION=IOC` on `order-plan` and `order-place` when you need maker-only or immediate-or-cancel execution. Each order carries a `client_id` value that you can reuse with `CLIENT_ID=...` (`--client-id`) for safe retries, `order-show`, `order-cancel`, or `orders HISTORY=1`. A main signer key prints a warning because it can also withdraw funds. A registered **subkey** (a trade-only L2 key without withdrawal permissions) prints no warning.
+Pass `NOTIONAL=USD` (`--notional`) instead of `SIZE=N` on `PERP` and `SPOT` markets to floor a target USD budget down to `order_size_increment`. Previews also display live `bbo` spread context (`ok`, `empty`, or `unavailable`) and warn when a `POST_ONLY` price crosses the fetched best bid or ask. Pass `DRY_RUN=1` to `order-modify` to preview a price, size, or notional update without re-entering unchanged fields. Set `INSTRUCTION=POST_ONLY` or `INSTRUCTION=IOC` on `order-plan` and `order-place` when you need maker-only or immediate-or-cancel execution. Each order carries a `client_id` value that you can reuse with `CLIENT_ID=...` (`--client-id`) for safe retries, `order-show`, `order-cancel`, or `orders HISTORY=1`. A main signer key prints a warning because it can also withdraw funds. A registered **subkey** (a trade-only L2 key without withdrawal permissions) prints no warning.
 
 ## Manual Deposit Flow
 
