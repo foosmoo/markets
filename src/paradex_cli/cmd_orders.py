@@ -1,9 +1,9 @@
-"""Private account, position, order lifecycle, and fills commands."""
+"""Private account, position, order lifecycle, history, fills, and ledger commands."""
 
 from __future__ import annotations
 
 import argparse
-from typing import Any
+from typing import Any, Callable
 
 from paradex_cli import orders
 from paradex_cli.client import jsonable, key_kind
@@ -23,6 +23,14 @@ from paradex_cli.formatting import (
 MAIN_KEY_WARNING = (
     "warning: this key is the account's main signer; it can withdraw and transfer, "
     "not just trade. A registered subkey would be safer for trading."
+)
+
+VALID_HISTORY_STATUSES: tuple[str, ...] = ("OPEN", "CLOSED", "NEW")
+VALID_TRANSFER_STATUSES: tuple[str, ...] = (
+    "PENDING",
+    "AVAILABLE",
+    "COMPLETED",
+    "FAILED",
 )
 
 
@@ -134,24 +142,103 @@ def cmd_positions(ctx: Context, args: argparse.Namespace) -> Output:
     )
 
 
+def _normalise_choice(value: str, valid: tuple[str, ...], label: str) -> str:
+    cleaned = value.strip().upper()
+    if cleaned not in valid:
+        raise ValueError(
+            f"unknown {label} {value!r}; expected one of {', '.join(valid)}"
+        )
+    return cleaned
+
+
 def cmd_orders(ctx: Context, args: argparse.Namespace) -> Output:
+    history = bool(getattr(args, "history", False))
+    client_id = getattr(args, "client_id", None)
+    status = getattr(args, "status", None)
+    side = getattr(args, "side", None)
+    start = getattr(args, "start", None)
+    end = getattr(args, "end", None)
+    limit = getattr(args, "limit", None)
+
+    if not history:
+        if any((client_id, status, side, start, end)):
+            raise ValueError(
+                "pass --history to filter historical orders by --client-id, --status, --side, --start, or --end"
+            )
+        credential = _load_credential(ctx)
+        client = _cli().make_authenticated_client(ctx.env, credential, ctx.timeout)
+        params = {"market": args.market} if args.market else None
+        response = _api(client).fetch_orders(params)
+        results = _sort_by(response.get("results") or [], "created_at", reverse=True)
+        rows = [
+            (
+                order.get("id", "-"),
+                order.get("market", "-"),
+                order.get("side", "-"),
+                order.get("type", "-"),
+                fmt_num(order.get("size")),
+                fmt_num(order.get("remaining_size")),
+                fmt_num(order.get("price")),
+                order.get("status", "-"),
+                order.get("instruction", "-"),
+                fmt_ts(order.get("created_at")),
+            )
+            for order in results
+        ]
+        return Output(
+            data={"results": results},
+            headers=(
+                "ID",
+                "MARKET",
+                "SIDE",
+                "TYPE",
+                "SIZE",
+                "REMAINING",
+                "PRICE",
+                "STATUS",
+                "INSTRUCTION",
+                "CREATED",
+            ),
+            rows=tuple(rows),
+            right=(4, 5, 6),
+        )
+
+    params_hist: dict[str, Any] = {}
+    if getattr(args, "market", None):
+        params_hist["market"] = args.market
+    if client_id:
+        params_hist["client_id"] = client_id.strip()
+    if status:
+        params_hist["status"] = _normalise_choice(
+            status, VALID_HISTORY_STATUSES, "order status"
+        )
+    if side:
+        params_hist["side"] = orders.parse_side(side).upper()
+    if start:
+        params_hist["start_at"] = parse_time(start, 0)
+    if end:
+        params_hist["end_at"] = parse_time(end, 0)
+
     credential = _load_credential(ctx)
     client = _cli().make_authenticated_client(ctx.env, credential, ctx.timeout)
-    params = {"market": args.market} if args.market else None
-    response = _api(client).fetch_orders(params)
-    results = _sort_by(response.get("results") or [], "created_at", reverse=True)
+    results = _paginate(
+        _api(client).fetch_orders_history, params_hist, int(limit or 50)
+    )
     rows = [
         (
             order.get("id", "-"),
+            order.get("client_id") or "-",
             order.get("market", "-"),
             order.get("side", "-"),
             order.get("type", "-"),
             fmt_num(order.get("size")),
             fmt_num(order.get("remaining_size")),
             fmt_num(order.get("price")),
+            fmt_num(order.get("avg_fill_price")),
             order.get("status", "-"),
             order.get("instruction", "-"),
-            fmt_ts(order.get("created_at")),
+            order.get("cancel_reason") or "-",
+            fmt_ts(order.get("last_updated_at") or order.get("created_at")),
         )
         for order in results
     ]
@@ -159,18 +246,21 @@ def cmd_orders(ctx: Context, args: argparse.Namespace) -> Output:
         data={"results": results},
         headers=(
             "ID",
+            "CLIENT ID",
             "MARKET",
             "SIDE",
             "TYPE",
             "SIZE",
             "REMAINING",
             "PRICE",
+            "AVG FILL",
             "STATUS",
             "INSTRUCTION",
-            "CREATED",
+            "CANCEL REASON",
+            "UPDATED",
         ),
         rows=tuple(rows),
-        right=(4, 5, 6),
+        right=(5, 6, 7, 8),
     )
 
 
@@ -181,42 +271,45 @@ def _order_request(args: argparse.Namespace) -> orders.OrderRequest:
         size=args.size,
         price=args.price,
         type=getattr(args, "type", "limit"),
-        client_id=args.client_id,
-        reduce_only=args.reduce_only,
+        client_id=getattr(args, "client_id", None),
+        reduce_only=bool(getattr(args, "reduce_only", False)),
+        instruction=getattr(args, "instruction", None) or "GTC",
     )
+
+
+def _prepare_request_with_api(
+    api: Any, client: Any, credential: Any, request: orders.OrderRequest
+) -> tuple[orders.PreparedOrder, str | None, str]:
+    markets = api.fetch_markets({"market": request.market})
+    spec = orders.find_market(markets.get("results") or [], request.market)
+
+    mark = None
+    if (request.price or "").strip().lower() == orders.PRICE_MARK:
+        summary = api.fetch_markets_summary({"market": request.market})
+        row = (summary.get("results") or [{}])[0]
+        mark = row.get("mark_price")
+        if mark in (None, ""):
+            raise ValueError(
+                f"no mark price for {request.market}; pass --price explicitly"
+            )
+
+    account = api.fetch_account_summary()
+    free_collateral = str(getattr(account, "free_collateral", "") or "") or None
+    prepared = orders.prepare(request, spec=spec, mark=mark)
+    return prepared, free_collateral, key_kind(client, credential)
 
 
 def _build_order_context(
     ctx: Context, args: argparse.Namespace
 ) -> tuple[Any, orders.PreparedOrder, str | None, str]:
-    """Shared validation and preview for `order plan` and `order place`.
-
-    One path, so a preview cannot disagree with what is submitted: both build the
-    order here, and only `place` goes on to submit it. Returns the API client, the
-    prepared order, the account's free collateral and the signing key kind.
-    """
+    """Shared validation and preview for `order plan` and `order place`."""
     credential = _load_credential(ctx)
     client = _cli().make_authenticated_client(ctx.env, credential, ctx.timeout)
     api = _api(client)
-
-    markets = api.fetch_markets({"market": args.market})
-    spec = orders.find_market(markets.get("results") or [], args.market)
-
-    mark = None
-    if (args.price or "").strip().lower() == orders.PRICE_MARK:
-        summary = api.fetch_markets_summary({"market": args.market})
-        row = (summary.get("results") or [{}])[0]
-        mark = row.get("mark_price")
-        if mark in (None, ""):
-            raise ValueError(
-                f"no mark price for {args.market}; pass --price explicitly"
-            )
-
-    account = api.fetch_account_summary()
-    free_collateral = str(getattr(account, "free_collateral", "") or "") or None
-
-    prepared = orders.prepare(_order_request(args), spec=spec, mark=mark)
-    return api, prepared, free_collateral, key_kind(client, credential)
+    prepared, free_collateral, kind = _prepare_request_with_api(
+        api, client, credential, _order_request(args)
+    )
+    return api, prepared, free_collateral, kind
 
 
 def _render_order_preview(data: dict) -> str:
@@ -272,12 +365,43 @@ def cmd_order_place(ctx: Context, args: argparse.Namespace) -> Output:
 
 
 def cmd_order_modify(ctx: Context, args: argparse.Namespace) -> Output:
-    api, prepared, free_collateral, kind = _build_order_context(ctx, args)
+    raw_size = getattr(args, "size", None)
+    raw_price = getattr(args, "price", None)
+    if raw_size is None and raw_price is None:
+        raise ValueError("order modify requires at least --price or --size to update")
+
+    credential = _load_credential(ctx)
+    client = _cli().make_authenticated_client(ctx.env, credential, ctx.timeout)
+    api = _api(client)
+
+    existing_raw = api.fetch_order(args.order_id)
+    existing = (
+        existing_raw if isinstance(existing_raw, dict) else jsonable(existing_raw)
+    )
+
+    raw_reduce_only = getattr(args, "reduce_only", None)
+    reduce_override: bool | None = True if raw_reduce_only is True else None
+
+    request = orders.merge_modify_fields(
+        existing,
+        order_id=args.order_id,
+        market=getattr(args, "market", None),
+        side=getattr(args, "side", None),
+        size=raw_size,
+        price=raw_price,
+        instruction=getattr(args, "instruction", None),
+        type_name=getattr(args, "type", "limit"),
+        client_id=getattr(args, "client_id", None),
+        reduce_only=reduce_override,
+    )
+    prepared, free_collateral, kind = _prepare_request_with_api(
+        api, client, credential, request
+    )
     data = orders.preview(prepared, free_collateral=free_collateral)
     data["key_kind"] = kind
     data["order_id"] = args.order_id
 
-    if args.dry_run:
+    if getattr(args, "dry_run", False):
         message = "dry run: no modification is submitted\n\n" + _render_order_preview(
             data
         )
@@ -304,10 +428,39 @@ def cmd_order_modify(ctx: Context, args: argparse.Namespace) -> Output:
     return Output(data=data, message=message)
 
 
+def _resolve_order_target(args: argparse.Namespace) -> tuple[str | None, str | None]:
+    order_id = getattr(args, "order_id", None)
+    client_id = getattr(args, "client_id", None)
+    order_id = (
+        order_id.strip() if isinstance(order_id, str) and order_id.strip() else None
+    )
+    client_id = (
+        client_id.strip() if isinstance(client_id, str) and client_id.strip() else None
+    )
+    if bool(order_id) == bool(client_id):
+        raise ValueError("pass either ORDER_ID or --client-id, not both")
+    return order_id, client_id
+
+
 def cmd_order_show(ctx: Context, args: argparse.Namespace) -> Output:
+    order_id, client_id = _resolve_order_target(args)
     credential = _load_credential(ctx)
     client = _cli().make_authenticated_client(ctx.env, credential, ctx.timeout)
-    order = _api(client).fetch_order(args.order_id)
+    api = _api(client)
+
+    if client_id is not None:
+        try:
+            order = api.fetch_order_by_client_id(client_id)
+        except Exception as exc:  # noqa: BLE001 - add orders --history guidance on closed lookup
+            raise ValueError(
+                f"no open order found for client_id {client_id!r} ({exc}); "
+                f"inspect closed or filled orders with "
+                f"`paradex-cli orders --history --client-id {client_id}`"
+            ) from exc
+    else:
+        assert order_id is not None
+        order = api.fetch_order(order_id)
+
     order = order if isinstance(order, dict) else jsonable(order)
     rows = [
         (
@@ -339,12 +492,22 @@ def cmd_order_show(ctx: Context, args: argparse.Namespace) -> Output:
 
 
 def cmd_order_cancel(ctx: Context, args: argparse.Namespace) -> Output:
+    order_id, client_id = _resolve_order_target(args)
     credential = _load_credential(ctx)
     client = _cli().make_authenticated_client(ctx.env, credential, ctx.timeout)
-    _api(client).cancel_order(args.order_id)
+    api = _api(client)
+
+    if client_id is not None:
+        api.cancel_order_by_client_id(client_id)
+        return Output(
+            data={"client_id": client_id, "cancelled": True},
+            message=f"cancel submitted for client_id {client_id}",
+        )
+    assert order_id is not None
+    api.cancel_order(order_id)
     return Output(
-        data={"order_id": args.order_id, "cancelled": True},
-        message=f"cancel submitted for order {args.order_id}",
+        data={"order_id": order_id, "cancelled": True},
+        message=f"cancel submitted for order {order_id}",
     )
 
 
@@ -405,11 +568,274 @@ def cmd_fills(ctx: Context, args: argparse.Namespace) -> Output:
     )
 
 
+def cmd_funding(ctx: Context, args: argparse.Namespace) -> Output:
+    credential = _load_credential(ctx)
+    client = _cli().make_authenticated_client(ctx.env, credential, ctx.timeout)
+    params: dict[str, Any] = {}
+    if getattr(args, "market", None):
+        params["market"] = args.market
+    if getattr(args, "start", None):
+        params["start_at"] = parse_time(args.start, 0)
+    if getattr(args, "end", None):
+        params["end_at"] = parse_time(args.end, 0)
+
+    limit = int(getattr(args, "limit", None) or 50)
+    results = _paginate(_api(client).fetch_funding_payments, params, limit)
+    rows = [
+        (
+            fmt_ts(item.get("created_at")),
+            item.get("market", "-"),
+            fmt_num(item.get("payment")),
+            fmt_num(item.get("index")),
+            item.get("fill_id") or "-",
+        )
+        for item in results
+    ]
+    return Output(
+        data={"results": results},
+        headers=("TIME", "MARKET", "PAYMENT", "INDEX", "FILL ID"),
+        rows=tuple(rows),
+        right=(2, 3),
+    )
+
+
+def cmd_transfers(ctx: Context, args: argparse.Namespace) -> Output:
+    params: dict[str, Any] = {}
+    raw_status = getattr(args, "status", None)
+    if raw_status:
+        params["status"] = _normalise_choice(
+            raw_status, VALID_TRANSFER_STATUSES, "transfer status"
+        )
+    if getattr(args, "start", None):
+        params["start_at"] = parse_time(args.start, 0)
+    if getattr(args, "end", None):
+        params["end_at"] = parse_time(args.end, 0)
+
+    credential = _load_credential(ctx)
+    client = _cli().make_authenticated_client(ctx.env, credential, ctx.timeout)
+    limit = int(getattr(args, "limit", None) or 50)
+    results = _paginate(_api(client).fetch_transfers, params, limit)
+    rows = [
+        (
+            fmt_ts(item.get("created_at")),
+            item.get("kind", "-"),
+            item.get("direction", "-"),
+            item.get("token", "-"),
+            fmt_num(item.get("amount")),
+            item.get("status", "-"),
+            item.get("bridge") or "-",
+            item.get("external_txn_hash") or "-",
+        )
+        for item in results
+    ]
+    return Output(
+        data={"results": results},
+        headers=("TIME", "KIND", "DIR", "TOKEN", "AMOUNT", "STATUS", "BRIDGE", "L1 TX"),
+        rows=tuple(rows),
+        right=(4,),
+    )
+
+
+def _add_order_arguments(
+    parser: argparse.ArgumentParser, *, for_modify: bool = False
+) -> None:
+    """Shared arguments for `order plan`, `order place`, and `order modify`."""
+    parser.add_argument(
+        "--market",
+        required=not for_modify,
+        help=(
+            "market symbol (optional check against open order)"
+            if for_modify
+            else "market symbol, e.g. BTC-USD-PERP"
+        ),
+    )
+    parser.add_argument(
+        "--side",
+        required=not for_modify,
+        choices=("buy", "sell"),
+        help=(
+            "order side (optional check against open order)"
+            if for_modify
+            else "order side"
+        ),
+    )
+    parser.add_argument(
+        "--size",
+        required=not for_modify,
+        help=(
+            "replacement size in market units (inherited when omitted)"
+            if for_modify
+            else "size in the market's own units (not notional)"
+        ),
+    )
+    parser.add_argument(
+        "--price",
+        help="limit price, or the word 'mark' to use the mark price",
+    )
+    parser.add_argument(
+        "--instruction",
+        default=None if for_modify else "GTC",
+        help=(
+            "time-in-force instruction: GTC, POST_ONLY, or IOC (inherited when omitted)"
+            if for_modify
+            else "time-in-force instruction: GTC, POST_ONLY, or IOC (default: %(default)s)"
+        ),
+    )
+    parser.add_argument(
+        "--type", default="limit", help="order type (only limit is supported)"
+    )
+    parser.add_argument(
+        "--client-id",
+        help="client order id (generated when omitted; reuse it to retry safely)",
+    )
+    parser.add_argument(
+        "--reduce-only",
+        action="store_true",
+        default=None if for_modify else False,
+        help="only reduce an existing position",
+    )
+
+
+def register_order_parsers(
+    subparsers: argparse._SubParsersAction,
+    *,
+    add_write_arguments: Callable[[argparse.ArgumentParser], None],
+    add_market_filter: Callable[..., None],
+    add_limit_argument: Callable[..., None],
+    add_time_range_arguments: Callable[[argparse.ArgumentParser], None],
+) -> None:
+    """Register orders, order lifecycle, fills, funding, and transfers parsers."""
+    orders_cmd = subparsers.add_parser(
+        "orders",
+        help="list open orders, or query historical orders with --history",
+    )
+    add_market_filter(orders_cmd)
+    orders_cmd.add_argument(
+        "--history",
+        action="store_true",
+        help="query historical orders (closed, filled, cancelled, and open)",
+    )
+    orders_cmd.add_argument(
+        "--client-id", help="with --history: filter by client order id"
+    )
+    orders_cmd.add_argument(
+        "--status", help="with --history: filter by OPEN, CLOSED, or NEW"
+    )
+    orders_cmd.add_argument("--side", help="with --history: filter by buy or sell")
+    add_time_range_arguments(orders_cmd)
+    add_limit_argument(
+        orders_cmd,
+        "with --history: number of orders to fetch (default: %(default)s)",
+        default=50,
+    )
+    orders_cmd.set_defaults(func=cmd_orders)
+
+    order = subparsers.add_parser(
+        "order", help="place, inspect, modify, and cancel orders (requires credentials)"
+    )
+    order_sub = order.add_subparsers(dest="order_command", required=True)
+
+    order_plan = order_sub.add_parser(
+        "plan",
+        help="validate an order and print the preview without submitting it",
+        description="Builds the same order `order place` would send, checks it against the market, and prints it.",
+    )
+    _add_order_arguments(order_plan)
+    order_plan.set_defaults(func=cmd_order_plan)
+
+    order_place = order_sub.add_parser(
+        "place",
+        help="validate and submit a limit order",
+        description="Runs the same checks as `order plan`, then submits the order.",
+    )
+    _add_order_arguments(order_place)
+    add_write_arguments(order_place)
+    order_place.set_defaults(func=cmd_order_place)
+
+    order_modify = order_sub.add_parser(
+        "modify",
+        help="modify an open limit order's price or size (use --dry-run to preview)",
+        description=(
+            "Fetches the open order, applies updated --price and/or --size with the same "
+            "market checks as `place`, signs a SNIP-12 ModifyOrder payload, and submits it."
+        ),
+    )
+    order_modify.add_argument("order_id", help="order id to modify")
+    _add_order_arguments(order_modify, for_modify=True)
+    order_modify.add_argument(
+        "--dry-run", action="store_true", help="validate and preview without submitting"
+    )
+    add_write_arguments(order_modify)
+    order_modify.set_defaults(func=cmd_order_modify)
+
+    order_show = order_sub.add_parser(
+        "show", help="show one open order by id or --client-id"
+    )
+    order_show.add_argument("order_id", nargs="?", help="order id")
+    order_show.add_argument(
+        "--client-id", help="lookup an open order by client order id"
+    )
+    order_show.set_defaults(func=cmd_order_show)
+
+    order_cancel = order_sub.add_parser(
+        "cancel", help="cancel one open order by id or --client-id"
+    )
+    order_cancel.add_argument("order_id", nargs="?", help="order id")
+    order_cancel.add_argument(
+        "--client-id", help="cancel an open order by client order id"
+    )
+    add_write_arguments(order_cancel)
+    order_cancel.set_defaults(func=cmd_order_cancel)
+
+    order_cancel_all = order_sub.add_parser(
+        "cancel-all", help="cancel all open orders, optionally for one market"
+    )
+    add_market_filter(order_cancel_all, "limit the cancel to this market")
+    add_write_arguments(order_cancel_all)
+    order_cancel_all.set_defaults(func=cmd_order_cancel_all)
+
+    fills = subparsers.add_parser("fills", help="list fills (requires credentials)")
+    add_market_filter(fills)
+    add_limit_argument(
+        fills, "number of fills to fetch (default: %(default)s)", default=50
+    )
+    add_time_range_arguments(fills)
+    fills.set_defaults(func=cmd_fills)
+
+    funding = subparsers.add_parser(
+        "funding", help="list perpetual funding payments (requires credentials)"
+    )
+    add_market_filter(funding)
+    add_limit_argument(
+        funding,
+        "number of funding payments to fetch (default: %(default)s)",
+        default=50,
+    )
+    add_time_range_arguments(funding)
+    funding.set_defaults(func=cmd_funding)
+
+    transfers = subparsers.add_parser(
+        "transfers", help="list account transfers (requires credentials)"
+    )
+    transfers.add_argument(
+        "--status",
+        help="filter by PENDING, AVAILABLE, COMPLETED, or FAILED",
+    )
+    add_limit_argument(
+        transfers, "number of transfers to fetch (default: %(default)s)", default=50
+    )
+    add_time_range_arguments(transfers)
+    transfers.set_defaults(func=cmd_transfers)
+
+
 __all__ = [
     "MAIN_KEY_WARNING",
+    "VALID_HISTORY_STATUSES",
+    "VALID_TRANSFER_STATUSES",
     "cmd_account",
     "cmd_balances",
     "cmd_fills",
+    "cmd_funding",
     "cmd_order_cancel",
     "cmd_order_cancel_all",
     "cmd_order_modify",
@@ -418,4 +844,6 @@ __all__ = [
     "cmd_order_show",
     "cmd_orders",
     "cmd_positions",
+    "cmd_transfers",
+    "register_order_parsers",
 ]

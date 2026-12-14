@@ -169,3 +169,93 @@ def test_size_above_the_market_maximum_is_rejected():
 def test_size_at_the_maximum_is_accepted():
     """chk-2."""
     assert orders.validate_size(spec(), "100") == Decimal("100")
+
+
+def test_instruction_parsing_and_order_preview():
+    """inst-1: GTC, POST_ONLY (or post-only), and IOC normalise; unknown instructions fail."""
+    assert orders.parse_instruction(None) == "GTC"
+    assert orders.parse_instruction("") == "GTC"
+    assert orders.parse_instruction("gtc") == "GTC"
+    assert orders.parse_instruction("post_only") == "POST_ONLY"
+    assert orders.parse_instruction("post-only") == "POST_ONLY"
+    assert orders.parse_instruction(" IOC ") == "IOC"
+
+    for bad in ("FOK", "RPI", "bogus"):
+        with pytest.raises(ValueError, match="instruction"):
+            orders.parse_instruction(bad)
+
+    prepared = orders.prepare(request(instruction="post-only"), spec=spec())
+    assert prepared.order.instruction == "POST_ONLY"
+    assert orders.preview(prepared)["instruction"] == "POST_ONLY"
+
+
+def test_build_order_forwards_order_id_for_modify():
+    """mod-1 unit: Order.id and dump_to_dict()['id'] are set when order_id is supplied."""
+    created = orders.prepare(request(), spec=spec())
+    assert created.order.id is None
+    assert "id" not in created.order.dump_to_dict()
+
+    modified = orders.prepare(request(order_id="ord-42"), spec=spec())
+    assert modified.order.id == "ord-42"
+    assert modified.order.dump_to_dict()["id"] == "ord-42"
+
+
+def test_merge_modify_fields_inherits_and_rejects_mismatches():
+    """mod-2/mod-3 unit: partial modify inherits open-order fields and rejects bad inputs."""
+    existing = {
+        "id": "ord-42",
+        "market": "BTC-USD-PERP",
+        "side": "SELL",
+        "type": "LIMIT",
+        "size": "0.025",
+        "price": "49000.5",
+        "instruction": "POST_ONLY",
+        "flags": ["REDUCE_ONLY"],
+    }
+
+    price_only = orders.merge_modify_fields(
+        existing,
+        order_id="ord-42",
+        price="49500.0",
+    )
+    assert price_only == orders.OrderRequest(
+        market="BTC-USD-PERP",
+        side="sell",
+        size="0.025",
+        price="49500.0",
+        type="limit",
+        client_id=None,
+        reduce_only=True,
+        instruction="POST_ONLY",
+        order_id="ord-42",
+    )
+
+    size_only = orders.merge_modify_fields(
+        existing,
+        order_id="ord-42",
+        size="0.05",
+        instruction="ioc",
+        reduce_only=False,
+    )
+    assert size_only.price == "49000.5"
+    assert size_only.size == "0.05"
+    assert size_only.instruction == "IOC"
+    assert size_only.reduce_only is False
+
+    with pytest.raises(ValueError, match="--price or --size"):
+        orders.merge_modify_fields(existing, order_id="ord-42")
+
+    with pytest.raises(ValueError, match="BTC-USD-PERP"):
+        orders.merge_modify_fields(
+            existing, order_id="ord-42", market="ETH-USD-PERP", price="3000"
+        )
+
+    with pytest.raises(ValueError, match="sell"):
+        orders.merge_modify_fields(
+            existing, order_id="ord-42", side="buy", price="49500"
+        )
+
+    with pytest.raises(ValueError, match="only limit"):
+        orders.merge_modify_fields(
+            {**existing, "type": "STOP_MARKET"}, order_id="ord-42", price="49500"
+        )

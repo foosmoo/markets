@@ -84,10 +84,14 @@ make -C src/paradex_cli order-place MARKET=BTC-USD-PERP SIDE=buy SIZE=0.001 PRIC
 
 make -C src/paradex_cli orders                      # list open orders
 make -C src/paradex_cli order-show ORDER_ID=...
+make -C src/paradex_cli order-modify ORDER_ID=... PRICE=mark DRY_RUN=1
 make -C src/paradex_cli order-cancel ORDER_ID=...   # or order-cancel-all
+make -C src/paradex_cli orders HISTORY=1 LIMIT=10   # closed and filled order history
+make -C src/paradex_cli funding LIMIT=10
+make -C src/paradex_cli transfers LIMIT=10
 ```
 
-Pass `DRY_RUN=1` to `order-modify` to preview a replacement order. Each order carries a `client_id` value that you can reuse with `--client-id` for a safe retry. A main signer key prints a warning because it can also withdraw funds. A registered **subkey** (a trade-only L2 key without withdrawal permissions) prints no warning.
+Pass `DRY_RUN=1` to `order-modify` to preview a price or size update without re-entering unchanged fields. Set `INSTRUCTION=POST_ONLY` or `INSTRUCTION=IOC` on `order-plan` and `order-place` when you need maker-only or immediate-or-cancel execution. Each order carries a `client_id` value that you can reuse with `CLIENT_ID=...` (`--client-id`) for safe retries, `order-show`, `order-cancel`, or `orders HISTORY=1`. A main signer key prints a warning because it can also withdraw funds. A registered **subkey** (a trade-only L2 key without withdrawal permissions) prints no warning.
 
 ## Manual Deposit Flow
 

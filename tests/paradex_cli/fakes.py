@@ -172,7 +172,9 @@ AUTH_ROUTES: dict[tuple[str, str], dict] = {
     ("GET", "balance"): BALANCES_RAW,
     ("GET", "positions"): {"results": []},
     ("GET", "orders"): {"results": []},
+    ("GET", "orders-history"): {"results": []},
     ("GET", "fills"): {"results": []},
+    ("GET", "funding/payments"): {"results": []},
     ("GET", "transfers"): {"results": []},
     ("GET", "onboarding"): ONBOARDING_RAW,
     ("GET", "account/keys/subkeys"): {"results": []},
@@ -243,7 +245,64 @@ class FakeParadex:
         if override is not None:
             return override
         if request.method == "POST" and path == "orders":
-            return httpx.Response(200, json={"id": "ord-1", "status": "OPEN"})
+            return httpx.Response(201, json={"id": "ord-1", "status": "OPEN"})
+        if (request.method, path) not in self.routes and path.startswith("orders/"):
+            tail = path.removeprefix("orders/")
+            body_json = json.loads(body) if body else {}
+            if tail.startswith("by_client_id/"):
+                cid = tail.removeprefix("by_client_id/")
+                if request.method == "GET":
+                    return httpx.Response(
+                        200,
+                        json={
+                            "id": "ord-1",
+                            "client_id": cid,
+                            "market": "BTC-USD-PERP",
+                            "side": "BUY",
+                            "type": "LIMIT",
+                            "size": "0.01",
+                            "remaining_size": "0.01",
+                            "price": "50000",
+                            "status": "OPEN",
+                            "instruction": "GTC",
+                        },
+                    )
+                if request.method == "DELETE":
+                    return httpx.Response(204, content=b"")
+            elif "/" not in tail:
+                if request.method == "GET":
+                    return httpx.Response(
+                        200,
+                        json={
+                            "id": tail,
+                            "client_id": "c-open",
+                            "market": "BTC-USD-PERP",
+                            "side": "BUY",
+                            "type": "LIMIT",
+                            "size": "0.01",
+                            "remaining_size": "0.01",
+                            "price": "50000",
+                            "status": "OPEN",
+                            "instruction": "POST_ONLY",
+                            "flags": ["REDUCE_ONLY"],
+                        },
+                    )
+                if request.method == "PUT":
+                    return httpx.Response(
+                        200,
+                        json={
+                            "id": tail,
+                            "status": "OPEN",
+                            "market": body_json.get("market", "BTC-USD-PERP"),
+                            "side": body_json.get("side", "BUY"),
+                            "type": body_json.get("type", "LIMIT"),
+                            "size": body_json.get("size", "0.01"),
+                            "price": body_json.get("price", "50000"),
+                            "instruction": body_json.get("instruction", "GTC"),
+                        },
+                    )
+                if request.method == "DELETE":
+                    return httpx.Response(204, content=b"")
         if (
             request.method == "POST"
             and path == "account/keys/subkeys"
