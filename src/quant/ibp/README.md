@@ -1,5 +1,7 @@
 # ibp
 
+**Status:** `ideation` (barebones proof of concept: single-module session slicer with basic offline checks; CLI surface and operational tooling are still tentative).
+
 Slices Binance BTCUSDT 5-minute klines into US, APAC, London, and CME fixing sessions.
 
 Package: `src/quant/ibp/`. Tests: `tests/quant/ibp/`. Downloaded klines (monthly gzipped CSVs) and run snapshots land in the repository-root `data/` directory, which is gitignored. Override the path with `IBP_DATA_DIR`.

@@ -1,5 +1,7 @@
 # risk-metric
 
+**Status:** `mature` (complete scope and stable CLI: pluggable price sources, degraded-path coverage, live Pine script parity tests, and durable research and allocation playbooks).
+
 Relative Risk Metric analysis. Reimplements the saved Pine script "Relative Risk Metric" (v507) as a pure function, sweeps its **anchor mode**, and reports era spread, cycle readings, and **threshold-excess entry/exit signals**. It draws the price-independent **baseline**, threshold guides, entry/exit weights, and an optional **smoothed** line. It runs offline once bars are fetched, so anchors and thresholds can be varied freely.
 
 Package: `src/quant/risk/`. Tests: `tests/quant/risk/`.

@@ -1,5 +1,7 @@
 # rebalance-arb
 
+**Status:** `ideation` (barebones proof of concept: uses Yahoo share estimates and QQQ top-10 weights rather than official Nasdaq Index Shares; scanner and output format are still tentative).
+
 Projects Nasdaq-100 weights at the next quarterly rebalance. Flags names with large expected index flows and earnings collisions around the trade date.
 
 Package: `src/quant/rebalance_arb/`. Tests: `tests/quant/rebalance_arb/`.

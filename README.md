@@ -1,18 +1,29 @@
 # markets
 
-A personal market-research workbench built on Python 3.14. It groups market data clients, quantitative analysis tools, and guarded order execution into one monorepo sharing a single `.venv`.
+A market-research workbench built on Python 3.14. It groups market data clients, quantitative analysis tools, and guarded order execution into one monorepo sharing a single `.venv`.
 
 Packages live under `src/` and their tests live under `tests/`. All tools follow the same baseline: no plaintext secret storage, explicit degraded paths with no silent data substitution, and offline tests paired with opt-in live checks.
 
 ## Packages
 
-| Area | Package | Command | Purpose | Docs |
-| --- | --- | --- | --- | --- |
-| Execution | `src/paradex_cli/` | `paradex-cli` | Paradex REST client, key-free L1 deposit planner, and guarded limit-order CLI | [README](src/paradex_cli/README.md) · [Runbook](docs/runbooks/paradex-e2e.md) |
-| Clients | `src/clients/tvc/` | `tvc` | Read-only client for the TradingView MCP server (OAuth 2.1, OS keyring tokens) | [README](src/clients/tvc/README.md) · [Runbook](docs/runbooks/tradingview-e2e.md) |
-| Quant | `src/quant/ibp/` | `ibp` | Binance BTCUSDT 5-minute session slicer (US, APAC, London, CME fixing) | [README](src/quant/ibp/README.md) · [Runbook](docs/runbooks/ibp-e2e.md) |
-| Quant | `src/quant/rebalance_arb/` | `rebalance-arb` | Nasdaq-100 quarterly rebalance flow and earnings collision scanner | [README](src/quant/rebalance_arb/README.md) · [Runbook](docs/runbooks/rebalance-arb-e2e.md) |
-| Quant | `src/quant/risk/` | `risk-metric` | Relative Risk Metric analysis with pluggable price sources (`tvc`, `binance`, `yahoo`, `csv`) | [README](src/quant/risk/README.md) · [Study](docs/quant/risk/v507-tuning-study.md) |
+| Area | Package | Command | Status | Purpose | Docs |
+| --- | --- | --- | --- | --- | --- |
+| Execution | `src/paradex_cli/` | `paradex-cli` | `building` | Paradex REST client, key-free L1 deposit planner, and guarded limit-order CLI | [README](src/paradex_cli/README.md) · [Runbook](docs/runbooks/paradex-e2e.md) |
+| Clients | `src/clients/tvc/` | `tvc` | `functional` | Read-only client for the TradingView MCP server (OAuth 2.1, OS keyring tokens) | [README](src/clients/tvc/README.md) · [Runbook](docs/runbooks/tradingview-e2e.md) |
+| Quant | `src/quant/ibp/` | `ibp` | `ideation` | Binance BTCUSDT 5-minute session slicer (US, APAC, London, CME fixing) | [README](src/quant/ibp/README.md) · [Runbook](docs/runbooks/ibp-e2e.md) |
+| Quant | `src/quant/rebalance_arb/` | `rebalance-arb` | `ideation` | Nasdaq-100 quarterly rebalance flow and earnings collision scanner | [README](src/quant/rebalance_arb/README.md) · [Runbook](docs/runbooks/rebalance-arb-e2e.md) |
+| Quant | `src/quant/risk/` | `risk-metric` | `mature` | Relative Risk Metric analysis with pluggable price sources (`tvc`, `binance`, `yahoo`, `csv`) | [README](src/quant/risk/README.md) · [Study](docs/quant/risk/v507-tuning-study.md) |
+
+## Module Maturity
+
+Each package declares its development stage in its own README using this scale:
+
+| Stage | Meaning | Criteria |
+| --- | --- | --- |
+| `ideation` | Barebones proof of concept | Early exploration with basic offline tests; CLI, degraded paths, and runbooks are incomplete or tentative. |
+| `building` | Active build-out | Core workflows run with offline tests and specs; features, edge cases, or interfaces are still evolving. |
+| `functional` | Ready for day-to-day use | Documented CLI, specs, degraded-path tests, and opt-in live or runbook verification cover its intended scope. |
+| `mature` | Complete and stable | Full scope and stable interfaces; high test coverage, degraded-path and live parity checks, and durable ops docs. |
 
 ## Development
 

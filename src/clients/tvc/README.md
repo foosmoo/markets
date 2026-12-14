@@ -1,5 +1,7 @@
 # tvc
 
+**Status:** `functional` (ready for day-to-day read-only use: documented CLI, OAuth keyring auth, daily budget tracking, degraded-path tests, and opt-in live coverage).
+
 A personal, read-only client for the official [TradingView MCP server](https://www.tradingview.com/mcp/docs) (`https://mcp.tradingview.com/mcp`).
 
 It logs in with a TradingView account over OAuth 2.1 using the browser flow. Tokens are held in the **OS keyring**, never on disk. The CLI exposes the server's read-only tools via the `tvc` command.
