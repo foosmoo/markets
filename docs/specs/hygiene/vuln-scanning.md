@@ -17,12 +17,12 @@ full history.
 
 **In scope**
 
-- `.github/workflows/audit.yml` — pip-audit on PRs, pushes to `develop`/`main`,
+- `.github/workflows/audit.yml`: pip-audit on PRs, pushes to `develop`/`main`,
   and a daily schedule; keeps the `ecdsa` / `PYSEC-2026-1325` ignore.
-- `.github/workflows/ci.yml` — add `bandit` (SAST, medium+) and `gitleaks`
+- `.github/workflows/ci.yml`: add `bandit` (SAST, medium+) and `gitleaks`
   (secrets, full history) jobs.
-- `pyproject.toml` — `[tool.bandit]`.
-- `.gitleaks.toml` — narrow allowlists for known non-secrets.
+- `pyproject.toml`: `[tool.bandit]`.
+- `.gitleaks.toml`: narrow allowlists for known non-secrets.
 - README development notes.
 
 **Out of scope / non-goals**
@@ -56,7 +56,7 @@ full history.
 
 ## Test plan
 
-- New tests: none — no application behaviour changes.
+- New tests: none; no application behaviour changes.
 - Verified by: local `pip-audit`, `bandit` and `gitleaks` (working tree and
   history), plus the Actions runs on the PR and after merge.
 - Manual/network-gated: audit-1/audit-2 need the Actions run; gitleaks-2 is

@@ -9,7 +9,7 @@
 ## Request
 
 Settle on one name for the live environment. Paradex is an API where `prod` reads
-naturally, but the L1 side is Ethereum, which says mainnet and testnet — an
+naturally, but the L1 side is Ethereum, which says mainnet and testnet (an
 unavoidable misalignment with no tidy resolution. The tool adopts
 `mainnet | testnet`, keeps the SDK's required `prod` literal behind a single seam,
 and migrates existing credential stores explicitly rather than silently. It then
@@ -28,7 +28,7 @@ unless `--allow-mainnet` is passed.
 - `auth migrate [--dry-run]`: rewrites a version 1 store (`prod`) to version 2
   (`mainnet`), atomically, preserving mode 0600 and other environments.
 - A version 1 store loaded by this build fails with a message naming
-  `auth migrate` — no silent rewrite of a credential file.
+  `auth migrate`, with no silent rewrite of a credential file.
 - `--env prod` and `PARADEX_ENV=prod` fail with a message pointing at `mainnet`;
   invalid values are never silently replaced by the default.
 - The write guard: mainnet writes refuse without `--allow-mainnet`, applied first
@@ -111,7 +111,7 @@ config; `X` elicited.
   `env-1` to `env-6`, `sdk-1`, `sdk-2`.
 - `test_paradex_credentials.py`: `store-1` to `store-5`, using `tmp_path`.
 - `test_paradex_cli.py`: `guard-1` to `guard-5`, `doc-1`.
-- Existing tests that pass `"prod"` are updated to `"mainnet"` — a rename, not a
+- Existing tests that pass `"prod"` are updated to `"mainnet"` (a rename, not a
   weakening; `suite-1` checks nothing was dropped.
 - No network; no new dependencies.
 
@@ -132,9 +132,9 @@ config; `X` elicited.
 
 | ID | Evidence | Result |
 | --- | --- | --- |
-| env-1..6, sdk-1..2, store-1..5, guard-1..5, doc-1 | `make test` | pass — 228 passed |
-| migrate-1 | live `auth migrate` + `auth status --check` for both environments | pass — `['prod','testnet']` → `['mainnet','testnet']`, both `auth check: OK` |
-| suite-1 | `make test`, `make coverage` | pass — 228 passed; 94% total |
+| env-1..6, sdk-1..2, store-1..5, guard-1..5, doc-1 | `make test` | pass: 228 passed |
+| migrate-1 | live `auth migrate` + `auth status --check` for both environments | pass: `['prod','testnet']` → `['mainnet','testnet']`, both `auth check: OK` |
+| suite-1 | `make test`, `make coverage` | pass: 228 passed; 94% total |
 
 Beyond the criteria, tests were added for the CLI wiring of the migration and the
 guard (`test_auth_migrate_renames_a_v1_store`,
@@ -146,7 +146,7 @@ guard (`test_auth_migrate_renames_a_v1_store`,
 edge cases (`test_migrate_bumps_a_v1_store_without_a_live_key`,
 `test_migrate_reports_an_absent_file`). Two existing parser-default assertions
 were re-pointed at `resolve_env`, since the default is now resolved in `main`
-rather than at parse time — the guarantee is unchanged.
+rather than at parse time; the guarantee is unchanged.
 
 ## Build log
 

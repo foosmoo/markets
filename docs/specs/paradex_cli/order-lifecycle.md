@@ -1,4 +1,4 @@
-# Spec: Order lifecycle — the first write capability
+# Spec: Order lifecycle (the first write capability)
 
 - **Slug:** order-lifecycle
 - **Project:** paradex-cli
@@ -9,7 +9,7 @@
 
 ## Request
 
-Give the CLI the ability to place, inspect and cancel orders — its first write
+Give the CLI the ability to place, inspect and cancel orders, its first write
 capability after three phases of read-only work plus a deposit planner. Orders are
 limit-only, because every testnet option has an empty book and a market order would
 have nothing to hit. Following the deposit tool's shape rather than a flag,
@@ -39,7 +39,7 @@ signing with, since using an account's main key for trading is a risk worth nami
 
 - Market orders (rejected with an explanatory message), stop/TP/SL, algo orders,
   MMP, RFIQ.
-- `order modify` — deferred; cancel-and-replace covers the need for now.
+- `order modify`: deferred; cancel-and-replace covers the need for now.
 - Transfers, withdrawals, sub-accounts, isolated market accounts (Phase 3).
 - Any change to existing read commands or their output shapes.
 - Any change to the deposit / L1 code.
@@ -51,8 +51,8 @@ signing with, since using an account's main key for trading is a risk worth nami
 | Question | Resolution |
 | --- | --- |
 | Order types? | Limit only; `--type market` rejected with a message explaining the empty book. |
-| Send gate? | `order plan` previews, `order place` submits — matching the deposit tool's two-command split rather than a `--confirm` flag. |
-| Live e2e test? | Yes — opt-in, network-gated, places then cancels a real testnet order. |
+| Send gate? | `order plan` previews, `order place` submits, matching the deposit tool's two-command split rather than a `--confirm` flag. |
+| Live e2e test? | Yes: opt-in, network-gated, places then cancels a real testnet order. |
 | Prod guard? | Supplied by PR 1; `order place` is refused on mainnet without `--allow-mainnet`. |
 | Signing key? | The stored key is reported; a warning when it is the account's main signer. It does not block, and no key material is printed. |
 | Naming vs the existing `orders` command? | `orders` keeps listing orders, unchanged. The new group is `order plan/place/show/cancel/cancel-all`. |
@@ -103,17 +103,17 @@ new plaintext secrets); `X` elicited from the user.
   limits surface through `cli-4`/`cli-7`.
 - *Secrets*: no new storage; the key-kind detection reads no key material beyond
   deriving a public key locally and never prints it (`PRJ-secrets` met).
-- *Idempotency*: covered by `ord-7` — the client id is how a retry is made safe.
+- *Idempotency*: covered by `ord-7`; the client id is how a retry is made safe.
 - *Data correctness (units/timezone)*: size is in contracts and premium in USDC;
   `ord-3`/`ord-4` cover the increments; no timestamps are parsed.
 
 ## Test plan
 
-- New `paradex_orders.py` with `test_paradex_orders.py` — `ord-1` to `ord-9`, pure,
+- New `paradex_orders.py` with `test_paradex_orders.py`: `ord-1` to `ord-9`, pure,
   no network.
-- `test_paradex_cli.py` extended — `cli-1` to `cli-10`, `key-1`, `key-2`, `doc-1`,
+- `test_paradex_cli.py` extended: `cli-1` to `cli-10`, `key-1`, `key-2`, `doc-1`,
   using the existing `FakeApi`/`FakeClient` fakes.
-- New `test_paradex_e2e.py` — marked `e2e`, skipped unless `PARADEX_E2E=1`;
+- New `test_paradex_e2e.py`: marked `e2e`, skipped unless `PARADEX_E2E=1`;
   `pytest.ini` registers the marker so `make test` stays offline.
 - Key-kind detection is faked at the onboarding response, so no network is needed.
 
@@ -133,10 +133,10 @@ new plaintext secrets); `X` elicited from the user.
 
 | ID | Evidence | Result |
 | --- | --- | --- |
-| ord-1..9, cli-1..10, key-1..2, doc-1 | `make test` | pass — 252 passed |
-| e2e-1 | `PARADEX_E2E=1 pytest -k e2e` | pass — a real testnet order was placed, found, cancelled and confirmed gone |
-| e2e-2 | `make test` without the opt-in | pass — 1 skipped; 251 passed |
-| suite-1 | `make test`, `make coverage` | pass — 252 passed, 1 skipped; 94% total |
+| ord-1..9, cli-1..10, key-1..2, doc-1 | `make test` | pass: 252 passed |
+| e2e-1 | `PARADEX_E2E=1 pytest -k e2e` | pass: a real testnet order was placed, found, cancelled and confirmed gone |
+| e2e-2 | `make test` without the opt-in | pass: 1 skipped; 251 passed |
+| suite-1 | `make test`, `make coverage` | pass: 252 passed, 1 skipped; 94% total |
 
 ## Build log
 

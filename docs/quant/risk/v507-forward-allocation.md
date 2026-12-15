@@ -3,7 +3,7 @@
 This playbook models capital deployment for a `$20,000` Bitcoin accumulation budget over 52 weeks (December 2026 to December 2027). All simulations use version 507 of the Relative Risk Metric across six forward market scenarios. These scenarios represent mathematical modeling only, not financial advice.
 
 - **Empirical tuning study:** [Empirical Tuning Study](./v507-tuning-study.md)
-- **Implementation specification:** [Relative Risk Metric v507 Spec](../../specs/risk-metric-v507.md)
+- **Implementation specification:** [Relative Risk Metric v507 Spec](../../specs/quant/risk/risk-metric-v507.md)
 
 ## Indicator Overview
 

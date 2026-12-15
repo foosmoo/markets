@@ -11,7 +11,7 @@
 Three follow-ups to the order lifecycle that the first build deliberately left
 out, now that it is in use:
 
-1. `order modify` — replace an open limit order atomically. The first build
+1. `order modify`: replace an open limit order atomically. The first build
    deferred it because cancel-and-replace covers the need, but the SDK exposes
    `modify_order` and the guard/preview machinery already exists, so the cost is
    small. It is a **direct write with `--dry-run`** (decided), not a second
@@ -42,7 +42,7 @@ out, now that it is in use:
   `size*spot` for options, not `size*limit_price`; guessing the wrong price would
   reject valid resting orders (or accept invalid ones). The API rejection is
   already surfaced verbatim. Deferred with this reason.
-- Market orders, stop/TP/SL, MMP, notional sizing — still deferred.
+- Market orders, stop/TP/SL, MMP, notional sizing: still deferred.
 - Margin-aware preview; the free-collateral figure stays a report.
 - Changing `place`/`cancel` behaviour.
 
@@ -52,7 +52,7 @@ out, now that it is in use:
 | --- | --- |
 | Modify shape? | Direct write plus `--dry-run` (decided by the user). |
 | Does modify need market/side? | Yes: the SDK modifies a whole `Order`, so the replacement's market and side are explicit rather than inferred from a fetch. |
-| Local notional check? | No — see the non-goal above. Only the size bound, which is price-independent. |
+| Local notional check? | No; see the non-goal above. Only the size bound, which is price-independent. |
 | Are wrappers worth testing? | Yes: `make -n` is executed and asserted, so the wrapper text is a tested artifact, not just prose. |
 
 ## Acceptance criteria
@@ -108,7 +108,7 @@ guard; `PRJ-exec` wrappers executed; `X` elicited.
 | ID | Evidence | Result |
 | --- | --- | --- |
 | mod-1..6, chk-1..2, mk-1..2, doc-1 | `make test` | pass |
-| suite-1 | `make test`, `make coverage` | pass — 280 passed, 1 skipped; 94% total |
+| suite-1 | `make test`, `make coverage` | pass: 280 passed, 1 skipped; 94% total |
 
 ## Build log
 

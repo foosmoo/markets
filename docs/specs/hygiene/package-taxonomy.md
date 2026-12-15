@@ -1,9 +1,9 @@
-# Spec: Package taxonomy — split `clients` from `quant`
+# Spec: Package taxonomy: split `clients` from `quant`
 
 - **Slug:** package-taxonomy
 - **Project:** monorepo (all packages)
 - **Date:** 2026-12-05
-- **Status:** done — Stages A (#45) and B (#46) merged; Stage C in review.
+- **Status:** done: Stages A (#45), B (#46), and C (#47) merged.
 
 ## Request
 
@@ -34,7 +34,7 @@ Delivered in staged PRs so each move is reviewable and CI-green on its own.
 
 **Out of scope / non-goals**
 
-- `paradex_cli` — not moved, not renamed.
+- `paradex_cli`: not moved, not renamed.
 - A single `markets/` root package consolidating everything (deferred; noted as a
   later option).
 - Any behavioural change to `ibp`, `rebalance_arb` or the `tvc` client beyond the
@@ -46,23 +46,23 @@ Delivered in staged PRs so each move is reviewable and CI-green on its own.
 Moves are only half the change; these all reference the old names/paths and are
 updated in the same stage that moves the code:
 
-- `README.md` — the package sections and every `make -C src/<pkg>` command.
-- `AGENTS.md` — the Layout bullet list (`src/rebalance_arb/`, `src/ibp/`,
+- `README.md`: the package sections and every `make -C src/<pkg>` command.
+- `AGENTS.md`: the Layout bullet list (`src/rebalance_arb/`, `src/ibp/`,
   `src/tradingview/`).
-- `pyproject.toml` — `[project.scripts]` (`tvc`, `risk-metric`, …),
+- `pyproject.toml`: `[project.scripts]` (`tvc`, `risk-metric`, …),
   `packages.find` include, coverage source.
-- Root `Makefile` — `PROJECTS`, the `run-*` targets, and the `help` text.
+- Root `Makefile`: `PROJECTS`, the `run-*` targets, and the `help` text.
 - `src/clients/tvc/Makefile`, `src/quant/ibp/Makefile`,
-  `src/quant/rebalance_arb/Makefile`, and the new `src/quant/risk/Makefile` —
+  `src/quant/rebalance_arb/Makefile`, and the new `src/quant/risk/Makefile`:
   `ROOT` depth, the `tests/...` and `--cov=src/...` paths, and the `run` module.
 - `docs/runbooks/{tradingview-e2e,ibp-e2e,rebalance-arb-e2e}.md` and
-  `docs/runbooks/README.md` — the `make -C` invocation paths.
-- Historical specs (`docs/specs/tradingview-client.md`,
-  `tradingview-call-budget.md`, `src-tests-restructure.md`) — a one-line
+  `docs/runbooks/README.md`: the `make -C` invocation paths.
+- Historical specs (`docs/specs/clients/tvc/tradingview-client.md`,
+  `docs/specs/clients/tvc/tradingview-call-budget.md`, `docs/specs/hygiene/src-tests-restructure.md`): a one-line
   "renamed to `clients.tvc`" note rather than rewriting history.
 - Tests that pin paths: `tests/*/test_make_targets.py` and
   `tests/clients/tvc/test_packaging.py`.
-- `.github/workflows/ci.yml` — **no per-package paths** (it runs `make install` /
+- `.github/workflows/ci.yml`: **no per-package paths** (it runs `make install` /
   `make test` and `bandit -r src`), so it needs no change.
 
 ## Target structure
@@ -99,7 +99,7 @@ Console scripts: `paradex-cli` (unchanged), `tvc` (was `tradingview`), `ibp`,
 | Q2 | Where does the generic `table` renderer live? | Keep it inside each group for now (`clients.tvc.tools` and a small `quant` helper); extract a shared module only if a third user appears. |
 | Q3 | PR #44 (`risk_metric` in `src/tradingview/`) disposition? | **Supersede**: close it and land the same content at its final home (`quant.risk`) in Stage B, so `risk_metric` never moves twice. |
 | Q4 | Default `risk` source, and CLI flag? | `--source tvc` default (reproduces the `INDEX:BTCUSD` deep-history work); `binance`/`yahoo` for no-auth, `csv` for offline. |
-| Q5 | Do `TRADINGVIEW_*` env vars get renamed? | No — they name the service, not the package; keep them (e.g. `TRADINGVIEW_MCP_URL`, `TRADINGVIEW_STATE_DIR`). |
+| Q5 | Do `TRADINGVIEW_*` env vars get renamed? | No: they name the service, not the package; keep them (e.g. `TRADINGVIEW_MCP_URL`, `TRADINGVIEW_STATE_DIR`). |
 
 ## Acceptance criteria
 
@@ -107,7 +107,7 @@ Prefixes: `layout-*`, `pkg-*`, `tool-*`, `risk-*`, `doc-*`, `suite-*`.
 Source tags: `B1`-`B8` = TDD baseline, `PRJ-*` = project-mandatory (`AGENTS.md`),
 `X` = elicited from the user.
 
-### Stage A — rename `tradingview` → `clients.tvc`
+### Stage A: rename `tradingview` → `clients.tvc`
 
 | ID | Criterion (Given/When/Then) | Source | Test | Status |
 | --- | --- | --- | --- | --- |
@@ -119,7 +119,7 @@ Source tags: `B1`-`B8` = TDD baseline, `PRJ-*` = project-mandatory (`AGENTS.md`)
 | doc-1 | Given README and `AGENTS.md`, when read, then they describe the `clients`/`quant` split and the `tvc` name. | X | manual review | pass |
 | suite-1 | Given the rename, when the suite runs, then the same behaviour is covered (no test weakened or removed). | B5 | `make test` counts unchanged | pass |
 
-### Stage B — `quant.risk` with pluggable sources
+### Stage B: `quant.risk` with pluggable sources
 
 | ID | Criterion (Given/When/Then) | Source | Test | Status |
 | --- | --- | --- | --- | --- |
@@ -130,7 +130,7 @@ Source tags: `B1`-`B8` = TDD baseline, `PRJ-*` = project-mandatory (`AGENTS.md`)
 | risk-5 | Given `quant.risk`, when installed, then `risk-metric` (console script) and `python -m quant.risk` both run. | B5, PRJ-exec | `test_packaging.py` | pass |
 | risk-6 | Given the offset sweep and cycle readings, when run on a fixed series, then the tables and `--json` shape are stable. | B1, B6 | `test_report.py` | pass |
 
-### Stage C — move `ibp` and `rebalance_arb` under `quant`
+### Stage C: move `ibp` and `rebalance_arb` under `quant`
 
 | ID | Criterion (Given/When/Then) | Source | Test | Status |
 | --- | --- | --- | --- | --- |
@@ -179,7 +179,7 @@ Source tags: `B1`-`B8` = TDD baseline, `PRJ-*` = project-mandatory (`AGENTS.md`)
 | --- | --- | --- |
 | Stage A (layout-1/2, pkg-1/2, tool-1, doc-1, suite-1) | PR #45. `make test` 456 passed / 10 skipped; no `tradingview` console script and `import tradingview` fails; `make -C src/clients/tvc coverage` 89%; `pre-commit` clean. | pass |
 | Stage B (risk-1..risk-6) | `make test` 478 passed / 10 skipped (clients/tvc 90, quant/risk 43); `make -C src/quant/risk coverage` 93%; the opt-in live test (`MARKETS_E2E=1`) matches the script; `pre-commit` clean. `risk-4` proven by a subprocess asserting `clients.tvc` is absent from `sys.modules` after building a non-tvc source. | pass |
-| Stage C (layout-3, pkg-3, tool-2, suite-2) | `git mv` of both packages + tests under `src/quant/` / `tests/quant/`; `ibp` and `rebalance-arb` console scripts and `python -m quant.ibp` / `python -m quant.rebalance_arb` run; `ibp` `DATA_DIR` still resolves to `<repo>/data` (parents[3]); `make test` 478 passed / 10 skipped (quant/ibp 13, quant/rebalance_arb 29 — counts unchanged); `pre-commit` clean. | pass |
+| Stage C (layout-3, pkg-3, tool-2, suite-2) | `git mv` of both packages + tests under `src/quant/` / `tests/quant/`; `ibp` and `rebalance-arb` console scripts and `python -m quant.ibp` / `python -m quant.rebalance_arb` run; `ibp` `DATA_DIR` still resolves to `<repo>/data` (parents[3]); `make test` 478 passed / 10 skipped (quant/ibp 13, quant/rebalance_arb 29; counts unchanged); `pre-commit` clean. | pass |
 | suite (A + B + C) | No test removed: the client's `risk_metric` tests moved to `tests/quant/risk`; total grew 456 → 478. | pass |
 
 ## Build log

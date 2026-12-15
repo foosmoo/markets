@@ -2,7 +2,7 @@
 
 This study documents the four-stage empirical tuning of version 507 of the Relative Risk Metric. All primary tests use `889` closed weekly Bitcoin candles (`INDEX:BTCUSD`, `2009-10-05` to `2026-11-30`), cross-checked against Ethereum (`KRAKEN:ETHUSD`), Nasdaq-100 (`NASDAQ:QQQ`), the S&P 500 (`SP:SPX`), and Gold (`TVC:GOLD`).
 
-- **Implementation specification:** [Relative Risk Metric v507 Spec](../../specs/risk-metric-v507.md)
+- **Implementation specification:** [Relative Risk Metric v507 Spec](../../specs/quant/risk/risk-metric-v507.md)
 - **Forward capital allocation analysis:** [Forward Capital Allocation Playbook](./v507-forward-allocation.md)
 
 ## Core Concepts
