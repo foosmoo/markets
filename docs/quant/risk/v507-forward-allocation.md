@@ -50,7 +50,7 @@ All six 52-week forward paths graft onto confirmed weekly Bitcoin candles throug
 
 In the table below, **VWAP** means the volume-weighted average price across all simulated entry events in that scenario.
 
-| Scenario | Entry Weeks | Lowest Price (Week) | Lowest Score | Remaining Reserve (Base 20) Spent | Cash Left Entering Low | BTC Bought / VWAP | Initial Pool (Base 20) Spent (Cash at Low) | Remaining Reserve (Base 30) Spent (Cash at Low) |
+| Scenario | Weeks | Low (Week) | Min Score | Base 20 Spent¹ | Cash at Low² | BTC / VWAP³ | Initial Pool⁴ | Base 30 Spent⁵ |
 | --- | ---: | --- | ---: | --- | ---: | --- | --- | --- |
 | **Scenario 1: Fast V-Recovery** | 4 | \$44,200 (Week 1) | 0.194 | \$2,591 (13.0%) | 96.4% | 0.0571 / \$45,360 | \$2,717 (13.6%, 96.4% left) | \$3,795 (19.0%, 94.7% left) |
 | **Scenario 2: Sideways Chop** | 4 | \$44,883 (Week 8) | 0.206 | \$2,669 (13.3%) | 86.7% | 0.0586 / \$45,559 | \$2,809 (14.0%, 86.0% left) | \$3,902 (19.5%, 80.5% left) |
@@ -58,6 +58,12 @@ In the table below, **VWAP** means the volume-weighted average price across all 
 | **Scenario 4: Grinding Bear (2022 Replay)** | 11 | \$36,775 (Week 22) | 0.188 | \$5,549 (27.7%) | 82.6% | 0.1389 / \$39,961 | \$6,345 (31.7%, 81.3% left) | \$7,792 (39.0%, 74.7% left) |
 | **Scenario 5: Capitulation Flush (\$34.8k)** | 23 | \$34,800 (Week 7) | 0.101 | \$15,019 (75.1%) | 71.8% | 0.3845 / \$39,065 | \$20,000 (100.0%, 67.7% left) | \$17,619 (88.1%, 60.4% left) |
 | **Scenario 6: Deep Washout (\$28.5k)** | 31 | \$28,452 (Week 23) | 0.060 | \$19,102 (95.5%) | 10.6% | 0.5385 / \$35,472 | \$20,000 (100.0%, 0.0% left) | \$19,836 (99.2%, 3.1% left) |
+
+¹ Remaining Reserve (Base 20) cash spent, with (% of budget).
+² Cash remaining entering the scenario low under Remaining Reserve (Base 20).
+³ Total BTC bought / volume-weighted average purchase price under Remaining Reserve (Base 20).
+⁴ Initial Pool (Base 20) cash spent, with (% of budget, % cash left at low).
+⁵ Remaining Reserve (Base 30) cash spent, with (% of budget, % cash left at low).
 
 ## Purchase Price and Year-End Value
 
@@ -67,7 +73,7 @@ The table below compares **Remaining Reserve (Base 20)** against two passive ben
 - **Constant Weekly DCA:** Allocates \$377.36 every week across all 53 weeks (\$20,000 total), ignoring the indicator.
 - **Year-End Portfolio Value:** Total Bitcoin accumulated times the Week 52 closing price, plus unspent cash.
 
-| Scenario | Week 52 Close | Base 20 VWAP | Equal-Dollar Entry VWAP | Dynamic Sizing Edge | Constant Weekly VWAP | Base 20 Year-End Value | Base 30 Year-End Value | Constant Weekly Value |
+| Scenario | W52 Close | Base 20 VWAP | Equal DCA¹ | Sizing Edge² | Weekly VWAP³ | Base 20 End⁴ | Base 30 End⁴ | Weekly End⁴ |
 | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | ---: |
 | **Scenario 1** | \$151,684 | \$45,360 | \$45,713 | +0.77% | \$69,727 | \$26,073 | \$28,895 | \$43,508 |
 | **Scenario 2** | \$64,000 | \$45,559 | \$45,677 | +0.26% | \$50,155 | \$21,080 | \$21,579 | \$25,521 |
@@ -75,6 +81,11 @@ The table below compares **Remaining Reserve (Base 20)** against two passive ben
 | **Scenario 4** | \$59,588 | \$39,961 | \$40,503 | +1.34% | \$48,819 | \$22,725 | \$23,784 | \$24,412 |
 | **Scenario 5** | \$62,000 | \$39,065 | \$39,273 | +0.53% | \$43,893 | \$28,818 | \$30,060 | \$28,251 |
 | **Scenario 6** | \$45,397 | \$35,472 | \$34,065 | -4.13% | \$37,776 | \$25,345 | \$25,108 | \$24,035 |
+
+¹ Equal-Dollar Entry DCA VWAP across the same triggered entry weeks.
+² Dynamic Sizing Edge: percentage improvement of Base 20 VWAP over Equal-Dollar Entry DCA.
+³ Constant Weekly DCA VWAP (\$377.36 every week across all 53 weeks).
+⁴ Week 52 portfolio value (accumulated BTC valued at Week 52 close plus unspent cash).
 
 ![Forward Capital Allocation Scenarios](./assets/v507-forward-allocation.png)
 
@@ -84,7 +95,7 @@ The ledgers below show triggered entry weeks under the default **Remaining Reser
 
 ### Scenario 2: Sideways Chop Under Realized Price
 
-| Week | Date | Closing Price | 52W SMA | Risk Score | Entry Weight | Cash Spent | Cash Left | BTC Bought |
+| Week | Date | Close | 52W SMA | Score | Weight | Spent | Left | BTC |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Week 0 | 2026-12-07 | \$46,498 | \$72,790 | 0.2161 | 3.55% | \$710 | \$19,290 | 0.01527 |
 | Week 1 | 2026-12-14 | \$45,159 | \$71,954 | 0.2060 | 4.62% | \$890 | \$18,400 | 0.01971 |
@@ -95,7 +106,7 @@ After Week 3, the falling 52-week moving average catches down to spot price. Whe
 
 ### Scenario 3: Corridor Between Balanced and Realized Price
 
-| Week | Date | Closing Price | 52W SMA | Risk Score | Entry Weight | Cash Spent | Cash Left | BTC Bought |
+| Week | Date | Close | 52W SMA | Score | Weight | Spent | Left | BTC |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Week 0 | 2026-12-07 | \$46,498 | \$72,790 | 0.2161 | 3.55% | \$710 | \$19,290 | 0.01527 |
 | Week 1 | 2026-12-14 | \$44,920 | \$71,949 | 0.2031 | 4.91% | \$948 | \$18,342 | 0.02110 |
@@ -109,7 +120,7 @@ After Week 3, the falling 52-week moving average catches down to spot price. Whe
 
 ### Scenario 5: Capitulation Flush to Balanced Price
 
-| Window | Dates | Price Path | Score Range | Active Weeks | Cash Spent | Cash Left | Summary |
+| Window | Dates | Price Path | Score | Weeks | Spent | Left | Summary |
 | --- | --- | --- | --- | ---: | ---: | ---: | --- |
 | Weeks 0 to 5 | Dec 2026 to Jan 2027 | \$46.5k to \$43.4k | 0.210 to 0.216 | 6 | \$4,355 | \$15,645 | Gradual pre-flush scaling near 4% per week. |
 | Weeks 6 to 8 | Jan 18 to Feb 1, 2027 | \$39.5k → \$34.8k → \$36.2k | 0.101 to 0.166 | 3 | \$4,586 | \$11,059 | Trough week (\$34,800) allocates 13.25% (\$1,902). |
