@@ -6,7 +6,7 @@ Complete scope and stable CLI: pluggable price sources, degraded-path coverage, 
 
 Relative Risk Metric analysis. Reimplements the saved Pine script "Relative Risk Metric" (v507) as a pure function, sweeps its **anchor mode**, and reports era spread, cycle readings, and **threshold-excess entry/exit signals**. It draws the price-independent **baseline**, threshold guides, entry/exit weights, and an optional **smoothed** line. It runs offline once bars are fetched, so anchors and thresholds can be varied freely.
 
-Package: `src/quant/risk/`. Tests: `tests/quant/risk/`.
+Package: src/quant/risk/. Tests: tests/quant/risk/.
 
 ## Model overview
 
@@ -29,9 +29,9 @@ Price data is **pluggable** via `--source`:
 
 | Source | Symbol form | Notes |
 | --- | --- | --- |
-| `tvc` (default) | `INDEX:BTCUSD` | TradingView MCP; deep history (2009+); needs a login |
-| `binance` | `BTCUSDT` | public REST, no credentials; history starts Aug 2017 |
-| `yahoo` | `BTC-USD` | via yfinance; deep history |
+| `tvc` (default) | INDEX:BTCUSD | TradingView MCP; deep history (2009+); needs a login |
+| `binance` | BTCUSDT | public REST, no credentials; history starts Aug 2017 |
+| `yahoo` | BTC-USD | via yfinance; deep history |
 | `csv` | `--csv PATH` | a `date` column and a `close` (optional OHLCV) |
 
 ## Usage

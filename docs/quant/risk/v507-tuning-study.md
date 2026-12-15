@@ -1,6 +1,6 @@
 # Empirical Tuning Study
 
-This study documents the four-stage empirical tuning of version 507 of the Relative Risk Metric. All primary tests use 889 closed weekly Bitcoin candles (`INDEX:BTCUSD`, 2009-10-05 to 2026-11-30), cross-checked against Ethereum (`KRAKEN:ETHUSD`), Nasdaq-100 (`NASDAQ:QQQ`), the S&P 500 (`SP:SPX`), and Gold (`TVC:GOLD`).
+This study documents the four-stage empirical tuning of version 507 of the Relative Risk Metric. All primary tests use 889 closed weekly Bitcoin candles (INDEX:BTCUSD, 2009-10-05 to 2026-11-30), cross-checked against Ethereum (KRAKEN:ETHUSD), Nasdaq-100 (NASDAQ:QQQ), the S&P 500 (SP:SPX), and Gold (TVC:GOLD).
 
 - **Implementation specification:** [Relative Risk Metric v507 Spec](../../specs/quant/risk/risk-metric-v507.md)
 - **Forward capital allocation analysis:** [Forward Capital Allocation Playbook](./v507-forward-allocation.md)
@@ -12,7 +12,7 @@ The indicator maps a weekly closing price into a normalized score from 0.0 (chan
 - **Simple Moving Average (SMA):** The arithmetic mean of the trailing N weekly closing prices (52 weeks in version 507).
 - **Channel bounds (Upper and Lower):** Multiples above and below the moving average that define the 1.0 ceiling and 0.0 floor.
 - **Scaling factor and anchor date:** A time-decay multiplier that shrinks the channel bounds as elapsed weeks increase after an anchor date (2016-04-04 for Bitcoin). When static mode is selected, the scaling factor equals 1.0 on every bar.
-- **Baseline:** The price-independent score where the closing price equals the moving average (`close = SMA`).
+- **Baseline:** The price-independent score where the closing price equals the moving average, $\text{close} = \text{SMA}$.
 - **Penetration depth:** How far an active reading extends past its trigger boundary, scaled from 0.0 at the threshold (0.24 or 0.76) to 1.0 at the channel edge (0.0 or 1.0).
 
 ## Parameter Changes in Version 507
@@ -103,10 +103,10 @@ Tested with a 52-week SMA and fixed 0.25 / 0.75 boundary checks across non-BTC m
 
 | Asset | v506 Static¹ | v507 Auto-Vol² | Entry Freq³ | Exit Freq⁴ |
 | --- | --- | --- | --- | --- |
-| `KRAKEN:ETHUSD` | 0.31 to 0.72 (0.41, chart-start) | 0.27 to 0.71 (0.43) | 6.3% (0.663) | 6.7% (0.821) |
-| `NASDAQ:QQQ` | 0.48 to 0.58 (0.10) | 0.32 to 0.78 (0.47) | 6.5% (0.696) | 16.6% (0.620) |
-| `SP:SPX` | 0.50 to 0.57 (0.06) | 0.33 to 0.80 (0.47) | 6.9% (0.626) | 19.0% (0.605) |
-| `TVC:GOLD` | 0.50 to 0.57 (0.07) | 0.31 to 0.87 (0.56) | 6.9% (0.649) | 20.2% (0.580) |
+| KRAKEN:ETHUSD | 0.31 to 0.72 (0.41, chart-start) | 0.27 to 0.71 (0.43) | 6.3% (0.663) | 6.7% (0.821) |
+| NASDAQ:QQQ | 0.48 to 0.58 (0.10) | 0.32 to 0.78 (0.47) | 6.5% (0.696) | 16.6% (0.620) |
+| SP:SPX | 0.50 to 0.57 (0.06) | 0.33 to 0.80 (0.47) | 6.9% (0.626) | 19.0% (0.605) |
+| TVC:GOLD | 0.50 to 0.57 (0.07) | 0.31 to 0.87 (0.56) | 6.9% (0.649) | 20.2% (0.580) |
 
 ¹ Version 506 static score range across history, with (span).
 ² Version 507 Auto (Volatility) score range across history, with (span).
