@@ -27,7 +27,7 @@ The indicator maps a weekly closing price into a normalized score from 0.0 (chan
 | Volatility auto-scaling | Not available | Auto (Volatility) (`anchor="auto"`) | Derives channel width from trailing log-deviation volatility. |
 | Visual smoothing | SMA(10) (off by default) | EMA(4) (off by default) | Cuts turning-point lag while triggers stay on the raw score. |
 | Entry / Exit thresholds | $\le 0.30$ / $\ge 0.60$ | $\le 0.24$ / $\ge 0.76$ | Aligns symmetric buy and sell zones to the re-expanded curve. |
-| Entry / Exit weighting | $\min(15 \cdot m^{2.5},\, 35)$ on raw score | $\min(20 \cdot d^{0.75},\, 20)$ on excess depth | Removes the 7.55% boundary cliff and saves cash for cycle lows. |
+| Entry / Exit weighting | $\min(15 \cdot m^{2.5}, 35)$ on raw score | $\min(20 \cdot d^{0.75}, 20)$ on excess depth | Removes the 7.55% boundary cliff and saves cash for cycle lows. |
 
 Here $sf$ is the scaling factor, $m$ is the raw metric, and $d$ is penetration depth.
 
@@ -59,7 +59,7 @@ Four findings came out of Stage 1:
 
 ## Stage 2: Channel Bounds and Volatility Mode
 
-Measuring realized log extremes ($\ln(\text{Close} / \text{SMA})$) across all five Bitcoin cycles exposed a structural asymmetry: upside extremes decayed by roughly 3.7x (+2.38 to +0.65), while downside extremes decayed by roughly 1.9x (-1.12 to -0.43 through -0.54). Because 1.9 is close to $\sqrt{3.7}$, scaling the upper bound by $sf$ and the lower bound by $\sqrt{sf}$ models both sides without adding a separate decay dial.
+Measuring realized log extremes, $\ln(\text{Close} / \text{SMA})$, across all five Bitcoin cycles exposed a structural asymmetry: upside extremes decayed by roughly 3.7x (+2.38 to +0.65), while downside extremes decayed by roughly 1.9x (-1.12 to -0.43 through -0.54). Because 1.9 is close to $\sqrt{3.7}$, scaling the upper bound by $sf$ and the lower bound by $\sqrt{sf}$ models both sides without adding a separate decay dial.
 
 Stage 2 scored candidate bound formulas using a weighted blend of [0, 1] curve stationarity (45%) and fixed-threshold cycle alignment (55%):
 
@@ -71,10 +71,10 @@ Stage 2 scored candidate bound formulas using a weighted blend of [0, 1] curve s
 | Equal-Exponent Log-Powerᶜ | 0.784 | 0.91 0.91 0.99 0.98 0.81 (0.07) | 0.18 0.20 0.11 0.00 0.12 (0.07) | 0.45 | 0.00 | <= 0.26 (4/5, 3.90) / >= 0.82 (4/5, 0.82) |
 | Sqrt-Damped Log-Powerᵈ | 0.786 | 0.85 0.86 0.99 1.02 0.87 (0.07) | 0.08 0.14 0.10 0.03 0.20 (0.06) | 0.46 | 0.19 | <= 0.22 (4/5, 1.33) / >= 0.72 (5/5, 0.98) |
 
-ᵃ $\text{Upper} = 4.5,\; \text{Lower} = 0.38$.
+ᵃ $\text{Upper} = 4.5$, $\text{Lower} = 0.38$.
 ᵇ $\text{Lower} = 1 / \text{Upper}$.
-ᶜ $\text{Upper}^{sf},\; \text{Lower}^{sf}$.
-ᵈ $\text{Upper}^{sf},\; \text{Lower}^{\sqrt{sf}}$.
+ᶜ $\text{Upper}^{sf}$, $\text{Lower}^{sf}$.
+ᵈ $\text{Upper}^{sf}$, $\text{Lower}^{\sqrt{sf}}$.
 ¹ Combined score (45% curve stationarity, 55% cycle alignment).
 ² Bull peak scores for 2011, 2013, 2017, 2021, and 2025, with (standard deviation).
 ³ Bear low scores for 2011, 2015, 2018, 2022, and 2026, with (standard deviation).
@@ -92,7 +92,7 @@ For assets other than Bitcoin, `anchor="auto"` computes a causal trailing 208-we
 
 $$
 \begin{aligned}
-\text{half-band} &= \max\!\left(0.0001,\; 2.35 \cdot \text{RMS}\!\left(\ln\frac{\text{close}}{\text{SMA}}\right)\right) \\
+\text{half-band} &= \max\left(0.0001,\quad 2.35 \cdot \text{RMS}\left(\ln\frac{\text{close}}{\text{SMA}}\right)\right) \\
 \text{upper} &= \text{SMA} \cdot \exp(+\text{half-band}) \\
 \text{lower} &= \text{SMA} \cdot \exp(-\text{half-band}) \\
 \text{baseline} &= 0.5
@@ -145,7 +145,7 @@ Stage 3 re-calibrated the Sqrt-Damped Log-Power bounds for moving average length
 
 ## Stage 4: Entry and Exit Weighting
 
-Version 506 computed entry and exit percentages directly from the raw metric ($\min(15 \cdot (1 - m)^{2.5},\, 35)$ on entries). Under 0.24 / 0.76 boundaries, that formula suffered two problems:
+Version 506 computed entry and exit percentages directly from the raw metric, $\min(15 \cdot (1 - m)^{2.5}, 35)$ on entries. Under 0.24 / 0.76 boundaries, that formula suffered two problems:
 
 1. **Boundary cliff:** The first bar touching 0.24 or 0.76 jumped straight to 7.55% per week, draining reserves too early (0.968 entry VWAP ratio and 0.897 exit VWAP ratio against flat equal-% sizing).
 2. **Coupled calibration:** Adjusting an entry or exit threshold broke the weight scale unless Base and Exponent were manually retuned.
@@ -154,9 +154,9 @@ Version 507 weights each bar off normalized **penetration depth** inside the act
 
 $$
 \begin{aligned}
-d_{\text{entry}} &= \max\!\left(0,\; \frac{T_{\text{entry}} - m}{T_{\text{entry}}}\right) \\
-d_{\text{exit}} &= \max\!\left(0,\; \frac{m - T_{\text{exit}}}{1 - T_{\text{exit}}}\right) \\
-\text{weight (\%)} &= \min\!\left(\text{Base} \cdot d^{\,\text{Exponent}},\; \text{Cutoff} \times 100\right)
+d_{\text{entry}} &= \max\left(0,\quad \frac{T_{\text{entry}} - m}{T_{\text{entry}}}\right) \\
+d_{\text{exit}} &= \max\left(0,\quad \frac{m - T_{\text{exit}}}{1 - T_{\text{exit}}}\right) \\
+\text{weight (\%)} &= \min\left(\text{Base} \cdot d^{\text{Exponent}},\quad \text{Cutoff} \times 100\right)
 \end{aligned}
 $$
 

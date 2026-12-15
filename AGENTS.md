@@ -59,6 +59,9 @@ Use quasi-STE (Simplified Technical English) for durable documentation under `do
 - **Define domain and model terms on first use.** Do not drop unexplained variable names, internal shorthand, or abbreviations into prose or table headers. Use one consistent term per concept. Keep standard financial and statistical terms natural (`drawdown`, `volatility`, `moving average`, `VWAP`, `threshold`).
 - **Keep headings short and plain.** Use simple noun phrases for document and section titles. Put budgets, version numbers, parameters, and caveats in the opening sentences rather than overloading headings.
 - **Avoid em-dashes.** Do not use em-dashes in prose or headings. Use periods, colons, commas, or parentheses instead.
+- **Use backticks selectively.** Reserve backticks for code, CLI flags and commands, file paths, and literal identifiers or symbols. Keep numbers, dates, dollar amounts, percentages, and ordinary domain terms in plain text.
+- **Keep tables compact.** Use short column and row headers without bolding every first-column label, and move longer parameter definitions into superscript legends below the table.
+- **Render math cleanly.** Use `$...$` inline and `$$...$$` display blocks for formulas. Escape literal currency dollar signs as `\$`. Avoid wrapping inline math directly inside parentheses (`($...$)`) or using backslash-punctuation spacing (`\,`, `\;`, `\!`), which GitHub Markdown parses before MathJax.
 
 ## Branching and merging
 
