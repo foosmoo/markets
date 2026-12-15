@@ -6,13 +6,13 @@ Packages live under `src/` and their tests live under `tests/`. All tools follow
 
 ## Packages
 
-| Area | Package | Command | Status | Purpose | Docs |
-| --- | --- | --- | --- | --- | --- |
-| Execution | src/paradex_cli/ | `paradex-cli` | ![building](docs/assets/badges/building.svg) | Paradex REST client, key-free L1 deposit planner, and guarded limit-order CLI | [README](src/paradex_cli/README.md) · [Runbook](docs/runbooks/paradex-e2e.md) |
-| Clients | src/clients/tvc/ | `tvc` | ![functional](docs/assets/badges/functional.svg) | Read-only client for the TradingView MCP server (OAuth 2.1, OS keyring tokens) | [README](src/clients/tvc/README.md) · [Runbook](docs/runbooks/tradingview-e2e.md) |
-| Quant | src/quant/ibp/ | `ibp` | ![ideation](docs/assets/badges/ideation.svg) | Binance BTCUSDT 5-minute session slicer (US, APAC, London, CME fixing) | [README](src/quant/ibp/README.md) · [Runbook](docs/runbooks/ibp-e2e.md) |
-| Quant | src/quant/rebalance_arb/ | `rebalance-arb` | ![ideation](docs/assets/badges/ideation.svg) | Nasdaq-100 quarterly rebalance flow and earnings collision scanner | [README](src/quant/rebalance_arb/README.md) · [Runbook](docs/runbooks/rebalance-arb-e2e.md) |
-| Quant | src/quant/risk/ | `risk-metric` | ![mature](docs/assets/badges/mature.svg) | Relative Risk Metric analysis with pluggable price sources (`tvc`, `binance`, `yahoo`, `csv`) | [README](src/quant/risk/README.md) · [Study](docs/quant/risk/v507-tuning-study.md) |
+| Area | Package | Status | Purpose | Docs |
+| --- | --- | --- | --- | --- |
+| Execution | src/paradex_cli/ | ![building](docs/assets/badges/building.svg) | Paradex REST client, key-free L1 deposit planner, and guarded limit-order CLI | [README](src/paradex_cli/README.md) · [Runbook](docs/runbooks/paradex-e2e.md) |
+| Clients | src/clients/tvc/ | ![functional](docs/assets/badges/functional.svg) | Read-only client for the TradingView MCP server (OAuth 2.1, OS keyring tokens) | [README](src/clients/tvc/README.md) · [Runbook](docs/runbooks/tradingview-e2e.md) |
+| Quant | src/quant/ibp/ | ![ideation](docs/assets/badges/ideation.svg) | Binance BTCUSDT 5-minute session slicer (US, APAC, London, CME fixing) | [README](src/quant/ibp/README.md) · [Runbook](docs/runbooks/ibp-e2e.md) |
+| Quant | src/quant/rebalance_arb/ | ![ideation](docs/assets/badges/ideation.svg) | Nasdaq-100 quarterly rebalance flow and earnings collision scanner | [README](src/quant/rebalance_arb/README.md) · [Runbook](docs/runbooks/rebalance-arb-e2e.md) |
+| Quant | src/quant/risk/ | ![mature](docs/assets/badges/mature.svg) | Relative Risk Metric analysis with pluggable price sources (`tvc`, `binance`, `yahoo`, `csv`) | [README](src/quant/risk/README.md) · [Study](docs/quant/risk/v507-tuning-study.md) |
 
 ## Module Maturity
 
