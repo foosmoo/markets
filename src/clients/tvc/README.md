@@ -1,6 +1,8 @@
 # tvc
 
-**Status:** `functional` (ready for day-to-day read-only use: documented CLI, OAuth keyring auth, daily budget tracking, degraded-path tests, and opt-in live coverage).
+![functional](../../../docs/assets/badges/functional.svg)
+
+Ready for day-to-day read-only use: documented CLI, OAuth keyring auth, daily budget tracking, degraded-path tests, and opt-in live coverage.
 
 A personal, read-only client for the official [TradingView MCP server](https://www.tradingview.com/mcp/docs) (`https://mcp.tradingview.com/mcp`).
 

@@ -1,6 +1,8 @@
 # ibp
 
-**Status:** `ideation` (barebones proof of concept: single-module session slicer with basic offline checks; CLI surface and operational tooling are still tentative).
+![ideation](../../../docs/assets/badges/ideation.svg)
+
+Barebones proof of concept: single-module session slicer with basic offline checks; CLI surface and operational tooling are still tentative.
 
 Slices Binance BTCUSDT 5-minute klines into US, APAC, London, and CME fixing sessions.
 

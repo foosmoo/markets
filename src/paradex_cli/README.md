@@ -1,6 +1,8 @@
 # paradex-cli
 
-**Status:** `building` (active build-out: core auth, subkey, order lifecycle, and deposit workflows work with offline and testnet checks while execution features continue to evolve).
+![building](../../docs/assets/badges/building.svg)
+
+Active build-out: core auth, subkey, order lifecycle, and deposit workflows work with offline and testnet checks while execution features continue to evolve.
 
 Command-line client for the [Paradex](https://app.paradex.trade) REST API, built on the `paradex-py` SDK. It queries public market data, reads account state behind a Layer 2 (L2) key, plans key-free Ethereum (Layer 1, L1) deposits, and executes guarded **limit** orders.
 
