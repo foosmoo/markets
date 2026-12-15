@@ -558,14 +558,15 @@ def test_subkey_docs_and_spec_follow_contract():
     from pathlib import Path
 
     root = Path(__file__).resolve().parents[2]
-    readme = (root / "README.md").read_text(encoding="utf-8")
+    paradex_readme = (root / "src" / "paradex_cli" / "README.md").read_text(
+        encoding="utf-8"
+    )
     runbook = (root / "docs" / "runbooks" / "paradex-e2e.md").read_text(
         encoding="utf-8"
     )
-    spec = (root / "docs" / "specs" / "paradex-cli-subkeys.md").read_text(
-        encoding="utf-8"
-    )
-    paradex_readme = readme.split("\n## paradex-cli\n", 1)[1].split("\n## ", 1)[0]
+    spec = (
+        root / "docs" / "specs" / "paradex_cli" / "paradex-cli-subkeys.md"
+    ).read_text(encoding="utf-8")
 
     assert "\u2014" not in paradex_readme
     assert "\u2014" not in runbook

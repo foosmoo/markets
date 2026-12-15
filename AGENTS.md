@@ -4,7 +4,7 @@ Guidance for agents working in the `markets` monorepo.
 
 ## Layout
 
-A Python 3.14 monorepo. Packages live under `src/` and their tests under
+A Python monorepo. Packages live under `src/` and their tests under
 `tests/`, sharing the root `.venv`. Service clients are grouped under
 `src/clients/`; analytics live under `src/quant/`.
 
@@ -25,11 +25,29 @@ help` lists them (`test`, `coverage`, `run`, plus the CLI wrappers for Paradex).
 Coverage lives in `pyproject.toml`. Run project commands from the repository
 root with `make -C`.
 
+## Module maturity
+
+Every package under `src/` declares one of four maturity stages in its `README.md`
+and in the root `README.md` package table:
+
+- `ideation`: barebones proof of concept with basic offline tests; interfaces,
+  degraded paths, and runbooks are still tentative.
+- `building`: active build-out; core workflows have offline tests and specs while
+  features or interfaces evolve.
+- `functional`: usable end-to-end for its intended scope, with documented CLI,
+  specs, degraded-path tests, and opt-in live or runbook coverage.
+- `mature`: complete scope and stable interfaces, with high test coverage,
+  degraded-path and live verification, and durable operational docs.
+
+Update both READMEs when adding a module or promoting an existing one.
+
 ## Scratch space
 
 Put throwaway artifacts (research and decision notes, one-off scripts, drafts)
 in `.scratch/` at the repository root, which is gitignored. Keep durable docs in
-`docs/` (`docs/specs/` for specs), and promote an artifact out of `.scratch/`
+`docs/` (`docs/specs/<package>/` for package specs, `docs/specs/common/` for
+cross-package specs, and `docs/specs/hygiene/` for repo layout, CI, and
+security specs), and promote an artifact out of `.scratch/`
 into `docs/` if it turns out to be worth keeping. `.scratch/` is per-clone and
 never shared, so nothing there is backed up.
 
