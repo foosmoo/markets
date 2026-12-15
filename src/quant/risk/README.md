@@ -55,10 +55,12 @@ The metric evaluates four components over the 52-week SMA:
 1. **Time-decay scaling factor:** In date-anchored mode, the scaling factor $sf$ decays with elapsed weeks $w$ from the anchor date toward a 0.30 floor:
 
 $$
-sf(w) = \exp(-0.5 \cdot 0.004 \cdot w) + 0.30
+sf(w) = e^{-0.002w} + 0.30
 $$
 
-Static mode (`static`) fixes $sf = 1.0$ on every bar.
+The exponent rate combines two model parameters: `decay` (-0.5) and `sensitivity` (0.004), giving $-0.5 \cdot 0.004 = -0.002$ per week. The curve starts at 1.30 at the anchor date, reaches its half-decay point of 0.80 after about 347 weeks, and approaches the 0.30 asymptote. Static mode (`static`) fixes $sf = 1.0$ on every bar.
+
+![Exponential decay curve of sf(w) toward the 0.30 floor](../../../docs/quant/risk/assets/sf-decay-curve.png)
 
 2. **Channel bounds, raw score, and baseline:** Date-anchored and static modes apply sqrt-damped log-power compression around the 52-week SMA, with $\text{Upper} = 4.5$ and $\text{Lower} = 0.35$:
 
