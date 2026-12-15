@@ -19,15 +19,17 @@ The indicator maps a weekly closing price into a normalized score from 0.0 (chan
 
 | Parameter | Version 506 | Version 507 | Purpose |
 | --- | --- | --- | --- |
-| **Upper bound formula** | `SMA * Upper * scaling_factor` | `SMA * (Upper ^ scaling_factor)` | Matches log-space exponential cycle compression. |
-| **Lower bound formula** | `SMA * Lower` (static) | `SMA * (Lower ^ sqrt(scaling_factor))` | Tracks observed slower downside decay without extra dials. |
-| **SMA length** | 40 weeks | 52 weeks | Improves cross-cycle score and matches one calendar year. |
-| **Decay / Baseline control** | -0.8 / 0.90 | -0.5 / 0.30 (sensitivity 0.004) | Prevents the ceiling from freezing too high after 2021. |
-| **Upper / Lower multiples** | 3.5 / 0.25 | 4.5 / 0.35 | Re-centers historical cycle tops and bottoms across [0, 1]. |
-| **Volatility auto-scaling** | Not available | Auto (Volatility) (`anchor="auto"`) | Derives channel width from trailing log-deviation volatility. |
-| **Visual smoothing** | SMA(10) (off by default) | EMA(4) (off by default) | Cuts turning-point lag while triggers stay on the raw score. |
-| **Entry / Exit thresholds** | <= 0.30 / >= 0.60 | <= 0.24 / >= 0.76 | Aligns symmetric buy and sell zones to the re-expanded curve. |
-| **Entry / Exit weighting** | `min(15 * m^2.5, 35)` on raw score | `min(20 * depth^0.75, 20)` on excess depth | Removes the 7.55% boundary cliff and saves cash for cycle lows. |
+| Upper bound formula | $\text{SMA} \cdot \text{Upper} \cdot sf$ | $\text{SMA} \cdot \text{Upper}^{sf}$ | Matches log-space exponential cycle compression. |
+| Lower bound formula | $\text{SMA} \cdot \text{Lower}$ (static) | $\text{SMA} \cdot \text{Lower}^{\sqrt{sf}}$ | Tracks observed slower downside decay without extra dials. |
+| SMA length | 40 weeks | 52 weeks | Improves cross-cycle score and matches one calendar year. |
+| Decay / Baseline control | -0.8 / 0.90 | -0.5 / 0.30 (sensitivity 0.004) | Prevents the ceiling from freezing too high after 2021. |
+| Upper / Lower multiples | 3.5 / 0.25 | 4.5 / 0.35 | Re-centers historical cycle tops and bottoms across $[0, 1]$. |
+| Volatility auto-scaling | Not available | Auto (Volatility) (`anchor="auto"`) | Derives channel width from trailing log-deviation volatility. |
+| Visual smoothing | SMA(10) (off by default) | EMA(4) (off by default) | Cuts turning-point lag while triggers stay on the raw score. |
+| Entry / Exit thresholds | $\le 0.30$ / $\ge 0.60$ | $\le 0.24$ / $\ge 0.76$ | Aligns symmetric buy and sell zones to the re-expanded curve. |
+| Entry / Exit weighting | $\min(15 \cdot m^{2.5},\, 35)$ on raw score | $\min(20 \cdot d^{0.75},\, 20)$ on excess depth | Removes the 7.55% boundary cliff and saves cash for cycle lows. |
+
+Here $sf$ is the scaling factor, $m$ is the raw metric, and $d$ is penetration depth.
 
 ## Stage 1: Cycle Compression and Anchor Date
 
@@ -51,13 +53,13 @@ Under version 506 defaults (40-week SMA, Upper = 3.5, Lower = 0.25, Baseline con
 Four findings came out of Stage 1:
 
 1. **Threshold changes alone broke earlier cycles.** Raising the version 506 entry cutoff to <= 0.37 restored modern entries, but cut historical entry precision from 87% down to 65%.
-2. **Ceiling drift caused the pinch.** Version 506 kept the upper bound above 3.15x the moving average (`3.5 * 0.90`), while Bitcoin's actual bull peaks compressed from +2.38 log units above the SMA in 2011 down to +0.65 in 2024 and 2025.
+2. **Ceiling drift caused the pinch.** Version 506 kept the upper bound above 3.15x the moving average ($3.5 \times 0.90$), while Bitcoin's actual bull peaks compressed from +2.38 log units above the SMA in 2011 down to +0.65 in 2024 and 2025.
 3. **The 2016-04-04 anchor remained balanced.** Sweeping anchors from 2012 to 2018 showed 2016-04-04 kept low dispersion across both peaks (0.091) and lows (0.089), compared to static mode (0.230 peak dispersion).
 4. **Static Bitcoin bounds pinched other assets.** Applied to equities and commodities, version 506 static bounds trapped QQQ (0.10 span), SPX (0.06 span), and GOLD (0.07 span) near 0.50 with almost no triggers.
 
 ## Stage 2: Channel Bounds and Volatility Mode
 
-Measuring realized log extremes (`ln(Close / SMA)`) across all five Bitcoin cycles exposed a structural asymmetry: upside extremes decayed by roughly 3.7x (+2.38 to +0.65), while downside extremes decayed by roughly 1.9x (-1.12 to -0.43 through -0.54). Because 1.9 is close to `sqrt(3.7)`, scaling the upper bound by `scaling_factor` and the lower bound by `sqrt(scaling_factor)` models both sides without adding a separate decay dial.
+Measuring realized log extremes ($\ln(\text{Close} / \text{SMA})$) across all five Bitcoin cycles exposed a structural asymmetry: upside extremes decayed by roughly 3.7x (+2.38 to +0.65), while downside extremes decayed by roughly 1.9x (-1.12 to -0.43 through -0.54). Because 1.9 is close to $\sqrt{3.7}$, scaling the upper bound by $sf$ and the lower bound by $\sqrt{sf}$ models both sides without adding a separate decay dial.
 
 Stage 2 scored candidate bound formulas using a weighted blend of [0, 1] curve stationarity (45%) and fixed-threshold cycle alignment (55%):
 
@@ -69,10 +71,10 @@ Stage 2 scored candidate bound formulas using a weighted blend of [0, 1] curve s
 | Equal-Exponent Log-Powerᶜ | 0.784 | 0.91 0.91 0.99 0.98 0.81 (0.07) | 0.18 0.20 0.11 0.00 0.12 (0.07) | 0.45 | 0.00 | <= 0.26 (4/5, 3.90) / >= 0.82 (4/5, 0.82) |
 | Sqrt-Damped Log-Powerᵈ | 0.786 | 0.85 0.86 0.99 1.02 0.87 (0.07) | 0.08 0.14 0.10 0.03 0.20 (0.06) | 0.46 | 0.19 | <= 0.22 (4/5, 1.33) / >= 0.72 (5/5, 0.98) |
 
-ᵃ Upper = 4.5, Lower = 0.38.
-ᵇ `Lower = 1 / Upper`.
-ᶜ `Upper^scaling_factor, Lower^scaling_factor`.
-ᵈ `Upper^scaling_factor, Lower^sqrt(scaling_factor)`.
+ᵃ $\text{Upper} = 4.5,\; \text{Lower} = 0.38$.
+ᵇ $\text{Lower} = 1 / \text{Upper}$.
+ᶜ $\text{Upper}^{sf},\; \text{Lower}^{sf}$.
+ᵈ $\text{Upper}^{sf},\; \text{Lower}^{\sqrt{sf}}$.
 ¹ Combined score (45% curve stationarity, 55% cycle alignment).
 ² Bull peak scores for 2011, 2013, 2017, 2021, and 2025, with (standard deviation).
 ³ Bear low scores for 2011, 2015, 2018, 2022, and 2026, with (standard deviation).
@@ -80,20 +82,22 @@ Stage 2 scored candidate bound formulas using a weighted blend of [0, 1] curve s
 ⁵ Total baseline drift across history.
 ⁶ Best fixed entry/exit thresholds, with (cycles triggered, Late/Early trigger ratio comparing 2018–2026 vs 2010–2017).
 
-The **Sqrt-Damped Log-Power** model (`Upper^scaling_factor` and `Lower^sqrt(scaling_factor)`) won for two reasons:
+The **Sqrt-Damped Log-Power** model ($\text{Upper}^{sf}$ and $\text{Lower}^{\sqrt{sf}}$) won for two reasons:
 - **Re-expands active range:** The 2022–2026 span grew by 67% (from 0.28 to 0.46).
-- **Avoids late-cycle clustering:** Equal-exponent shrinking (`Lower^scaling_factor`) gave a 3.90 Late/Early bias because modern bear bottoms compressed below 0.00. Sqrt-damping brought Late/Early balance close to 1.0 and cut bear-trough dispersion to 0.06.
+- **Avoids late-cycle clustering:** Equal-exponent shrinking ($\text{Lower}^{sf}$) gave a 3.90 Late/Early bias because modern bear bottoms compressed below 0.00. Sqrt-damping brought Late/Early balance close to 1.0 and cut bear-trough dispersion to 0.06.
 
 ### Universal Auto (Volatility) Mode
 
-For assets other than Bitcoin, `anchor="auto"` computes a causal trailing 208-week root-mean-square (RMS, minimum 52-week warm-up) of `ln(close / SMA)` and sets symmetric bounds around the moving average:
+For assets other than Bitcoin, `anchor="auto"` computes a causal trailing 208-week root-mean-square (RMS, minimum 52-week warm-up) of $\ln(\text{close} / \text{SMA})$ and sets symmetric bounds around the moving average:
 
-```text
-half_band = max(0.0001, 2.35 * rms(ln(close / SMA)))
-upper     = SMA * exp(+half_band)
-lower     = SMA * exp(-half_band)
-baseline  = 0.5
-```
+$$
+\begin{aligned}
+\text{half-band} &= \max\!\left(0.0001,\; 2.35 \cdot \text{RMS}\!\left(\ln\frac{\text{close}}{\text{SMA}}\right)\right) \\
+\text{upper} &= \text{SMA} \cdot \exp(+\text{half-band}) \\
+\text{lower} &= \text{SMA} \cdot \exp(-\text{half-band}) \\
+\text{baseline} &= 0.5
+\end{aligned}
+$$
 
 Tested with a 52-week SMA and fixed 0.25 / 0.75 boundary checks across non-BTC markets:
 
@@ -129,7 +133,7 @@ Stage 3 re-calibrated the Sqrt-Damped Log-Power bounds for moving average length
 | 78 weeks | 0.0024, 0.35, 5.5, 0.35 | 0.814 | 0.843 | 0.696 / 0.822 / 0.644 | 0.052 / 0.112 |
 | 104 weeks | 0.0028, 0.40, 5.5, 0.35 | n/a (warm-up) | 0.877 | 0.782 / 0.833 / 0.725 | 0.033 / 0.097 |
 
-¹ Weekly Rate (`|Decay * Sensitivity|`, 0.5 * 0.004 = 0.0020 in v507), Baseline Control, Upper, Lower.
+¹ Weekly Rate ($|\text{Decay} \times \text{Sensitivity}|$, $0.5 \times 0.004 = 0.0020$ in v507), Baseline Control, Upper, Lower.
 ² Common evaluation window score across 2012–2026.
 ³ Scores at the Nov 2021, Mar 2024, and Sep 2025 peaks.
 ⁴ Scores at the Nov 2022 and Nov 2026 lows.
@@ -141,18 +145,20 @@ Stage 3 re-calibrated the Sqrt-Damped Log-Power bounds for moving average length
 
 ## Stage 4: Entry and Exit Weighting
 
-Version 506 computed entry and exit percentages directly from the raw metric (`min(15 * (1 - m)^2.5, 35)` on entries). Under 0.24 / 0.76 boundaries, that formula suffered two problems:
+Version 506 computed entry and exit percentages directly from the raw metric ($\min(15 \cdot (1 - m)^{2.5},\, 35)$ on entries). Under 0.24 / 0.76 boundaries, that formula suffered two problems:
 
 1. **Boundary cliff:** The first bar touching 0.24 or 0.76 jumped straight to 7.55% per week, draining reserves too early (0.968 entry VWAP ratio and 0.897 exit VWAP ratio against flat equal-% sizing).
 2. **Coupled calibration:** Adjusting an entry or exit threshold broke the weight scale unless Base and Exponent were manually retuned.
 
 Version 507 weights each bar off normalized **penetration depth** inside the active zone:
 
-```text
-entry depth = max(0, (entry_threshold - metric) / entry_threshold)
-exit depth  = max(0, (metric - exit_threshold) / (1 - exit_threshold))
-weight %    = min(base * (depth ^ exponent), cutoff * 100)
-```
+$$
+\begin{aligned}
+d_{\text{entry}} &= \max\!\left(0,\; \frac{T_{\text{entry}} - m}{T_{\text{entry}}}\right) \\
+d_{\text{exit}} &= \max\!\left(0,\; \frac{m - T_{\text{exit}}}{1 - T_{\text{exit}}}\right) \\
+\text{weight (\%)} &= \min\!\left(\text{Base} \cdot d^{\,\text{Exponent}},\; \text{Cutoff} \times 100\right)
+\end{aligned}
+$$
 
 With version 507 defaults (Base = 20, Exponent = 0.75, Cutoff = 0.20, thresholds 0.24 / 0.76), weekly percentages scale smoothly from 0%:
 
@@ -170,9 +176,9 @@ Backtested across all five Bitcoin cycles on the locked 52W Sqrt-Damped Log-Powe
 
 | Weighting Rule | Bear Cash¹ | Min Cash² | Bear Edge³ | Bull Sold⁴ | Bull Edge³ | Multiplier⁵ |
 | --- | --- | ---: | ---: | --- | ---: | --- |
-| **v506 Raw Power**ᵃ | 56% 92% 84% 96% 15% | 8.0% | 0.968 | 67% 63% 77% 87% 34% | 0.897 | 3.92x / 3.76x (51% vs 77% HODL) |
-| **Threshold-Excess (2% Floor)**ᵇ | 39% 74% 76% 94% 7% | 11.0% | 1.008 | 59% 52% 64% 84% 15% | 1.033 | 4.03x / 3.88x (56%) |
-| **v507 Default**ᶜ | 39% 72% 77% 95% 6% | 8.9% | 1.015 | 61% 54% 66% 86% 12% | 1.060 | 4.42x / 4.27x (58%) |
+| v506 Raw Powerᵃ | 56% 92% 84% 96% 15% | 8.0% | 0.968 | 67% 63% 77% 87% 34% | 0.897 | 3.92x / 3.76x (51% vs 77% HODL) |
+| Threshold-Excess (2% Floor)ᵇ | 39% 74% 76% 94% 7% | 11.0% | 1.008 | 59% 52% 64% 84% 15% | 1.033 | 4.03x / 3.88x (56%) |
+| v507 Defaultᶜ | 39% 72% 77% 95% 6% | 8.9% | 1.015 | 61% 54% 66% 86% 12% | 1.060 | 4.42x / 4.27x (58%) |
 
 ᵃ Base = 15, Exponent = 2.5, Cutoff = 35%.
 ᵇ Base = 18, Exponent = 1.0, Cutoff = 15%.
