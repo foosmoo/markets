@@ -12,7 +12,7 @@ Packages live under `src/` and their tests live under `tests/`. All tools follow
 | Clients | src/clients/tvc/ | ![functional](docs/assets/badges/functional.svg) | Read-only client for the TradingView MCP server (OAuth 2.1, OS keyring tokens) | [README](src/clients/tvc/README.md) · [Runbook](docs/runbooks/tradingview-e2e.md) |
 | Quant | src/quant/ibp/ | ![ideation](docs/assets/badges/ideation.svg) | Binance BTCUSDT 5-minute session slicer (US, APAC, London, CME fixing) | [README](src/quant/ibp/README.md) · [Runbook](docs/runbooks/ibp-e2e.md) |
 | Quant | src/quant/rebalance_arb/ | ![ideation](docs/assets/badges/ideation.svg) | Nasdaq-100 quarterly rebalance flow and earnings collision scanner | [README](src/quant/rebalance_arb/README.md) · [Runbook](docs/runbooks/rebalance-arb-e2e.md) |
-| Quant | src/quant/risk/ | ![mature](docs/assets/badges/mature.svg) | Relative Risk Metric analysis with pluggable price sources (`tvc`, `binance`, `yahoo`, `csv`) | [README](src/quant/risk/README.md) · [Study](docs/quant/risk/v507-tuning-study.md) |
+| Quant | src/quant/risk/ | ![mature](docs/assets/badges/mature.svg) | Relative Risk Metric analysis with pluggable price sources (TradingView via tvc, Binance, Yahoo, CSV) | [README](src/quant/risk/README.md) · [Study](docs/quant/risk/v507-tuning-study.md) |
 
 ## Module Maturity
 
@@ -54,11 +54,11 @@ CI runs on pull requests and pushes to `develop` and `main`. It runs `make insta
 
 - `make test` runs the offline suite (unit and integration tests) for every package.
 - `make e2e` runs opt-in live tests against real services (Paradex testnet, Binance, Yahoo, and the TradingView MCP server), gated by `MARKETS_E2E=1`.
-- [`docs/runbooks/`](docs/runbooks/) covers manual end-to-end journeys for each project.
+- [docs/runbooks/](docs/runbooks/) covers manual end-to-end journeys for each project.
 
 ## Documentation
 
-- [`AGENTS.md`](AGENTS.md): repository layout, documentation style, branching rules, and build criteria.
-- [`docs/specs/`](docs/specs/): feature specifications organized to match `src/`, plus [`docs/specs/common/`](docs/specs/common/) for cross-package specs and [`docs/specs/hygiene/`](docs/specs/hygiene/) for repo layout, CI, and security specs.
-- [`docs/runbooks/`](docs/runbooks/): manual verification guides.
-- [`docs/quant/risk/`](docs/quant/risk/): Relative Risk Metric research and allocation notes.
+- [AGENTS.md](AGENTS.md): repository layout, documentation style, branching rules, and build criteria.
+- [docs/specs/](docs/specs/): feature specifications organized to match `src/`, plus [docs/specs/common/](docs/specs/common/) for cross-package specs and [docs/specs/hygiene/](docs/specs/hygiene/) for repo layout, CI, and security specs.
+- [docs/runbooks/](docs/runbooks/): manual verification guides.
+- [docs/quant/risk/](docs/quant/risk/): Relative Risk Metric research and allocation notes.
