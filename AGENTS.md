@@ -4,7 +4,7 @@ Guidance for agents working in the `markets` monorepo.
 
 ## Layout
 
-A Python 3.14 monorepo. Packages live under `src/` and their tests under
+A Python monorepo. Packages live under `src/` and their tests under
 `tests/`, sharing the root `.venv`. Service clients are grouped under
 `src/clients/`; analytics live under `src/quant/`.
 

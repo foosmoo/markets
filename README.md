@@ -1,6 +1,6 @@
 # markets
 
-A market-research workbench built on Python 3.14. It groups market data clients, quantitative analysis tools, and guarded order execution into one monorepo sharing a single `.venv`.
+A market-research workbench grouping market data clients, quantitative analysis tools, and guarded order execution in one Python monorepo.
 
 Packages live under `src/` and their tests live under `tests/`. All tools follow the same baseline: no plaintext secret storage, explicit degraded paths with no silent data substitution, and offline tests paired with opt-in live checks.
 
@@ -48,7 +48,7 @@ pre-commit run --all-files
 
 The hooks check whitespace, EOF, and YAML hygiene, plus `ruff` lint and format checks.
 
-CI runs on Python 3.14 for pull requests and pushes to `develop` and `main`. It runs `make install`, `make test`, `pre-commit`, **bandit** (SAST), and **gitleaks** (secret scanning). Dependencies are audited with **pip-audit** (`.github/workflows/audit.yml`) on pull requests, pushes, and a daily schedule.
+CI runs on pull requests and pushes to `develop` and `main`. It runs `make install`, `make test`, `pre-commit`, **bandit** (SAST), and **gitleaks** (secret scanning). Dependencies are audited with **pip-audit** (`.github/workflows/audit.yml`) on pull requests, pushes, and a daily schedule.
 
 ## Testing
 
