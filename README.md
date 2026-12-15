@@ -1,6 +1,6 @@
 # markets
 
-A market-research workbench grouping market data clients, quantitative analysis tools, and guarded order execution in one Python monorepo.
+A market-research workbench grouping market data clients, quant tools, and order execution in one monorepo.
 
 Packages live under `src/` and their tests live under `tests/`. All tools follow the same baseline: no plaintext secret storage, explicit degraded paths with no silent data substitution, and offline tests paired with opt-in live checks.
 
@@ -46,7 +46,7 @@ pre-commit install
 pre-commit run --all-files
 ```
 
-The hooks check whitespace, EOF, and YAML hygiene, plus `ruff` lint and format checks.
+The hooks enforce text and config hygiene to prevent noisy diffs and malformed YAML or TOML, and run `ruff` lint and format checks to catch style drift and common bugs before CI.
 
 CI runs on pull requests and pushes to `develop` and `main`. It runs `make install`, `make test`, `pre-commit`, **bandit** (SAST), and **gitleaks** (secret scanning). Dependencies are audited with **pip-audit** (`.github/workflows/audit.yml`) on pull requests, pushes, and a daily schedule.
 
