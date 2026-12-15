@@ -63,12 +63,16 @@ Stage 2 scored candidate bound formulas using a weighted blend of [0, 1] curve s
 
 | Channel Formula | Score¹ | Bull Peaks² | Bear Lows³ | Active Span⁴ | Drift⁵ | Best Thresholds⁶ |
 | --- | ---: | --- | --- | ---: | ---: | --- |
-| **Version 506 Linear Upper** | 0.643 | 0.99 0.94 0.91 0.86 0.73 (0.09) | 0.07 0.18 0.21 0.21 0.35 (0.09) | 0.28 | 0.15 | <= 0.36 (4/5, 0.76) / >= 0.60 (5/5, 0.62) |
-| **Retuned Linear Upper (Upper 4.5, Lower 0.38)** | 0.740 | 0.90 0.88 0.96 0.99 0.86 (0.05) | -0.04 0.07 0.09 0.09 0.30 (0.11) | 0.42 | 0.31 | <= 0.32 (4/5, 0.67) / >= 0.74 (5/5, 1.05) |
-| **Symmetric Log-Power (`Lower = 1 / Upper`)** | 0.723 | 0.90 0.91 1.00 1.00 0.84 (0.06) | 0.30 0.31 0.22 0.12 0.24 (0.07) | 0.40 | 0.00 | <= 0.38 (4/5, 3.18) / >= 0.84 (4/5, 1.08) |
-| **Equal-Exponent Log-Power (`Upper^scaling_factor, Lower^scaling_factor`)** | 0.784 | 0.91 0.91 0.99 0.98 0.81 (0.07) | 0.18 0.20 0.11 0.00 0.12 (0.07) | 0.45 | 0.00 | <= 0.26 (4/5, 3.90) / >= 0.82 (4/5, 0.82) |
-| **Sqrt-Damped Log-Power (`Upper^scaling_factor, Lower^sqrt(scaling_factor)`)** | 0.786 | 0.85 0.86 0.99 1.02 0.87 (0.07) | 0.08 0.14 0.10 0.03 0.20 (0.06) | 0.46 | 0.19 | <= 0.22 (4/5, 1.33) / >= 0.72 (5/5, 0.98) |
+| **v506 Linear Upper** | 0.643 | 0.99 0.94 0.91 0.86 0.73 (0.09) | 0.07 0.18 0.21 0.21 0.35 (0.09) | 0.28 | 0.15 | <= 0.36 (4/5, 0.76) / >= 0.60 (5/5, 0.62) |
+| **Retuned Linear Upper**ᵃ | 0.740 | 0.90 0.88 0.96 0.99 0.86 (0.05) | -0.04 0.07 0.09 0.09 0.30 (0.11) | 0.42 | 0.31 | <= 0.32 (4/5, 0.67) / >= 0.74 (5/5, 1.05) |
+| **Symmetric Log-Power**ᵇ | 0.723 | 0.90 0.91 1.00 1.00 0.84 (0.06) | 0.30 0.31 0.22 0.12 0.24 (0.07) | 0.40 | 0.00 | <= 0.38 (4/5, 3.18) / >= 0.84 (4/5, 1.08) |
+| **Equal-Exponent Log-Power**ᶜ | 0.784 | 0.91 0.91 0.99 0.98 0.81 (0.07) | 0.18 0.20 0.11 0.00 0.12 (0.07) | 0.45 | 0.00 | <= 0.26 (4/5, 3.90) / >= 0.82 (4/5, 0.82) |
+| **Sqrt-Damped Log-Power**ᵈ | 0.786 | 0.85 0.86 0.99 1.02 0.87 (0.07) | 0.08 0.14 0.10 0.03 0.20 (0.06) | 0.46 | 0.19 | <= 0.22 (4/5, 1.33) / >= 0.72 (5/5, 0.98) |
 
+ᵃ Upper = 4.5, Lower = 0.38.
+ᵇ `Lower = 1 / Upper`.
+ᶜ `Upper^scaling_factor, Lower^scaling_factor`.
+ᵈ `Upper^scaling_factor, Lower^sqrt(scaling_factor)`.
 ¹ Combined score (45% curve stationarity, 55% cycle alignment).
 ² Bull peak scores for 2011, 2013, 2017, 2021, and 2025, with (standard deviation).
 ³ Bear low scores for 2011, 2015, 2018, 2022, and 2026, with (standard deviation).
@@ -166,10 +170,13 @@ Backtested across all five Bitcoin cycles on the locked 52W Sqrt-Damped Log-Powe
 
 | Weighting Rule | Bear Cash¹ | Min Cash² | Bear Edge³ | Bull Sold⁴ | Bull Edge³ | Multiplier⁵ |
 | --- | --- | ---: | ---: | --- | ---: | --- |
-| **Version 506 Raw Power (Base 15, Exp 2.5, Cap 35%)** | 56% 92% 84% 96% 15% | 8.0% | 0.968 | 67% 63% 77% 87% 34% | 0.897 | 3.92x / 3.76x (51% vs 77% HODL) |
-| **Threshold-Excess with 2% Floor (Base 18, Exp 1.0, Cap 15%)** | 39% 74% 76% 94% 7% | 11.0% | 1.008 | 59% 52% 64% 84% 15% | 1.033 | 4.03x / 3.88x (56%) |
-| **Version 507 Default (Base 20, Exp 0.75, Cap 20%)** | 39% 72% 77% 95% 6% | 8.9% | 1.015 | 61% 54% 66% 86% 12% | 1.060 | 4.42x / 4.27x (58%) |
+| **v506 Raw Power**ᵃ | 56% 92% 84% 96% 15% | 8.0% | 0.968 | 67% 63% 77% 87% 34% | 0.897 | 3.92x / 3.76x (51% vs 77% HODL) |
+| **Threshold-Excess (2% Floor)**ᵇ | 39% 74% 76% 94% 7% | 11.0% | 1.008 | 59% 52% 64% 84% 15% | 1.033 | 4.03x / 3.88x (56%) |
+| **v507 Default**ᶜ | 39% 72% 77% 95% 6% | 8.9% | 1.015 | 61% 54% 66% 86% 12% | 1.060 | 4.42x / 4.27x (58%) |
 
+ᵃ Base = 15, Exponent = 2.5, Cutoff = 35%.
+ᵇ Base = 18, Exponent = 1.0, Cutoff = 15%.
+ᶜ Base = 20, Exponent = 0.75, Cutoff = 20%.
 ¹ Share of cash deployed across the 2011, 2015, 2018, 2022, and 2026 bear cycles.
 ² Minimum cash reserve entering any cycle low.
 ³ Dynamic VWAP edge relative to flat equal-percentage sizing inside the same trigger window (above 1.00 outperforms).
