@@ -77,6 +77,46 @@ def test_make_order_wrappers_all_exist():
         assert target in printed
 
 
+def test_make_subkey_wrappers_echo_commands_and_guard_flags():
+    printed = make_echo("help-commands")
+    for target in (
+        "subkeys",
+        "subkey-show",
+        "subkey-create",
+        "subkey-rename",
+        "subkey-cidrs",
+        "subkey-revoke",
+        "subkey-use",
+    ):
+        assert target in printed
+
+    assert "auth subkey list --with-revoked" in make_echo("subkeys", WITH_REVOKED="1")
+
+    with_guard = make_echo(
+        "subkey-create",
+        NAME="testnet-cli",
+        CIDR="203.0.113.0/24",
+        USE="1",
+        SCRUB_MAIN="1",
+        ALLOW_MAINNET="1",
+    )
+    assert (
+        'auth subkey create --name "testnet-cli" --cidr 203.0.113.0/24 --use --scrub-main --allow-mainnet'
+        in with_guard
+    )
+    without_guard = make_echo("subkey-create", NAME="testnet-cli", USE="1")
+    assert "--allow-mainnet" not in without_guard
+
+    assert "auth subkey cidrs 0xabc --clear" in make_echo(
+        "subkey-cidrs", PUBKEY="0xabc", CLEAR="1"
+    )
+    assert "auth subkey use --main" in make_echo("subkey-use", MAIN="1")
+    assert "auth subkey use --public-key 0xabc" in make_echo(
+        "subkey-use", PUBKEY="0xabc"
+    )
+    assert "deposit check --asset eth" in make_echo("deposit-check", ASSET="eth")
+
+
 def test_root_aggregates_the_project_targets():
     """The root Makefile delegates rather than including the project file."""
     printed = make_echo("test", project=HERE)

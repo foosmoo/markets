@@ -277,6 +277,20 @@ def test_per_token_cap_is_read_from_the_multitoken_bridge():
     assert health.over_cap is False
 
 
+def test_uint256_max_cap_formats_as_unlimited():
+    """ISS-4: uint256::MAX caps display as 'unlimited' instead of 100+ digits."""
+    max_uint256 = 2**256 - 1
+    eth_health = bridge_health(
+        FakeRpc(cap=max_uint256), ETH, amount="0.001", sender=None
+    )
+    usdc_health = bridge_health(
+        FakeRpc(cap=max_uint256), USDC, amount="10", sender=None
+    )
+
+    assert eth_health.cap_display == "unlimited"
+    assert usdc_health.cap_display == "unlimited"
+
+
 def test_probe_uses_dynamic_message_fee_from_gas_price():
     rpc = FakeRpc(gas_price_wei=10**9)
 

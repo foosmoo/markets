@@ -52,11 +52,16 @@ class _JsonGuardClient(httpx.Client):
 
     def request(self, method: str, url: str, **kwargs: Any) -> httpx.Response:
         response = super().request(method, url, **kwargs)
-        if (
-            response.is_success
-            and response.status_code not in (204, 205)
-            and not (response.status_code == 201 and not response.content)
-        ):
+        if response.status_code == 201 and not response.content:
+            # Paradex returns an empty 201 on subkey creation; normalizing to
+            # JSON null keeps paradex_py from logging a false-positive warning.
+            return httpx.Response(
+                status_code=response.status_code,
+                headers=response.headers,
+                content=b"null",
+                request=response.request,
+            )
+        if response.is_success and response.status_code not in (204, 205):
             try:
                 response.json()
             except ValueError as exc:

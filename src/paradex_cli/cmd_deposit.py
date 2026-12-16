@@ -565,6 +565,7 @@ def cmd_deposit_check(ctx: Context, args: argparse.Namespace) -> Output:
 
     checks: list[BridgeHealth] = []
     chain_id: int | None = None
+    l1_address = _resolve_l1_address(ctx, args.l1_address)
     with c.EthRpc(rpc_url, ctx.timeout) as rpc:
         chain_id = rpc.chain_id()
         expected = int(str(getattr(config, "l1_chain_id", "1")))
@@ -583,7 +584,7 @@ def cmd_deposit_check(ctx: Context, args: argparse.Namespace) -> Output:
                     rpc,
                     token,
                     amount=amount,
-                    sender=_resolve_l1_address(ctx, args.l1_address),
+                    sender=l1_address,
                     blocks=args.blocks,
                     head=head,
                     paraclear=getattr(config, "paraclear_address", None),
@@ -605,7 +606,7 @@ def cmd_deposit_check(ctx: Context, args: argparse.Namespace) -> Output:
     )
     lines = [
         f"network        chain {chain_id} via {rpc_url}",
-        f"l1 wallet      {args.l1_address or 'not given (simulations skipped)'}",
+        f"l1 wallet      {l1_address or 'not given (simulations skipped)'}",
         f"probing        {args.usdc_amount} USDC and {args.eth_amount} ETH, {args.blocks:,} blocks back",
         "",
         format_table(

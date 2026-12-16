@@ -193,7 +193,9 @@ def test_http_client_allows_empty_201_but_rejects_non_json_201_and_empty_200():
     )
     empty_200 = _guard_client(lambda request: httpx.Response(200, content=b""))
     try:
-        assert empty_201.post("https://x/v1/account/keys/subkeys").status_code == 201
+        res = empty_201.post("https://x/v1/account/keys/subkeys")
+        assert res.status_code == 201
+        assert res.json() is None
         assert json_201.post("https://x/v1/account/keys/subkeys").json() == {"ok": True}
         with pytest.raises(pc.ApiResponseError, match="non-JSON"):
             bad_201.post("https://x/v1/account/keys/subkeys")
