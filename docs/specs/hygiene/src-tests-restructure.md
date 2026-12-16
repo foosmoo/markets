@@ -16,7 +16,7 @@ staged PRs so each move is reviewable and green on its own.
 
 ## Scope
 
-**In scope (PR 1 — paradex-cli)**
+**In scope (PR 1: paradex-cli)**
 
 - Move the modules to `src/paradex_cli/` and the tests to `tests/paradex_cli/`.
 - Make `paradex_cli` a package: `__init__.py`, `__main__.py`, and a
@@ -70,11 +70,11 @@ Prefixes: `layout-*`, `pkg-*`, `tool-*`, `doc-*`, `suite-1`.
 
 **Subsequent PRs (tracked here, not built)**
 
-- `rebalance-arb`: **done** — `src/rebalance_arb/`, `tests/rebalance_arb/`,
+- `rebalance-arb`: **done** (`src/rebalance_arb/`, `tests/rebalance_arb/`,
   `Makefile` (`help` default, `test`, `coverage`, `coverage-html`, `run`),
-  console script `rebalance-arb`, deps folded into the root set; the old
+  console script `rebalance-arb`, deps folded into the root set); the old
   `rebalance-arb/` directory is gone.
-- `ibp`: **done** — `src/ibp/`, `tests/ibp/`, `Makefile`, console script `ibp`;
+- `ibp`: **done** (`src/ibp/`, `tests/ibp/`, `Makefile`, console script `ibp`);
   runtime data moves to the repo-root `data/` (override `IBP_DATA_DIR`), and the
   existing local kline cache was carried over. Its dependencies were already in
   the shared root set.
@@ -108,9 +108,9 @@ Prefixes: `layout-*`, `pkg-*`, `tool-*`, `doc-*`, `suite-1`.
 | ID | Evidence | Result |
 | --- | --- | --- |
 | layout-1, layout-2, pkg-1, pkg-2, tool-1, tool-2, tool-3, doc-1, doc-2 | make test / manual | pass |
-| suite-1 | `make test`, `make coverage` | pass — 281 passed, 1 skipped; 94%; `paradex_l1` and `page` 100% |
-| PR 2 (rebalance-arb) | `make test`, `make -C src/rebalance_arb help`, console script | pass — 28 passed; console script and `python -m` run; coverage 78% (existing code, surfaced for the first time) |
-| PR 3 (ibp) | `make test`, `make -C src/ibp help`, console script | pass — 8 passed; console script runs the slicer; coverage 69% (existing code, surfaced for the first time) |
+| suite-1 | `make test`, `make coverage` | pass: 281 passed, 1 skipped; 94%; `paradex_l1` and `page` 100% |
+| PR 2 (rebalance-arb) | `make test`, `make -C src/rebalance_arb help`, console script | pass: 28 passed; console script and `python -m` run; coverage 78% (existing code, surfaced for the first time) |
+| PR 3 (ibp) | `make test`, `make -C src/ibp help`, console script | pass: 8 passed; console script runs the slicer; coverage 69% (existing code, surfaced for the first time) |
 
 ## Build log
 

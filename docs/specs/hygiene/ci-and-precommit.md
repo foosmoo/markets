@@ -3,7 +3,7 @@
 - **Slug:** ci-and-precommit
 - **Project:** repo-wide (markets monorepo)
 - **Date:** 2026-11-28
-- **Status:** done
+- **Status:** done (note: `ruff-format` was subsequently enabled in `.pre-commit-config.yaml` and runs in CI)
 
 ## Request
 
@@ -17,9 +17,9 @@ repo-wide formatting is deferred.
 
 **In scope**
 
-- `.github/workflows/ci.yml` — `test` (root `make install` + `make test`), `lint`
+- `.github/workflows/ci.yml`: `test` (root `make install` + `make test`), `lint`
   (`pre-commit run --all-files`), `audit` (`pip-audit -r requirements.txt`).
-- `.pre-commit-config.yaml` — hygiene hooks plus `ruff` (lint, `--fix`).
+- `.pre-commit-config.yaml`: hygiene hooks plus `ruff` (lint, `--fix`).
 - `[tool.ruff]` in the root `pyproject.toml` (`target-version = "py314"`,
   `select = ["E4", "E7", "E9", "F"]`).
 - Fix the 9 existing ruff findings (7 auto-fixed, 2 manual).
@@ -63,7 +63,7 @@ repo-wide formatting is deferred.
 
 ## Test plan
 
-- New tests: none — no production behavior changes (this is repo tooling).
+- New tests: none; no production behavior changes (this is repo tooling).
 - Verified by: a real Actions run on the PR (ci-1..4, audit-1), local
   `ruff check` (lint-1, lint-2), local `pre-commit run --all-files` (pc-1), and
   `make test` (suite-1).
@@ -85,8 +85,8 @@ repo-wide formatting is deferred.
 
 | ID | Evidence | Result |
 | --- | --- | --- |
-| ci-1 | Actions run 46103215313 — `tests` job (`make install` + `make test`) succeeded | pass |
-| ci-2 | Actions run 46103516730 (push to `develop`) — `tests`, `lint`, `audit` all succeeded | pass |
+| ci-1 | Actions run 46103215313: `tests` job (`make install` + `make test`) succeeded | pass |
+| ci-2 | Actions run 46103516730 (push to `develop`): `tests`, `lint`, `audit` all succeeded | pass |
 | ci-3 | Run 46103215313 used `setup-python` 3.14; logs show Python 3.14 | pass |
 | ci-4 | Unresolvable pin fails `make install` (reproduced locally: `paradex-py` + `httpx` 0.28 → `ResolutionImpossible`) | pass |
 | lint-1 | `ruff check .` → "All checks passed!" | pass |
@@ -110,4 +110,4 @@ repo-wide formatting is deferred.
   (`h`/`l` → `high`/`low`) and `F811` (duplicate fake method) fixed by hand;
   `end-of-file-fixer` added the 12 newlines.
 - `pip-audit` found `ecdsa` 0.19.2 (`PYSEC-2026-1325`, transitive via
-  `paradex-py`, no fix) — ignored by exact ID in the audit job.
+  `paradex-py`, no fix), ignored by exact ID in the audit job.

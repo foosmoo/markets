@@ -2,7 +2,7 @@
 
 > **Renamed (2026-12-05):** this client now lives at `src/clients/tvc/` (package
 > `clients.tvc`, console script `tvc`); see
-> [`package-taxonomy.md`](package-taxonomy.md). The `src/tradingview/` paths
+> [`package-taxonomy.md`](../../hygiene/package-taxonomy.md). The `src/tradingview/` paths
 > below are kept as the record of the original build.
 
 - **Slug:** tradingview-client
@@ -15,8 +15,8 @@
 Add a new `src/tradingview/` package: a personal, on-demand Python client for the
 official TradingView MCP server (`https://mcp.tradingview.com/mcp`). It logs in
 with a TradingView account over OAuth 2.1 (browser flow, tokens in the OS
-keyring), then exposes the server's read-only tools through a `tradingview` CLI
-— typed subcommands for the common ones plus a generic `call` that reaches any
+keyring), then exposes the server's read-only tools through a `tradingview` CLI:
+typed subcommands for the common ones plus a generic `call` that reaches any
 tool. The protocol work rides on the official MCP Python SDK (`mcp==2.3.0`); we
 are a *consumer* of an MCP, not an MCP server, so nothing here is named after the
 protocol.
@@ -43,7 +43,7 @@ protocol.
 - **Write tools** (watchlists, alerts, Pine `create`/`update`). Deferred to a
   separate spec, and would need an explicit guard flag.
 - **Persisting market data.** No caching of quotes/bars/screener results to
-  `data/`, a database or any dataset — the TradingView terms forbid bulk
+  `data/`, a database or any dataset (the TradingView terms forbid bulk
   collection and storage. Fetch on demand, print, discard.
 - **Automated trading / webhooks.** Out of scope and forbidden by the terms.
 - A separate reusable `mcp_client` package: the generic layer stays inside
@@ -84,7 +84,7 @@ Source tags: `B1`-`B8` = TDD baseline, `PRJ-*` = project-mandatory
 | auth-4 | Given the keyring backend is unavailable, when `auth login` runs, then it exits non-zero with a clear message and stores nothing (no file fallback). | PRJ-degraded | T5 | pass |
 | auth-5 | Given no stored tokens, when any data command runs, then it exits non-zero pointing at `tradingview auth login`. | B3 | T6 | pass |
 | auth-6 | Given stored tokens, when `auth status` runs, then it reports presence/expiry and prints no token material. | B4, X | T7 | pass |
-| auth-7 | Given a stored session whose access token has lapsed, when a command runs, then it refreshes silently — discovering the token endpoint first if it has to — rather than demanding a new login. | B1, PRJ-degraded | T26 | pass |
+| auth-7 | Given a stored session whose access token has lapsed, when a command runs, then it refreshes silently (discovering the token endpoint first if it has to) rather than demanding a new login. | B1, PRJ-degraded | T26 | pass |
 | auth-8 | Given the endpoints learned at login are stored, when the access token lapses, then the refresh reuses them with no discovery round trip. | B1 | T27 | pass |
 | auth-9 | Given discovery is needed and fails, when the refresh cannot proceed, then the error names discovery rather than telling the user to log in. | PRJ-degraded | T28 | pass |
 | human-1 | Given `-H|--human`, when a daily, weekly or monthly `ohlcv` runs, then `t` renders as `YYYY-MM-DD` (UTC) and no epoch appears. | B1 | T29 | pass |
@@ -180,7 +180,7 @@ Source tags: `B1`-`B8` = TDD baseline, `PRJ-*` = project-mandatory
 | R2 | `mcp` v2 API is young; the released `2.3.0` may differ from the `main` source read. | Pin `2.3.0` exactly; a bump is its own change. | mitigated |
 | R3 | Keyring needs a desktop session (Secret Service); CI has none. | `FakeKeyring` in tests; `auth-4` covers the no-backend path; live e2e needs a local session. | mitigated |
 | R4 | Terms of use are restrictive (personal use, no bulk, no automated trading). | Design is on-demand and stores nothing; a reviewer confirms no caching path creeps in. | open |
-| R5 | TradingView's edge (CloudFront) answers 403 to HTTP requests with **no User-Agent**. The SDK builds the OAuth discovery and registration requests from scratch, so they carry none: AS-metadata discovery 403'd and registration fell back to `mcp.tradingview.com/register` (404), failing the login. | Fixed — a request hook gives every request a `markets-tradingview/…` User-Agent, and the fake auth server now mirrors the 403. | mitigated |
+| R5 | TradingView's edge (CloudFront) answers 403 to HTTP requests with **no User-Agent**. The SDK builds the OAuth discovery and registration requests from scratch, so they carry none: AS-metadata discovery 403'd and registration fell back to `mcp.tradingview.com/register` (404), failing the login. | Fixed: a request hook gives every request a `markets-tradingview/…` User-Agent, and the fake auth server now mirrors the 403. | mitigated |
 | R6 | The plan limit is advertised in `x-ratelimit-limit` / `x-ratelimit-remaining` response headers (500 on the account used here); the body/status shape when the limit is exhausted is still unseen. | The client turns a limit into a non-zero exit; pin the exhausted shape in the live run. | open |
 | F1 | Write tools (watchlists, alerts, Pine create/update). | Separate spec, behind an explicit guard flag. | deferred |
 | F2 | Extraction of a shared `mcp_client` package. | When a second MCP consumer appears. | deferred |
@@ -195,7 +195,7 @@ Source tags: `B1`-`B8` = TDD baseline, `PRJ-*` = project-mandatory
 | tool-1..5 | T14–T18 pass. | pass |
 | cli-1..3 | T19–T21 pass. Mutation: disabling the `--json` branch flips `test_json_output_is_parseable` to fail. | pass |
 | pkg-1..3 | T22–T24 pass (console script and `python -m` both run; root `make test` aggregates). | pass |
-| e2e-1 | Live login verified as far as the authorize step: discovery, dynamic client registration (a `client_id` is issued) and the authorization URL — with the loopback redirect and `scope=mcp:read mcp:tools` — all succeed. The gated test itself awaits the browser approval. | partial |
+| e2e-1 | Live login verified as far as the authorize step: discovery, dynamic client registration (a `client_id` is issued) and the authorization URL (with the loopback redirect and `scope=mcp:read mcp:tools`) all succeed. The gated test itself awaits the browser approval. | partial |
 | auth-7 | T26 passes. Verified live: `tools list` succeeds against the real server from a two-day-old session, i.e. the refresh really fired. | pass |
 | auth-8, auth-9 | T27/T28 pass. Mutation: ignoring the stored metadata flips T27 to fail. Verified live: `oauth_metadata` was absent, `tools list` refreshed and persisted `token_endpoint: https://www.tradingview.com/mcp/oauth/token`, so later refreshes need no discovery. | pass |
 | human-1..3 | T29/T30 pass. Mutation: making `format_ohlcv` ignore `human` flips the date tests. | pass |
@@ -211,7 +211,7 @@ Source tags: `B1`-`B8` = TDD baseline, `PRJ-*` = project-mandatory
   (`Client`, `OAuthClientProvider`, `TokenStorage`, `streamable_http_client(url,
   http_client=AsyncClient(auth=provider))`) and that a Secret Service keyring
   backend is present here. R1 closed.
-- Slice 2 (auth): `auth.py` on the SDK provider — a keyring `TokenStorage`, a
+- Slice 2 (auth): `auth.py` on the SDK provider (a keyring `TokenStorage`, a
   loopback redirect handler, and `login/logout/status`. Tests T1–T7.
 - Slice 3 (client/cli): `client.py` (`list_tools`, `call_tool`, error
   translation) and `cli.py` (argparse, `--json`, exit codes). Tests T8–T13,
@@ -222,12 +222,12 @@ Source tags: `B1`-`B8` = TDD baseline, `PRJ-*` = project-mandatory
 - Two findings the tests forced out: the fake auth server had to protect **POST**
   (not just GET) `/mcp`, since that is what the MCP client sends; and the MCP
   transport collapses a non-2xx status into a generic JSON-RPC error, so the
-  rate-limit path can only key on the error **message** — the real gateway's
+  rate-limit path can only key on the error **message**; the real gateway's
   status/message shape remains unverified (A3), to be confirmed by the live e2e.
 - First live login attempt failed at registration with `404 {"detail":"Not
   Found"}`. Traced by logging every outgoing request: the requests the SDK's
   OAuth flow yields carry **no** User-Agent (and none of the client defaults),
-  and TradingView's CloudFront answers 403 to UA-less requests — my own `curl`
+  and TradingView's CloudFront answers 403 to UA-less requests (my own `curl`
   to the same URL got 200. Discovery of the AS metadata therefore 403'd (it is
   served from `www.tradingview.com`, not the MCP host), so the provider fell
   back to its legacy `<server-origin>/register` guess instead of the real
@@ -237,22 +237,22 @@ Source tags: `B1`-`B8` = TDD baseline, `PRJ-*` = project-mandatory
   resource metadata at `…/oauth-protected-resource/mcp` (the root path is
   deprecated), DCR succeeds, and responses carry `x-ratelimit-*` headers.
 - First live calls (about ten, against the real server) confirmed the documented
-  tool set — **38 tools** — but the names are **prefixed** (`mcp-tv-*`,
+  tool set (**38 tools**), but the names are **prefixed** (`mcp-tv-*`,
   `mcp-watchlist-*`). The bare documented names still resolve as aliases on the
   gateway, at the cost of a "not listed by server" warning on every call, so the
   wrappers use the canonical names. The results arrive as
   `{"data": ..., "success": true}`, and an application failure is
-  `{"error": ..., "success": false}` *inside* a successful MCP result — so the
+  `{"error": ..., "success": false}` *inside* a successful MCP result, so the
   CLI unwraps `data` and treats `success: false` as an error. `run_screener`
   requires a filter/preset/symbolset (checked locally to save a call). Payloads
   captured from the server are recorded in
   `tests/tradingview/fixtures/live_payloads.json` and rendered by
   `test_live_shapes.py`. The gated e2e ran while the access token was still live,
-  so it did **not** exercise a refresh — see the next bullet for what that hid.
+  so it did **not** exercise a refresh (see the next bullet for what that hid).
 - A later live run showed every command bouncing to "not logged in" once the
   access token lapsed, despite a stored refresh token. Two SDK gaps: `_initialize`
   never sets `token_expiry_time`, and `is_token_valid()` reads a `None` expiry as
-  valid forever — so the stale token was sent and the request 401'd into a full
+  valid forever, so the stale token was sent and the request 401'd into a full
   re-authorization; and `_refresh_token` builds its URL from `oauth_metadata`,
   which the SDK only discovers *inside* that 401 branch, so it guessed
   `<server-origin>/token` and got 404 (the real endpoint is
@@ -260,7 +260,7 @@ Source tags: `B1`-`B8` = TDD baseline, `PRJ-*` = project-mandatory
   `ExpiryAwareProvider` that restores the expiry on load and runs the SDK's own
   discovery before a refresh, plus `KeyringTokenStorage.get_tokens` reporting the
   *remaining* lifetime. Note httpx's `send()` does not merge client-level headers
-  into a pre-built request, so the discovery client needs the request hook — a
+  into a pre-built request, so the discovery client needs the request hook; a
   `headers=` argument is silently ignored and the edge answers 403. Verified
   live: `tools list` succeeds from a two-day-old session.
 - Hardened the refresh path after a live flake (the gated e2e failed once,
@@ -274,6 +274,6 @@ Source tags: `B1`-`B8` = TDD baseline, `PRJ-*` = project-mandatory
 - Added `-H|--human` after the e2e showed raw epoch columns: `t` renders as
   `YYYY-MM-DD` for daily and longer bars and `YYYY-MM-DD HH:MM` for intraday, and
   news `published` always gets date + time. The **interval** decides, not a
-  midnight check, because daily bars carry the session open — 14:30 UTC for NYSE,
+  midnight check, because daily bars carry the session open (14:30 UTC for NYSE,
   13:30 across the DST boundary. The short form is `-H` because argparse reserves
   `-h` for help, and `--json` is untouched (it stays raw).

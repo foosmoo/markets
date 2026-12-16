@@ -2,7 +2,7 @@
 
 > **Renamed (2026-12-05):** the client now lives at `src/clients/tvc/` (package
 > `clients.tvc`, console script `tvc`); see
-> [`package-taxonomy.md`](package-taxonomy.md).
+> [`package-taxonomy.md`](../../hygiene/package-taxonomy.md).
 
 - **Slug:** tradingview-call-budget
 - **Project:** tradingview
@@ -12,7 +12,7 @@
 ## Request
 
 TradingView's Premium plan allows **50 MCP server requests per day**, and nothing
-on the wire reports the remaining balance — the `x-ratelimit-limit` /
+on the wire reports the remaining balance: the `x-ratelimit-limit` /
 `x-ratelimit-remaining` headers are a short-window request counter that recovers
 within a session (observed 496 → 499). So the CLI records its own tool calls
 locally, reports today's usage against the cap, warns as the cap approaches, and
@@ -46,7 +46,7 @@ client on the same account are invisible to it, and `usage` says so.
   cap override); without one it takes `--plan` / `--ai` / `--daily-cap`.
 - `budget show` and `budget usage` hint at re-running `budget config` once the
   stored configuration is older than 90 days.
-- Warnings at 80% and at the cap, printed to **stderr** — the same channel the
+- Warnings at 80% and at the cap, printed to **stderr** (the same channel the
   other three tools use for warnings, with no syslog side channel.
 - `--dry-run` on every typed wrapper and on `call`: print the tool and the JSON
   arguments, dispatch nothing, record nothing, need no tokens.
@@ -69,13 +69,13 @@ client on the same account are invisible to it, and `usage` says so.
 | D2 | What does it count? | Only `tools/call` requests that are dispatched. `tools list` is neither counted nor recorded (it is a `tools/list`, not a tool call); whether it consumes a server request is unverified (R4). |
 | D3 | Day boundary? | **UTC midnight.** TradingView's own reset is undocumented; UTC is the likeliest backend convention. |
 | D4 | Near the cap? | Warn to **stderr** at 80% and 100%; never refuse. No syslog: the other tools do not use one, and the audience is the person at the terminal. |
-| D5 | Cap source? | `--daily-cap` (a **global** flag — `--limit` is already taken per subcommand, e.g. screener rows), else `$TRADINGVIEW_DAILY_LIMIT`, else the stored `budget.json`, else 50. The source is reported, not guessed at. |
+| D5 | Cap source? | `--daily-cap` (a **global** flag; `--limit` is already taken per subcommand, e.g. screener rows), else `$TRADINGVIEW_DAILY_LIMIT`, else the stored `budget.json`, else 50. The source is reported, not guessed at. |
 | D6 | What is a "spent" call? | One that reaches the server: a success, or a server-side rejection (`success: false`), or a failure *after* dispatch. A call aborted before dispatch (no tokens) is not recorded. |
 | D7 | Retention? | Trim to the last 14 days on write, so the file stays bounded. |
 | D8 | Where does the configuration live? | `$XDG_STATE_HOME/tradingview/budget.json`, beside the ledger. A purist reading puts user-authored settings in `config/`, but the allowance and the ledger it measures are one concern, so they sit together. |
 | D9 | How is it configured? | `budget config` prompts **plan → AI add-on → cap override**, each with a default that Enter accepts. Non-interactive through `--plan` / `--ai` / `--daily-cap`; no TTY *and* no flags is an error with guidance, never a hang. |
-| D10 | Allowances drift — then what? | The plan→cap table is only a default, with an "as of" date in the code, and the cap is always overridable. `configured_at` is stored and a re-run hint is printed after **90 days**. |
-| D11 | Command shape? | One `budget` group — `config`, `show`, `usage`. The top-level `usage` that PR #38 added moves under it before that PR merges. |
+| D10 | Allowances drift; then what? | The plan→cap table is only a default, with an "as of" date in the code, and the cap is always overridable. `configured_at` is stored and a re-run hint is printed after **90 days**. |
+| D11 | Command shape? | One `budget` group (`config`, `show`, `usage`). The top-level `usage` that PR #38 added moves under it before that PR merges. |
 
 ## Acceptance criteria
 
@@ -89,13 +89,13 @@ Source tags: `B1`-`B8` = TDD baseline, `PRJ-*` = project-mandatory (`AGENTS.md`)
 | ID | Criterion (Given/When/Then) | Source | Test | Status |
 | --- | --- | --- | --- | --- |
 | ledger-1 | Given a successful tool call, when it finishes, then the ledger holds one entry naming the tool. | B1 | T1 | pass |
-| ledger-2 | Given the server rejects a call (`success: false`), when it finishes, then it is still recorded — the request was spent. | B1, D6 | T2 | pass |
+| ledger-2 | Given the server rejects a call (`success: false`), when it finishes, then it is still recorded (the request was spent). | B1, D6 | T2 | pass |
 | ledger-3 | Given a failure *after* dispatch (a dead endpoint), when the call finishes, then it is recorded. | B3, D6 | T3 | pass |
 | ledger-4 | Given no stored tokens, when a data command runs, then nothing is recorded and the existing `auth login` error is unchanged. | B3, D6 | T4 | pass |
 | ledger-5 | Given an unwritable state directory, when a tool call runs, then the call still succeeds and one warning is printed; nothing raises. | PRJ-degraded | T5 | pass |
 | ledger-6 | Given entries older than the retention window, when the ledger is written, then only the window remains. | PRJ-degraded, D7 | T6 | pass |
 | ledger-7 | Given any ledger file, when inspected, then it holds no token material. | PRJ-secrets | T7 | pass |
-| ledger-8 | Given any caller of the client — the CLI, the gated e2e, or anything embedding it — when a tool call completes, then the ledger records it **exactly once**. | B1 | T33 | pass |
+| ledger-8 | Given any caller of the client (the CLI, the gated e2e, or anything embedding it), when a tool call completes, then the ledger records it **exactly once**. | B1 | T33 | pass |
 | usage-1 | Given calls recorded today (UTC), when `budget usage` runs, then it reports the count against the cap and exits 0. | B1 | T8 | pass |
 | usage-2 | Given calls recorded yesterday, when `budget usage` runs, then they are excluded from today's count. | B1, D3 | T9 | pass |
 | usage-3 | Given no ledger file, when `budget usage` runs, then it reports `0 of 50` and exits 0. | B3 | T10 | pass |
@@ -207,11 +207,11 @@ Source tags: `B1`-`B8` = TDD baseline, `PRJ-*` = project-mandatory (`AGENTS.md`)
 | config-1..6 | `test_budget_config.py` (T20–T25) pass. Mutations: a no-op `save_config` flips `test_config_writes_plan_and_cap`; removing the TTY guard flips `test_no_tty_and_no_flags_is_an_error`. | pass |
 | show-1..2, stale-1..2 | `test_budget_show.py` (T26–T29) pass. Mutation: forcing `is_stale` to `False` flips `test_stale_config_is_flagged`. | pass |
 | dryrun-4, flags-1, status-1 | T30–T32 pass. Mutation: removing the `SUPPRESS` default on the subcommand flags flips `test_flags_before_the_subcommand_still_win` and the dry-run tests to fail. | pass |
-| suite-1 | `make test` passes offline — 423 passed, 9 skipped across the four projects; `make coverage` runs (tradingview 87%). | pass |
+| suite-1 | `make test` passes offline (423 passed, 9 skipped across the four projects); `make coverage` runs (tradingview 87%). | pass |
 
 ## Build log
 
-- Phase 1-2: framed from the live run — the plan cap is 50/day, the wire exposes
+- Phase 1-2: framed from the live run; the plan cap is 50/day, the wire exposes
   no balance, so the CLI keeps its own ledger; location, counting rule, boundary
   and warning behaviour agreed (D1–D7). Syslog was dropped in favour of stderr
   for consistency with the other three tools (D4).
@@ -234,7 +234,7 @@ Source tags: `B1`-`B8` = TDD baseline, `PRJ-*` = project-mandatory (`AGENTS.md`)
 - Interaction sweep (offline, no calls) found six issues; three are code fixes
   carried here: `--dry-run --json` emits JSON rather than a human line; the
   global flags are accepted before *or* after the subcommand (a per-subparser
-  `SUPPRESS` default — a shared `parents=` parser does not work, because
+  `SUPPRESS` default (a shared `parents=` parser does not work, because
   `set_defaults` mutates the shared action objects and the subparser then
   clobbers a value given before it); and `auth status` reports an expired token
   as `expired (a refresh token is stored)` instead of `expires_in: 0s`. The
@@ -243,7 +243,7 @@ Source tags: `B1`-`B8` = TDD baseline, `PRJ-*` = project-mandatory (`AGENTS.md`)
 - Live finding from the full journey: `budget usage` reported 9 while the account
   had seen ~10, because the gated e2e calls `client.call_tool` directly and the
   CLI was the only place recording. Recording moved into `client.call_tool`, so
-  every caller — the CLI, the e2e, anything embedding the client — is counted
+  every caller (the CLI, the e2e, anything embedding the client) is counted
   exactly once; the CLI no longer records, and `--dry-run` still records nothing.
   The "this CLI only" caveat therefore now reads "this package only": calls from
   other MCP clients on the account remain invisible.

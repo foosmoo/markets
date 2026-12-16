@@ -56,9 +56,12 @@ never shared, so nothing there is backed up.
 Use quasi-STE (Simplified Technical English) for durable documentation under `docs/` and repository guides:
 
 - **Use short, single-idea sentences.** Prefer active voice and simple verb tenses. Aim for under 25 words per sentence in explanatory and procedural prose.
-- **Define domain and model terms on first use.** Do not drop unexplained variable names, internal shorthand, or abbreviations into prose or table headers. Use one consistent term per concept. Keep standard financial and statistical terms natural (`drawdown`, `volatility`, `moving average`, `VWAP`, `threshold`).
+- **Define domain and model terms on first use.** Do not drop unexplained variable names, internal shorthand, or abbreviations into prose or table headers. Use one consistent term per concept. Keep standard financial and statistical terms natural (drawdown, volatility, moving average, VWAP, threshold).
 - **Keep headings short and plain.** Use simple noun phrases for document and section titles. Put budgets, version numbers, parameters, and caveats in the opening sentences rather than overloading headings.
 - **Avoid em-dashes.** Do not use em-dashes in prose or headings. Use periods, colons, commas, or parentheses instead.
+- **Reserve backticks for code and commands.** Use backticks only for fenced code blocks, runnable commands, and inline code snippets. Keep ordinary prose, file paths, symbols, numbers, dates, dollar amounts, and percentages in plain text unless part of a command or code snippet.
+- **Keep tables compact.** Use short column and row headers without bolding every first-column label, and move longer parameter definitions into superscript legends below the table.
+- **Render math cleanly.** Use `$...$` inline and `$$...$$` display blocks for formulas. Escape literal currency dollar signs as `\$`. Avoid wrapping inline math directly inside parentheses (`($...$)`) or using backslash-punctuation spacing (`\,`, `\;`, `\!`), which GitHub Markdown parses before MathJax.
 
 ## Branching and merging
 

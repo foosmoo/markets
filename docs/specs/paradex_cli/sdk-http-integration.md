@@ -12,7 +12,7 @@
 Every test fakes the SDK: commands are exercised through `FakeApi`/`FakeClient`
 and the L1 RPC through a hand-rolled `RoutedHttp`. Nothing runs the real
 `paradex_py` client or `paradex_l1.EthRpc` over HTTP, so a change in the SDK's
-paths, parameters or headers — or a mistake in how we build a request — stays
+paths, parameters or headers (or a mistake in how we build a request) stays
 green. This is the README's "unit tests only cover this side of the wire".
 
 Add an **offline** integration layer that drives the real clients through
@@ -41,7 +41,7 @@ test-side.
 
 **Out of scope / non-goals**
 
-- Any change to `src/` — the factories are monkeypatched in the tests to return
+- Any change to `src/`; the factories are monkeypatched in the tests to return
   real clients built with the mocked transport.
 - The real counterparty: this layer pins *our* request construction and parsing,
   not what Paradex does with a request. The opt-in live e2e covers that.
@@ -133,7 +133,7 @@ returns `None`, so `cmd_markets` (and every command shaped like it) raised
 - Phase 1-2: framed from the "unit tests only cover this side of the wire" gap;
   approach chosen to keep production untouched by injecting `httpx.MockTransport`
   through test-local monkeypatching of the client factories.
-- Review: resolved the open questions toward the stronger options — the harness
+- Review: resolved the open questions toward the stronger options; the harness
   lives in `tests/paradex_cli/conftest.py`, the mock serves a real `/auth`
   handshake, and orders are signed by a real `SubkeyAccount` with a fixed
   throwaway key (a 63-digit felt; a 64-digit address exceeds the field prime).

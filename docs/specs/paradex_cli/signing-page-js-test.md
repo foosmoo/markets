@@ -9,9 +9,9 @@
 ## Request
 
 The signing page's JavaScript is executed by no test. It is guarded by a
-quote-balance invariant and by string assertions, and two real bugs there — a
+quote-balance invariant and by string assertions, and two real bugs there (a
 syntax error that left the page dead, and Send staying clickable with a
-mismatched account — were caught by eye. `AGENTS.md` requires executable logic to
+mismatched account) were caught by eye. `AGENTS.md` requires executable logic to
 be executed in tests. Run the real script against a DOM and wallet stub, drive
 the logic, and assert what a user would see.
 
@@ -42,7 +42,7 @@ the logic, and assert what a user would see.
 | Which engine? | `quickjs`, chosen over `py-mini-racer` (old release, uncertain microtask driving) and `js2py` (ES5 only; the page uses async/await). Builds from source; the project already has compiled deps. |
 | Driver for async? | QuickJS exposes `execute_pending_job`; drain until settled. |
 | Timers? | `setTimeout` is stubbed and never auto-run; the receipt stub resolves immediately, so `waitReceipt` does not need the real timer. |
-| Does running the page risk a network call? | No — `fetch` and the provider are stubs. |
+| Does running the page risk a network call? | No; `fetch` and the provider are stubs. |
 
 ## Acceptance criteria
 
@@ -90,9 +90,9 @@ Sources: `PRJ-exec` executable logic must be executed; `B5` suite stays green;
 
 | ID | Evidence | Result |
 | --- | --- | --- |
-| js-1..6 | `make test` | pass — 259 passed |
-| js-7 | mutation runs (mismatch, syntax) | pass — mismatch mutation failed js-3 and js-4; syntax mutation failed all six; restored |
-| suite-1 | `make test`, `make coverage` | pass — 259 passed, 1 skipped; 94% total; `paradex_page` 100% |
+| js-1..6 | `make test` | pass: 259 passed |
+| js-7 | mutation runs (mismatch, syntax) | pass: mismatch mutation failed js-3 and js-4; syntax mutation failed all six; restored |
+| suite-1 | `make test`, `make coverage` | pass: 259 passed, 1 skipped; 94% total; `paradex_page` 100% |
 
 ## Build log
 

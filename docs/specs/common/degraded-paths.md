@@ -62,12 +62,12 @@ Prefixes: `deg-api-*`, `deg-rb-*`, `deg-ibp-*`, `suite-1`.
 
 ## Test plan
 
-- `tests/paradex_cli/test_degraded_paths.py` — `deg-api-1`, `deg-api-2`, using
+- `tests/paradex_cli/test_degraded_paths.py` (`deg-api-1`, `deg-api-2`), using
   the `sdk` fixture; `FakeParadex.overrides` now accepts an exception value to
   raise (for the timeout).
-- `tests/rebalance_arb/test_degraded_paths.py` — `deg-rb-1`, monkeypatching the
+- `tests/quant/rebalance_arb/test_degraded_paths.py` (`deg-rb-1`), monkeypatching the
   constituents request.
-- `tests/ibp/test_degraded_paths.py` — `deg-ibp-1`, `deg-ibp-2`, with a small
+- `tests/quant/ibp/test_degraded_paths.py` (`deg-ibp-1`, `deg-ibp-2`), with a small
   fake `requests` response.
 - Offline; no new dependency; `ruff format`/`check`.
 
@@ -82,8 +82,8 @@ Prefixes: `deg-api-*`, `deg-rb-*`, `deg-ibp-*`, `suite-1`.
 
 | ID | Evidence | Result |
 | --- | --- | --- |
-| deg-api-1..2, deg-rb-1, deg-ibp-1..2 | `make test` | pass — 345 passed overall, 8 skipped |
-| suite-1 | `make test`, `make coverage` | pass — ibp coverage 69% → 79% |
+| deg-api-1..2, deg-rb-1, deg-ibp-1..2 | `make test` | pass: 345 passed overall, 8 skipped |
+| suite-1 | `make test`, `make coverage` | pass: ibp coverage 69% → 79% |
 
 ## Build log
 

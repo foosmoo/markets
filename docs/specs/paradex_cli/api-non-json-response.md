@@ -10,7 +10,7 @@
 
 `paradex_py` treats a 2xx response whose body is not JSON as "no content": its
 `HttpClient._handle_response` logs a warning and returns `None`. Commands then
-fail in our code with an unhelpful error — `AttributeError: 'NoneType' object
+fail in our code with an unhelpful error: `AttributeError: 'NoneType' object
 has no attribute 'get'` for the dict consumers, and a marshmallow
 `ValidationError` for `fetch_account_summary` (which schema-loads the `None`
 inside the SDK). The integration test `deg-2` pinned the intended behaviour and
@@ -36,7 +36,7 @@ body: the client our factories build should refuse a 2xx body it cannot parse.
 - Retrying, circuit-breaking or otherwise reworking the SDK's error handling.
 - Changing any command's success-path output.
 - Guarding 204/205, which legitimately carry no body.
-- A JSON body of literal `null` (still parses; still `None` downstream) — noted
+- A JSON body of literal `null` (still parses; still `None` downstream), noted
   as a residual edge, not handled.
 
 ## Open questions
@@ -45,7 +45,7 @@ body: the client our factories build should refuse a 2xx body it cannot parse.
 | --- | --- |
 | Layer? | The HTTP boundary, so it holds for every endpoint and for the schema-loaded `account` path, not just our dict consumers. |
 | Error type? | `ApiResponseError(ValueError)`; `main()` already catches `ValueError`. |
-| Error statuses? | Untouched — the guard only inspects 2xx, so a 500's message is still the SDK's. |
+| Error statuses? | Untouched; the guard only inspects 2xx, so a 500's message is still the SDK's. |
 | Empty 2xx body? | Also refused (it is not JSON); 204/205 are excluded. |
 
 ## Acceptance criteria
@@ -86,8 +86,8 @@ Prefixes: `resp-*`, `suite-1`.
 
 | ID | Evidence | Result |
 | --- | --- | --- |
-| resp-1..4 | `make test` | pass — 296 passed, 1 skipped |
-| suite-1 | `make test`, `make coverage` | pass — paradex coverage 95% |
+| resp-1..4 | `make test` | pass: 296 passed, 1 skipped |
+| suite-1 | `make test`, `make coverage` | pass: paradex coverage 95% |
 
 ## Build log
 

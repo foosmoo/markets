@@ -10,7 +10,7 @@
 
 The only live coverage is the Paradex order place/cancel test. The README calls
 the live layer out as the missing one, and the deposit flow in particular has
-never had an automated test — its first real run *was* the test. Extend the
+never had an automated test; its first real run *was* the test. Extend the
 opt-in, network-gated suite to the read-only paths of all three tools, under a
 single gate and a `make e2e` target, so a person can run the real thing on
 demand without touching the offline suite.
@@ -72,19 +72,19 @@ behaviour exercised; `X` elicited.
 
 ## Test plan
 
-- `tests/paradex_cli/test_paradex_live.py` — `live-2`, `live-3`; reuses the
+- `tests/paradex_cli/test_paradex_live.py`: `live-2`, `live-3`; reuses the
   stored testnet credential and skips if absent.
-- `tests/paradex_cli/test_paradex_e2e.py` — gate updated to accept the umbrella
+- `tests/paradex_cli/test_paradex_e2e.py`: gate updated to accept the umbrella
   env (its order write stays, `live-3`'s sibling).
-- `tests/ibp/test_ibp_live.py` — `live-4`.
-- `tests/rebalance_arb/test_rebalance_live.py` — `live-5`.
+- `tests/quant/ibp/test_ibp_live.py`: `live-4`.
+- `tests/quant/rebalance_arb/test_rebalance_live.py`: `live-5`.
 - `pytest.mark.e2e` on each; root and per-package `e2e` make targets.
 - No new dependency.
 
 ## Risks and deferred work
 
 - Live tests are subject to the services' availability and to testnet state
-  (e.g. a bridge at its cap makes `deposit check` report blocked — still a valid
+  (e.g. a bridge at its cap makes `deposit check` report blocked; still a valid
   result, asserted as such).
 - Yahoo/Wikipedia/Binance can change shape; a failure is the point of the layer.
 - The funded deposit remains manual; a runbook is a separate follow-up.
@@ -93,8 +93,8 @@ behaviour exercised; `X` elicited.
 
 | ID | Evidence | Result |
 | --- | --- | --- |
-| live-1 | `make test` | pass — 8 live tests skipped, offline suite unchanged |
-| live-2..5 | `make e2e` | pass — paradex 6 (order write + 5 read-only), rebalance 1, ibp 1 |
+| live-1 | `make test` | pass: 8 live tests skipped, offline suite unchanged |
+| live-2..5 | `make e2e` | pass: paradex 6 (order write + 5 read-only), rebalance 1, ibp 1 |
 | live-6 | `make -n e2e`, `make e2e` | pass |
 | suite-1 | `make test`, `make coverage` | pass |
 

@@ -11,7 +11,7 @@
 `deposit status` prints **"not mined"** for the two mainnet deposits that were
 credited days ago. Confirmed live: both txs are on Ethereum mainnet (block
 ~26,486,300) and `eth_getTransactionByHash` returns them, but the public RPC
-(`ethereum-rpc.publicnode.com`) returns **no receipt** for them — it keeps
+(`ethereum-rpc.publicnode.com`) returns **no receipt** for them; it keeps
 receipts only for recent blocks. `transaction_detail` treats a missing receipt as
 "not mined", so a node that cannot see an old receipt makes a confirmed deposit
 look unmined. That is the degraded-path failure `AGENTS.md` warns about: missing
@@ -54,7 +54,7 @@ Ethereum calls when the store has an L1 address.
 | --- | --- |
 | Is "no receipt" always "not mined"? | No. Providers prune old receipts; the tx can still be mined. |
 | Can we read status/logs without a receipt? | No. We can prove it is on chain from `blockNumber`, but not the outcome or the message nonce. Say so. |
-| Extra RPC call on the happy path? | No — the fallback only runs when the receipt is missing. |
+| Extra RPC call on the happy path? | No; the fallback only runs when the receipt is missing. |
 | Change the default L1 gating? | No; document the store fallback instead. |
 
 ## Acceptance criteria
@@ -100,7 +100,7 @@ Sources: `B3` error paths; `PRJ-degraded` degraded dependencies must be tested;
 - `test_paradex_l1.py`: `tx-1..5`, `conf-1..3` with a tiny fake RPC.
 - `test_paradex_cli.py`: `cli-1`, `doc-1` with the existing fakes.
 - Update `test_transaction_detail_reports_an_unmined_transaction` to the new
-  `state` shape — a rename, not a weakening; add the pending and pruned cases.
+  `state` shape (a rename, not a weakening); add the pending and pruned cases.
 - No network; no new dependencies.
 
 ## Risks and deferred work
@@ -117,9 +117,9 @@ Sources: `B3` error paths; `PRJ-degraded` degraded dependencies must be tested;
 
 | ID | Evidence | Result |
 | --- | --- | --- |
-| tx-1..5, conf-1..3, cli-1, doc-1 | `make test` | pass — 262 passed |
-| manual | live `deposit status` on mainnet | pass — the credited deposits now read `43412 (receipt unavailable)`, not "not mined" |
-| suite-1 | `make test`, `make coverage` | pass — 262 passed, 1 skipped; 94% total; `paradex_l1` 100% |
+| tx-1..5, conf-1..3, cli-1, doc-1 | `make test` | pass: 262 passed |
+| manual | live `deposit status` on mainnet | pass: the credited deposits now read `43412 (receipt unavailable)`, not "not mined" |
+| suite-1 | `make test`, `make coverage` | pass: 262 passed, 1 skipped; 94% total; `paradex_l1` 100% |
 
 ## Build log
 
@@ -129,7 +129,7 @@ Sources: `B3` error paths; `PRJ-degraded` degraded dependencies must be tested;
 - Build: `transaction_detail` states test-first (`tx-1..5`), then `_confirmations`
   (`conf-1..3`), then the CLI-level pruned-receipt case (`cli-1`), then the docs.
   The old "unmined transaction" assertion was rewritten to the new `state` shape
-  and the pending/pruned cases were added — a rename, not a weakening.
+  and the pending/pruned cases were added (a rename, not a weakening).
 - The same PR carries the doc-accuracy housekeeping requested alongside the fix:
   `AGENTS.md` no longer calls the CLI read-only; the README's guard list now
   names the order writes; "every testnet book is empty" is corrected to

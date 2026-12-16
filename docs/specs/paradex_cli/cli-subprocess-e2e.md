@@ -69,10 +69,10 @@ Prefixes: `sub-*`, `suite-1`.
 
 ## Test plan
 
-- `tests/paradex_cli/fakes.py` — payloads, `FakeParadex` (MockTransport) and
+- `tests/paradex_cli/fakes.py`: payloads, `FakeParadex` (MockTransport) and
   `FakeServer` (stdlib HTTP), extracted from `conftest.py`.
-- `tests/paradex_cli/test_cli_subprocess.py` — `sub-1..5` via `subprocess`.
-- `tests/support/sitecustomize.py` — the test-only redirect.
+- `tests/paradex_cli/test_cli_subprocess.py`: `sub-1..5` via `subprocess`.
+- `tests/support/sitecustomize.py`: the test-only redirect.
 - No new dependency; offline; `ruff format`/`check`.
 
 ## Risks and deferred work
@@ -88,9 +88,9 @@ Prefixes: `sub-*`, `suite-1`.
 
 | ID | Evidence | Result |
 | --- | --- | --- |
-| sub-1..5 | `make test` | pass — 301 passed, 6 skipped |
-| sub-6 | review, no production override | pass — no base-URL env var in `src/`; the redirect is `tests/support/sitecustomize.py` |
-| suite-1 | `make test`, `make coverage` | pass — paradex coverage 95% |
+| sub-1..5 | `make test` | pass: 301 passed, 6 skipped |
+| sub-6 | review, no production override | pass: no base-URL env var in `src/`; the redirect is `tests/support/sitecustomize.py` |
+| suite-1 | `make test`, `make coverage` | pass: paradex coverage 95% |
 
 ## Build log
 
