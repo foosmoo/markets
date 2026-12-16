@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import sys
 from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
@@ -490,6 +491,19 @@ def cmd_deposit_watch(ctx: Context, args: argparse.Namespace) -> Output:
             or str(summary.status) != str(reference_summary.status)
         )
 
+    def progress(note: str | None = None) -> None:
+        elapsed = max(0, int(c._time() - started))
+        seen = (
+            ", ".join(f"{k}:{v}" for k, v in sorted(latest_statuses.items()))
+            or "no deposit record seen"
+        )
+        detail = note or f"seen: {seen}"
+        print(
+            f"watching for L2 credit... attempt {attempts}, {elapsed}s/{args.watch_timeout:g}s ({detail})",
+            file=sys.stderr,
+            flush=True,
+        )
+
     while True:
         sizes, summary, completed = state
         if arrived(sizes, summary, completed):
@@ -497,16 +511,18 @@ def cmd_deposit_watch(ctx: Context, args: argparse.Namespace) -> Output:
             break
         if c._time() - started + args.interval > args.watch_timeout:
             break
+        progress()
         c._sleep(args.interval)
         attempts += 1
         try:
             state = snapshot()
             errors = 0
             latest_statuses = dict(_deposit_statuses(api, args.limit))
-        except httpx.HTTPError:
+        except httpx.HTTPError as exc:
             errors += 1
             if errors >= MAX_TRANSIENT_ERRORS:
                 raise
+            progress(f"transient error {errors}/{MAX_TRANSIENT_ERRORS}: {exc}")
             continue
 
     sizes, summary, _ = state

@@ -1159,8 +1159,10 @@ def test_deposit_watch_ignores_preexisting_completed_deposit(monkeypatch, ctx):
     assert "already credited" not in out.message
 
 
-def test_deposit_watch_detects_new_completed_deposit_on_repeat_run(monkeypatch, ctx):
-    """ISS-9: a new completed transfer ID resolves the watch even without status change."""
+def test_deposit_watch_detects_new_completed_deposit_on_repeat_run(
+    monkeypatch, ctx, capsys
+):
+    """ISS-9/ISS-10: detect new completed ID and emit stderr polling progress."""
     store_credentials(ctx)
 
     class RepeatDepositApi(FakeApi):
@@ -1193,9 +1195,11 @@ def test_deposit_watch_detects_new_completed_deposit_on_repeat_run(monkeypatch, 
         ctx, SimpleNamespace(watch_timeout=30, interval=1, limit=5)
     )
 
+    err = capsys.readouterr().err
     assert out.exit_code == 0
     assert out.data["landed"] is True
     assert out.data["balances_after"] == {"ETH": "0.0011"}
+    assert "watching for L2 credit... attempt 1" in err
 
 
 def test_deposit_status_can_show_the_l1_wallet(monkeypatch, ctx):
