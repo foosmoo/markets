@@ -74,6 +74,22 @@ def fmt_num(value: Any, digits: int = 4) -> str:
         return str(value)
 
 
+def fmt_exact(value: Any) -> str:
+    """Format a numeric string without rounding away significant decimals."""
+    if value is None or value == "":
+        return "-"
+    from decimal import Decimal, InvalidOperation
+
+    try:
+        dec = Decimal(str(value).strip())
+    except InvalidOperation, ValueError:
+        return str(value)
+    text = f"{dec:,f}"
+    if "." in text:
+        text = text.rstrip("0").rstrip(".")
+    return text
+
+
 def fmt_pct(value: Any, digits: int = 2) -> str:
     if value is None or value == "":
         return "-"

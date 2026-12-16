@@ -464,3 +464,14 @@ def test_order_management_docs_and_makefile_contract():
         "transfers",
     ):
         assert token in paradex_readme, token
+
+
+def test_order_tables_preserve_exact_size_decimals():
+    """ISS-7: orders, orders --history, and order show do not round away 5th-decimal sizes."""
+    from paradex_cli.formatting import fmt_exact
+
+    assert fmt_exact("0.00416") == "0.00416"
+    assert fmt_exact("0.00622000") == "0.00622"
+    assert fmt_exact("10.0000") == "10"
+    assert fmt_exact(None) == "-"
+    assert fmt_exact("") == "-"

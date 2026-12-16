@@ -16,6 +16,7 @@ The package lives in `src/paradex_cli/` and its tests live in `tests/paradex_cli
 
 ```bash
 make -C src/paradex_cli account
+make -C src/paradex_cli subkeys
 make -C src/paradex_cli options UNDERLYING=BTC MAX_DTE=30
 make -C src/paradex_cli option SYMBOL=BTC-USD-11DEC26-55000-C
 make -C src/paradex_cli order-plan MARKET=BTC-USD-PERP SIDE=buy SIZE=0.001 PRICE=mark

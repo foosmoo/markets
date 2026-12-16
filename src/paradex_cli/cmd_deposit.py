@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import sys
 from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
@@ -471,7 +472,7 @@ def cmd_deposit_watch(ctx: Context, args: argparse.Namespace) -> Output:
         return _balance_sizes(balances), summary, _completed_deposits(transfers)
 
     reference = snapshot()
-    reference_sizes, reference_summary, _ = reference
+    reference_sizes, reference_summary, reference_completed = reference
     started = c._time()
     attempts = 1
     errors = 0
@@ -480,39 +481,49 @@ def cmd_deposit_watch(ctx: Context, args: argparse.Namespace) -> Output:
     landed = False
 
     def arrived(sizes: dict[str, Decimal], summary: Any, completed: set[str]) -> bool:
-        # Any balance moving, a completed deposit, or the account deploying
+        # Any balance moving, a newly completed deposit, or the account deploying
         # (UNSPECIFIED -> ACTIVE) all count: restricting this to USDC would miss
-        # an ETH credit and a bare deployment.
+        # an ETH credit and a bare deployment, while ignoring pre-existing
+        # completed IDs avoids falsely reporting a repeat deposit as landed.
         return (
             sizes != reference_sizes
-            or bool(completed)
+            or bool(completed - reference_completed)
             or str(summary.status) != str(reference_summary.status)
         )
 
-    # A watch started after the credit landed finds nothing moving; say so
-    # rather than reporting "ACTIVE -> ACTIVE, unchanged" as if nothing happened.
-    already = arrived(*reference)
-    while not already:
+    def progress(note: str | None = None) -> None:
+        elapsed = max(0, int(c._time() - started))
+        seen = (
+            ", ".join(f"{k}:{v}" for k, v in sorted(latest_statuses.items()))
+            or "no deposit record seen"
+        )
+        detail = note or f"seen: {seen}"
+        print(
+            f"watching for L2 credit... attempt {attempts}, {elapsed}s/{args.watch_timeout:g}s ({detail})",
+            file=sys.stderr,
+            flush=True,
+        )
+
+    while True:
         sizes, summary, completed = state
         if arrived(sizes, summary, completed):
             landed = True
             break
         if c._time() - started + args.interval > args.watch_timeout:
             break
+        progress()
         c._sleep(args.interval)
         attempts += 1
         try:
             state = snapshot()
             errors = 0
             latest_statuses = dict(_deposit_statuses(api, args.limit))
-        except httpx.HTTPError:
+        except httpx.HTTPError as exc:
             errors += 1
             if errors >= MAX_TRANSIENT_ERRORS:
                 raise
+            progress(f"transient error {errors}/{MAX_TRANSIENT_ERRORS}: {exc}")
             continue
-
-    if already and not landed:
-        landed = True
 
     sizes, summary, _ = state
     data = {
@@ -550,8 +561,6 @@ def cmd_deposit_watch(ctx: Context, args: argparse.Namespace) -> Output:
             lines.append(f"balance        {token} {before} -> {after}")
     else:
         lines.append("balance        unchanged")
-    if already:
-        lines.append("note           already credited before the watch started")
     lines.append(f"elapsed        ~{c._time() - started:.0f}s")
     return Output(data=data, message="\n".join(lines))
 
@@ -565,6 +574,7 @@ def cmd_deposit_check(ctx: Context, args: argparse.Namespace) -> Output:
 
     checks: list[BridgeHealth] = []
     chain_id: int | None = None
+    l1_address = _resolve_l1_address(ctx, args.l1_address)
     with c.EthRpc(rpc_url, ctx.timeout) as rpc:
         chain_id = rpc.chain_id()
         expected = int(str(getattr(config, "l1_chain_id", "1")))
@@ -583,7 +593,7 @@ def cmd_deposit_check(ctx: Context, args: argparse.Namespace) -> Output:
                     rpc,
                     token,
                     amount=amount,
-                    sender=_resolve_l1_address(ctx, args.l1_address),
+                    sender=l1_address,
                     blocks=args.blocks,
                     head=head,
                     paraclear=getattr(config, "paraclear_address", None),
@@ -605,7 +615,7 @@ def cmd_deposit_check(ctx: Context, args: argparse.Namespace) -> Output:
     )
     lines = [
         f"network        chain {chain_id} via {rpc_url}",
-        f"l1 wallet      {args.l1_address or 'not given (simulations skipped)'}",
+        f"l1 wallet      {l1_address or 'not given (simulations skipped)'}",
         f"probing        {args.usdc_amount} USDC and {args.eth_amount} ETH, {args.blocks:,} blocks back",
         "",
         format_table(

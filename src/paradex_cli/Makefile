@@ -35,7 +35,9 @@ define run
 	@$(1)
 endef
 
-.PHONY: help help-commands test coverage coverage-html e2e run cli auth auth-check auth-migrate markets summary bbo orderbook klines system \
+.PHONY: help help-commands test coverage coverage-html e2e run cli auth auth-check auth-set auth-migrate \
+        subkeys subkey-list subkey-show subkey-create subkey-rename subkey-cidrs subkey-revoke subkey-use \
+        markets summary bbo orderbook klines system \
         account balances positions orders fills funding transfers options option \
         order-plan order-place order-modify order-show order-cancel order-cancel-all \
         deposit-check deposit-plan deposit-page deposit-status deposit-watch
@@ -54,7 +56,15 @@ help:
 	@echo "CLI targets (PARADEX_ENV defaults to testnet; override with PARADEX_ENV=mainnet):"
 	@echo "  cli ARGS=\"options list --underlying BTC\"      any invocation"
 	@echo "  auth | auth-check                              credentials, optionally verified"
-	@echo "  auth-migrate [DRY_RUN=1]                       rename a v1 store to mainnet"
+	@echo "  auth-set L2=0x... [L1=0x...] [SUBKEY=1] [CHECK=1]"
+	@echo "  auth-migrate [DRY_RUN=1]                       upgrade a v1 or v2 store to OS keyring (v3)"
+	@echo "  subkeys [WITH_REVOKED=1]                       list registered subkeys"
+	@echo "  subkey-show PUBKEY=0x...                       show one subkey"
+	@echo "  subkey-create NAME=label [CIDR=...] [USE=1] [SCRUB_MAIN=1] [ALLOW_MAINNET=1]"
+	@echo "  subkey-rename PUBKEY=0x... NAME=label [ALLOW_MAINNET=1]"
+	@echo "  subkey-cidrs PUBKEY=0x... (CIDR=... | CLEAR=1) [ALLOW_MAINNET=1]"
+	@echo "  subkey-revoke PUBKEY=0x... [ALLOW_MAINNET=1]"
+	@echo "  subkey-use (PUBKEY=0x... | MAIN=1)             switch active local signing key"
 	@echo "  markets [MARKET=SYM] [KIND=PERP] [BASE=BTC,ETH] [LIMIT=N]"
 	@echo "  summary [MARKET=ALL] [KIND=PERP] [BASE=BTC] [LIMIT=N]"
 	@echo "  bbo MARKET=SYM"
@@ -72,7 +82,7 @@ help:
 	@echo "  options [UNDERLYING=BTC,ETH] [TYPE=C,P] [EXPIRY=YYYY-MM-DD]"
 	@echo "          [MIN_DTE=N] [MAX_DTE=N] [STRIKE=MIN-MAX] [SORT=expiry] [LIMIT=N]"
 	@echo "  option SYMBOL=BTC-USD-11DEC26-55000-C"
-	@echo "  deposit-check [L1=0x...] [BLOCKS=N]"
+	@echo "  deposit-check [L1=0x...] [BLOCKS=N] [ASSET=auto|usdc|eth]"
 	@echo "  deposit-plan AMOUNT=N [ASSET=eth] [ALLOWANCE=N] [L1=0x...]"
 	@echo "  deposit-page AMOUNT=N [ASSET=eth] [ALLOWANCE=N] [PORT=N] [NO_OPEN=1] [ALLOW_MAINNET=1]"
 	@echo "  deposit-status [L1=0x...] [LIMIT=N]"
@@ -106,8 +116,41 @@ auth:
 auth-check:
 	$(call run,$(CLI) auth status --check)
 
+auth-set:
+	@test -n "$(L2)" || { echo 'usage: make auth-set L2=0x... [L1=0x...] [SUBKEY=1] [CHECK=1]'; exit 1; }
+	$(call run,$(CLI) auth set --address $(L2)$(L1FLAG)$(if $(SUBKEY), --subkey)$(if $(CHECK), --check))
+
 auth-migrate:
 	$(call run,$(CLI) auth migrate$(if $(DRY_RUN), --dry-run))
+
+subkeys:
+	$(call run,$(CLI) auth subkey list$(if $(WITH_REVOKED), --with-revoked))
+
+subkey-list: subkeys
+
+subkey-show:
+	@test -n "$(PUBKEY)" || { echo 'usage: make subkey-show PUBKEY=0x...'; exit 1; }
+	$(call run,$(CLI) auth subkey show $(PUBKEY))
+
+subkey-create:
+	@test -n "$(NAME)" || { echo 'usage: make subkey-create NAME=label [CIDR=...] [USE=1] [SCRUB_MAIN=1] [ALLOW_MAINNET=1]'; exit 1; }
+	$(call run,$(CLI) auth subkey create --name "$(NAME)"$(if $(CIDR), --cidr $(CIDR))$(if $(USE), --use)$(if $(SCRUB_MAIN), --scrub-main)$(if $(ALLOW_MAINNET), --allow-mainnet))
+
+subkey-rename:
+	@[ -n "$(PUBKEY)" ] && [ -n "$(NAME)" ] || { echo 'usage: make subkey-rename PUBKEY=0x... NAME=label [ALLOW_MAINNET=1]'; exit 1; }
+	$(call run,$(CLI) auth subkey rename $(PUBKEY) --name "$(NAME)"$(if $(ALLOW_MAINNET), --allow-mainnet))
+
+subkey-cidrs:
+	@[ -n "$(PUBKEY)" ] && { [ -n "$(CIDR)" ] || [ -n "$(CLEAR)" ]; } || { echo 'usage: make subkey-cidrs PUBKEY=0x... (CIDR=... | CLEAR=1) [ALLOW_MAINNET=1]'; exit 1; }
+	$(call run,$(CLI) auth subkey cidrs $(PUBKEY)$(if $(CIDR), --cidr $(CIDR))$(if $(CLEAR), --clear)$(if $(ALLOW_MAINNET), --allow-mainnet))
+
+subkey-revoke:
+	@test -n "$(PUBKEY)" || { echo 'usage: make subkey-revoke PUBKEY=0x... [ALLOW_MAINNET=1]'; exit 1; }
+	$(call run,$(CLI) auth subkey revoke $(PUBKEY)$(if $(ALLOW_MAINNET), --allow-mainnet))
+
+subkey-use:
+	@[ -n "$(PUBKEY)" ] || [ -n "$(MAIN)" ] || { echo 'usage: make subkey-use (PUBKEY=0x... | MAIN=1)'; exit 1; }
+	$(call run,$(CLI) auth subkey use$(if $(PUBKEY), --public-key $(PUBKEY))$(if $(MAIN), --main))
 
 markets:
 	$(call run,$(CLI) markets$(if $(MARKET), --market $(MARKET))$(if $(KIND), --kind $(KIND))$(if $(BASE), --base $(BASE))$(if $(LIMIT), --limit $(LIMIT)))
@@ -182,7 +225,7 @@ option:
 	$(call run,$(CLI) options show $(SYMBOL))
 
 deposit-check:
-	$(call run,$(CLI) deposit check$(L1FLAG)$(if $(BLOCKS), --blocks $(BLOCKS)))
+	$(call run,$(CLI) deposit check$(L1FLAG)$(if $(BLOCKS), --blocks $(BLOCKS))$(if $(ASSET), --asset $(ASSET)))
 
 deposit-plan:
 	@test -n "$(AMOUNT)" || { echo 'usage: make deposit-plan AMOUNT=N [ASSET=eth] [ALLOWANCE=N] [L1=0x...]'; exit 1; }

@@ -1129,15 +1129,16 @@ def test_deposit_watch_ignores_a_pending_deposit(monkeypatch, ctx):
     assert "AVAILABLE" in out.message
 
 
-def test_deposit_watch_reports_a_deposit_that_already_landed(monkeypatch, ctx):
+def test_deposit_watch_ignores_preexisting_completed_deposit(monkeypatch, ctx):
+    """ISS-9: an old COMPLETED deposit must not short-circuit watching a new one."""
     store_credentials(ctx)
 
-    class LandedApi(FakeApi):
+    class PreexistingApi(FakeApi):
         def fetch_account_summary(self):
             return SimpleNamespace(account="0xabc", status="ACTIVE")
 
         def fetch_balances(self):
-            return {"results": [{"token": "USDC", "size": "250"}]}
+            return {"results": [{"token": "ETH", "size": "0.001"}]}
 
         def fetch_transfers(self, params=None):
             return {"results": [{"id": "t1", "kind": "DEPOSIT", "status": "COMPLETED"}]}
@@ -1146,17 +1147,59 @@ def test_deposit_watch_reports_a_deposit_that_already_landed(monkeypatch, ctx):
     monkeypatch.setattr(
         cli,
         "make_authenticated_client",
-        lambda env, cred, timeout: FakeClient(LandedApi()),
+        lambda env, cred, timeout: FakeClient(PreexistingApi()),
+    )
+
+    out = cli.cmd_deposit_watch(
+        ctx, SimpleNamespace(watch_timeout=0, interval=1, limit=5)
+    )
+
+    assert out.exit_code == 1
+    assert out.data["landed"] is False
+    assert "already credited" not in out.message
+
+
+def test_deposit_watch_detects_new_completed_deposit_on_repeat_run(
+    monkeypatch, ctx, capsys
+):
+    """ISS-9/ISS-10: detect new completed ID and emit stderr polling progress."""
+    store_credentials(ctx)
+
+    class RepeatDepositApi(FakeApi):
+        def __init__(self):
+            self.calls = 0
+
+        def fetch_account_summary(self):
+            return SimpleNamespace(account="0xabc", status="ACTIVE")
+
+        def fetch_balances(self):
+            size = "0.0011" if self.calls >= 2 else "0.001"
+            return {"results": [{"token": "ETH", "size": size}]}
+
+        def fetch_transfers(self, params=None):
+            self.calls += 1
+            rows = [{"id": "t1", "kind": "DEPOSIT", "status": "COMPLETED"}]
+            if self.calls >= 2:
+                rows.insert(0, {"id": "t2", "kind": "DEPOSIT", "status": "COMPLETED"})
+            return {"results": rows}
+
+    api = RepeatDepositApi()
+    monkeypatch.setattr(cli, "_sleep", lambda _seconds: None)
+    monkeypatch.setattr(
+        cli,
+        "make_authenticated_client",
+        lambda env, cred, timeout: FakeClient(api),
     )
 
     out = cli.cmd_deposit_watch(
         ctx, SimpleNamespace(watch_timeout=30, interval=1, limit=5)
     )
 
+    err = capsys.readouterr().err
     assert out.exit_code == 0
     assert out.data["landed"] is True
-    assert out.data["balances_after"] == {"USDC": "250"}
-    assert "already credited before the watch started" in out.message
+    assert out.data["balances_after"] == {"ETH": "0.0011"}
+    assert "watching for L2 credit... attempt 1" in err
 
 
 def test_deposit_status_can_show_the_l1_wallet(monkeypatch, ctx):
@@ -2800,3 +2843,102 @@ def test_keyring_docs_and_spec_follow_contract():
     assert "markets.paradex" in paradex_readme
     assert "stored in plaintext" not in paradex_readme
     assert "sits in plaintext" not in paradex_readme
+
+
+def test_deposit_check_prints_stored_l1_address_in_header(
+    tmp_path, monkeypatch, capsys
+):
+    """ISS-3: deposit check header reports the resolved stored L1 wallet, not 'not given'."""
+    path = tmp_path / "credentials.json"
+    stored_l1 = "0x0F2598F9Ba9a44A5782cA23B6b15A2535C9Cb218"
+    creds.save_credential(
+        path,
+        "testnet",
+        creds.Credential(
+            l2_address="0x123", l2_private_key="0x456", l1_address=stored_l1
+        ),
+    )
+
+    class _Cfg:
+        l1_chain_id = "11155111"
+        paraclear_address = "0x1"
+        bridged_tokens = []
+
+    class _Api:
+        def fetch_system_config(self):
+            return _Cfg()
+
+    class _Client:
+        api_client = _Api()
+
+    class _Rpc:
+        def __init__(self, url, timeout):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def chain_id(self):
+            return 11155111
+
+        def block_number(self):
+            return 100
+
+    seen_senders: list[str | None] = []
+
+    def _fake_health(rpc, token, *, amount, sender, blocks, head, paraclear):
+        seen_senders.append(sender)
+        return BridgeHealth(
+            symbol=token.symbol,
+            address=token.bridge,
+            has_code=True,
+            identity="TestBridge",
+            amount=amount,
+            held_raw=0,
+            held_display="0",
+            cap_raw=None,
+            cap_display="unlimited",
+            over_cap=False,
+            simulation="ok",
+            deposit_events=0,
+            scanned_blocks=blocks,
+        )
+
+    from paradex_cli.bridge import BridgeHealth
+    from paradex_cli.deposit import BridgeToken
+
+    monkeypatch.setattr(cli, "make_public_client", lambda env, timeout: _Client())
+    monkeypatch.setattr(cli, "EthRpc", _Rpc)
+    monkeypatch.setattr(cli, "bridge_health", _fake_health)
+    monkeypatch.setattr(
+        "paradex_cli.cmd_deposit.bridge_tokens",
+        lambda cfg: {
+            "ETH": BridgeToken(
+                symbol="ETH",
+                token="0x0",
+                bridge="0x2",
+                decimals=18,
+            )
+        },
+    )
+
+    rc = cli.main(
+        [
+            "--env",
+            "testnet",
+            "--credentials",
+            str(path),
+            "deposit",
+            "check",
+            "--asset",
+            "eth",
+        ]
+    )
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert seen_senders == [stored_l1]
+    assert stored_l1 in out
+    assert "not given" not in out

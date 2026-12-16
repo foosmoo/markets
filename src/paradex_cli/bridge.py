@@ -33,6 +33,8 @@ DEFAULT_PROBE_AMOUNT_ETH = "0.001"
 DEFAULT_SCAN_BLOCKS = 5000
 _LOG_CHUNK = 2000
 GAS_BUFFER_WEI = 500_000_000_000_000  # 0.0005 ETH, headroom for gas on the probe
+# Bridges configured with uint256::MAX effectively have no deposit cap.
+_UNLIMITED_CAP_THRESHOLD = 2**255
 
 # Both bridges' isValidL2Address accepts 0x1; the probe only cares that the
 # call itself is accepted, so the recipient does not matter.
@@ -275,9 +277,13 @@ def bridge_health(
             None
             if cap_raw is None
             else (
-                f"{cap_raw / 10**18:,.4f} ETH"
-                if token.native
-                else f"{cap_raw / 10**decimals:,.2f} {token.symbol}"
+                "unlimited"
+                if cap_raw >= _UNLIMITED_CAP_THRESHOLD
+                else (
+                    f"{cap_raw / 10**18:,.4f} ETH"
+                    if token.native
+                    else f"{cap_raw / 10**decimals:,.2f} {token.symbol}"
+                )
             )
         ),
         over_cap=over_cap,
