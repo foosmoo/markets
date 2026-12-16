@@ -1129,15 +1129,16 @@ def test_deposit_watch_ignores_a_pending_deposit(monkeypatch, ctx):
     assert "AVAILABLE" in out.message
 
 
-def test_deposit_watch_reports_a_deposit_that_already_landed(monkeypatch, ctx):
+def test_deposit_watch_ignores_preexisting_completed_deposit(monkeypatch, ctx):
+    """ISS-9: an old COMPLETED deposit must not short-circuit watching a new one."""
     store_credentials(ctx)
 
-    class LandedApi(FakeApi):
+    class PreexistingApi(FakeApi):
         def fetch_account_summary(self):
             return SimpleNamespace(account="0xabc", status="ACTIVE")
 
         def fetch_balances(self):
-            return {"results": [{"token": "USDC", "size": "250"}]}
+            return {"results": [{"token": "ETH", "size": "0.001"}]}
 
         def fetch_transfers(self, params=None):
             return {"results": [{"id": "t1", "kind": "DEPOSIT", "status": "COMPLETED"}]}
@@ -1146,7 +1147,46 @@ def test_deposit_watch_reports_a_deposit_that_already_landed(monkeypatch, ctx):
     monkeypatch.setattr(
         cli,
         "make_authenticated_client",
-        lambda env, cred, timeout: FakeClient(LandedApi()),
+        lambda env, cred, timeout: FakeClient(PreexistingApi()),
+    )
+
+    out = cli.cmd_deposit_watch(
+        ctx, SimpleNamespace(watch_timeout=0, interval=1, limit=5)
+    )
+
+    assert out.exit_code == 1
+    assert out.data["landed"] is False
+    assert "already credited" not in out.message
+
+
+def test_deposit_watch_detects_new_completed_deposit_on_repeat_run(monkeypatch, ctx):
+    """ISS-9: a new completed transfer ID resolves the watch even without status change."""
+    store_credentials(ctx)
+
+    class RepeatDepositApi(FakeApi):
+        def __init__(self):
+            self.calls = 0
+
+        def fetch_account_summary(self):
+            return SimpleNamespace(account="0xabc", status="ACTIVE")
+
+        def fetch_balances(self):
+            size = "0.0011" if self.calls >= 2 else "0.001"
+            return {"results": [{"token": "ETH", "size": size}]}
+
+        def fetch_transfers(self, params=None):
+            self.calls += 1
+            rows = [{"id": "t1", "kind": "DEPOSIT", "status": "COMPLETED"}]
+            if self.calls >= 2:
+                rows.insert(0, {"id": "t2", "kind": "DEPOSIT", "status": "COMPLETED"})
+            return {"results": rows}
+
+    api = RepeatDepositApi()
+    monkeypatch.setattr(cli, "_sleep", lambda _seconds: None)
+    monkeypatch.setattr(
+        cli,
+        "make_authenticated_client",
+        lambda env, cred, timeout: FakeClient(api),
     )
 
     out = cli.cmd_deposit_watch(
@@ -1155,8 +1195,7 @@ def test_deposit_watch_reports_a_deposit_that_already_landed(monkeypatch, ctx):
 
     assert out.exit_code == 0
     assert out.data["landed"] is True
-    assert out.data["balances_after"] == {"USDC": "250"}
-    assert "already credited before the watch started" in out.message
+    assert out.data["balances_after"] == {"ETH": "0.0011"}
 
 
 def test_deposit_status_can_show_the_l1_wallet(monkeypatch, ctx):

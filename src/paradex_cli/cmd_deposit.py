@@ -471,7 +471,7 @@ def cmd_deposit_watch(ctx: Context, args: argparse.Namespace) -> Output:
         return _balance_sizes(balances), summary, _completed_deposits(transfers)
 
     reference = snapshot()
-    reference_sizes, reference_summary, _ = reference
+    reference_sizes, reference_summary, reference_completed = reference
     started = c._time()
     attempts = 1
     errors = 0
@@ -480,19 +480,17 @@ def cmd_deposit_watch(ctx: Context, args: argparse.Namespace) -> Output:
     landed = False
 
     def arrived(sizes: dict[str, Decimal], summary: Any, completed: set[str]) -> bool:
-        # Any balance moving, a completed deposit, or the account deploying
+        # Any balance moving, a newly completed deposit, or the account deploying
         # (UNSPECIFIED -> ACTIVE) all count: restricting this to USDC would miss
-        # an ETH credit and a bare deployment.
+        # an ETH credit and a bare deployment, while ignoring pre-existing
+        # completed IDs avoids falsely reporting a repeat deposit as landed.
         return (
             sizes != reference_sizes
-            or bool(completed)
+            or bool(completed - reference_completed)
             or str(summary.status) != str(reference_summary.status)
         )
 
-    # A watch started after the credit landed finds nothing moving; say so
-    # rather than reporting "ACTIVE -> ACTIVE, unchanged" as if nothing happened.
-    already = arrived(*reference)
-    while not already:
+    while True:
         sizes, summary, completed = state
         if arrived(sizes, summary, completed):
             landed = True
@@ -510,9 +508,6 @@ def cmd_deposit_watch(ctx: Context, args: argparse.Namespace) -> Output:
             if errors >= MAX_TRANSIENT_ERRORS:
                 raise
             continue
-
-    if already and not landed:
-        landed = True
 
     sizes, summary, _ = state
     data = {
@@ -550,8 +545,6 @@ def cmd_deposit_watch(ctx: Context, args: argparse.Namespace) -> Output:
             lines.append(f"balance        {token} {before} -> {after}")
     else:
         lines.append("balance        unchanged")
-    if already:
-        lines.append("note           already credited before the watch started")
     lines.append(f"elapsed        ~{c._time() - started:.0f}s")
     return Output(data=data, message="\n".join(lines))
 
