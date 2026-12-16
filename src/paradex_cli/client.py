@@ -10,7 +10,7 @@ from dataclasses import asdict, is_dataclass
 from typing import Any, cast
 
 import httpx
-from paradex_py import ParadexL2
+from paradex_py import ParadexL2, ParadexSubkey
 from paradex_py.account.utils import private_to_stark_key
 from paradex_py.api.api_client import ParadexApiClient
 from paradex_py.environment import Environment
@@ -52,7 +52,11 @@ class _JsonGuardClient(httpx.Client):
 
     def request(self, method: str, url: str, **kwargs: Any) -> httpx.Response:
         response = super().request(method, url, **kwargs)
-        if response.is_success and response.status_code not in (204, 205):
+        if (
+            response.is_success
+            and response.status_code not in (204, 205)
+            and not (response.status_code == 201 and not response.content)
+        ):
             try:
                 response.json()
             except ValueError as exc:
@@ -78,7 +82,8 @@ def make_authenticated_client(
     timeout: float = DEFAULT_TIMEOUT,
 ) -> ParadexL2:
     """Build an L2-key client with a REST connection and no websocket machinery."""
-    return ParadexL2(
+    client_cls = ParadexSubkey if credential.is_subkey else ParadexL2
+    return client_cls(
         env=sdk_env(env),
         l2_private_key=credential.l2_private_key,
         l2_address=credential.l2_address,
@@ -96,6 +101,8 @@ def key_kind(client: Any, credential: Credential) -> str:
     lookup failure yields ``unknown`` rather than blocking a write, and no key
     material is ever printed.
     """
+    if credential.is_subkey or isinstance(client, ParadexSubkey):
+        return "subkey"
     try:
         public_key = private_to_stark_key(int(credential.l2_private_key, 16))
         api = getattr(client, "api_client", client)

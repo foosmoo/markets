@@ -14,16 +14,16 @@ client is meant to be used. It complements the automated layers:
 There is **no testnet**: everything here hits the real TradingView account. The
 one step that cannot be automated is approving the OAuth login in the browser.
 
-> **Call budget.** Every tool call counts against your TradingView plan —
+> **Call budget.** Every tool call counts against your TradingView plan:
 > 10/day (Essential/legacy), 20 (Plus), 50 (Premium), 500 (Ultimate), or 500/day
 > with the AI add-on. The full journey is ~11 calls, which is over an Essential
 > budget; on Premium's 50 it leaves room for real work. The **smoke variant**
-> below is ~4. Prefer fewer `--json` invocations — each is another call.
+> below is ~4. Prefer fewer `--json` invocations, as each is another call.
 >
 > The `x-ratelimit-limit` / `x-ratelimit-remaining` response headers are a
 > short-window request counter, **not** the daily quota (`remaining` recovers
 > within a session), so track your own call count. Premium also lists separate
-> AI quotas — 250 AI screener scans and 200 AI alert generations — and whether
+> AI quotas (250 AI screener scans and 200 AI alert generations), and whether
 > MCP screener and alert calls draw on those or on the 50 MCP requests is not
 > yet verified.
 
@@ -53,7 +53,7 @@ make -C src/clients/tvc test      # 26 passed, 1 skipped, no network
 
 Expected: the authorization URL is printed (and your browser opens); after you
 click **Allow**, the terminal prints `logged in to https://mcp.tradingview.com/mcp`.
-If no browser opens, open the printed URL yourself on the same machine — the
+If no browser opens, open the printed URL yourself on the same machine: the
 redirect returns to a loopback port the CLI is listening on.
 
 ```bash
@@ -93,8 +93,8 @@ server" on every call, so prefer the prefixed name when using `call`.
 MARKETS_E2E=1 make -C src/clients/tvc e2e
 ```
 
-That exercises the whole path — auth, discovery, a wrapped tool, and the gated
-live test — inside an Essential-sized budget.
+That exercises the whole path (auth, discovery, a wrapped tool, and the gated
+live test) inside an Essential-sized budget.
 
 ## 5. Full journey (~11 calls)
 
@@ -112,7 +112,7 @@ Each line should print a table (a `total:` line then rows for the screener). Add
 `--json` before the subcommand to see the raw payload for one of them. A tool
 that fails answers `{"error": …, "success": false}` inside an otherwise
 successful MCP result; the CLI prints `error: …` and exits non-zero. The screener
-needs a filter, a preset or a symbolset — the wrapper checks that locally rather
+needs a filter, a preset or a symbolset; the wrapper checks that locally rather
 than spending a call on a rejection.
 
 ## 6. Negative paths (1–2 calls)
@@ -160,18 +160,18 @@ names the winner, and a configuration older than 90 days is flagged so the plan
 numbers get re-checked. Without a terminal, pass `--plan` (with optional `--ai`
 and `--daily-cap`) instead of answering the prompts.
 
-`budget usage` counts only the calls **this package** made — calls from Claude,
+`budget usage` counts only the calls **this package** made; calls from Claude,
 ChatGPT or any other MCP client on the same account are invisible, so read it as
 a lower bound, not a balance. A warning goes to stderr when a call crosses 80% of
 the cap and again at the cap, but the call still runs: the ledger is an estimate,
 so it never blocks. The ledger is
 `$XDG_STATE_HOME/tradingview/usage.json`; deleting it just resets the count. The
-reset is 00:00 **UTC** — 11:00 local for AEDT — so the budget's "today" can be
+reset is 00:00 **UTC** (11:00 local for AEDT), so the budget's "today" can be
 yesterday on your calendar.
 
 ## Recovery notes
 
-- **`auth login` hangs.** The loopback callback never fired — check you opened
+- **`auth login` hangs.** The loopback callback never fired. Check you opened
   the URL on the same machine, and that no firewall blocks `127.0.0.1`.
 - **`error: no OS keyring backend is available`.** The login refuses rather than
   writing tokens in plaintext; start a session with a Secret Service provider.
@@ -183,6 +183,6 @@ yesterday on your calendar.
   registration endpoint was reached, so the SDK fell back to guessing
   `<server-origin>/register`. TradingView's edge answers **403 to requests with
   no User-Agent**; the client always sends `markets-tvc/…`, so a
-  recurrence means that edge rule changed — debug-log the failing URL.
+  recurrence means that edge rule changed; debug-log the failing URL.
 - **`403 Forbidden` from CloudFront.** Same cause: the edge rejected a UA-less
   request. Look for a proxy or gateway that strips `User-Agent`.

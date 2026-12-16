@@ -2056,9 +2056,9 @@ def test_any_command_reports_a_v1_store_and_points_at_migrate(tmp_path, capsys):
 
 def test_readme_documents_naming_migration_and_guard():
     """doc-1: the vocabulary choice, the migration and the guard are documented."""
-    readme = (Path(__file__).resolve().parent.parent.parent / "README.md").read_text(
-        encoding="utf-8"
-    )
+    readme = (
+        Path(__file__).resolve().parents[2] / "src" / "paradex_cli" / "README.md"
+    ).read_text(encoding="utf-8")
 
     assert "mainnet" in readme
     # the choice is explained, including why Paradex and Ethereum disagree
@@ -2395,9 +2395,9 @@ def test_subkey_reports_no_warning(monkeypatch, ctx):
 
 def test_readme_documents_the_order_commands():
     """doc-1: the order commands, the plan/place split and the key warning are documented."""
-    readme = (Path(__file__).resolve().parent.parent.parent / "README.md").read_text(
-        encoding="utf-8"
-    )
+    readme = (
+        Path(__file__).resolve().parents[2] / "src" / "paradex_cli" / "README.md"
+    ).read_text(encoding="utf-8")
 
     assert "order plan" in readme and "order place" in readme
     assert "limit-only" in readme or "limit" in readme.lower()
@@ -2516,9 +2516,9 @@ def test_deposit_status_marks_a_pruned_receipt(monkeypatch, ctx):
 
 def test_readme_explains_l1_gating_and_receipts():
     """doc-1."""
-    readme = (Path(__file__).resolve().parent.parent.parent / "README.md").read_text(
-        encoding="utf-8"
-    )
+    readme = (
+        Path(__file__).resolve().parents[2] / "src" / "paradex_cli" / "README.md"
+    ).read_text(encoding="utf-8")
 
     assert "receipt" in readme.lower()
     assert "L1 address" in readme or "--l1-address" in readme
@@ -2655,9 +2655,9 @@ def test_modify_carries_a_client_id(monkeypatch, ctx):
 
 def test_readme_documents_modify_and_wrappers():
     """doc-1."""
-    readme = (Path(__file__).resolve().parent.parent.parent / "README.md").read_text(
-        encoding="utf-8"
-    )
+    readme = (
+        Path(__file__).resolve().parents[2] / "src" / "paradex_cli" / "README.md"
+    ).read_text(encoding="utf-8")
 
     assert "order modify" in readme
     assert "make order-plan" in readme or "order-plan" in readme
@@ -2674,3 +2674,129 @@ def test_python_m_entry_point_runs_the_cli(monkeypatch, capsys):
 
     assert exit_info.value.code == 0
     assert "usage:" in capsys.readouterr().out
+
+
+def test_cli_help_does_not_claim_read_only(capsys):
+    """help-1."""
+    assert "read-only" not in (cli.__doc__ or "").lower()
+
+    with pytest.raises(SystemExit) as exc:
+        cli.build_parser().parse_args(["--help"])
+    assert exc.value.code == 0
+
+    help_text = capsys.readouterr().out
+    header = help_text.split("positional arguments:", 1)[0]
+    assert "read-only" not in header.lower()
+    assert "deposit" in header.lower()
+    assert "order" in header.lower()
+
+
+def test_readme_paradex_section_has_no_stale_drift():
+    """doc-1."""
+    root = Path(__file__).resolve().parents[2]
+    paradex_readme = (root / "src" / "paradex_cli" / "README.md").read_text(
+        encoding="utf-8"
+    )
+    rebalance_readme = (
+        root / "src" / "quant" / "rebalance_arb" / "README.md"
+    ).read_text(encoding="utf-8")
+
+    assert "Paraclear" not in rebalance_readme
+    assert "test_paradex_page_js.py" not in rebalance_readme
+    assert "Paraclear" in paradex_readme
+    assert "test_paradex_page_js.py" in paradex_readme
+    assert "`order modify` is not implemented" not in paradex_readme
+    assert "order modify is not implemented" not in paradex_readme
+    assert "PARADEX_E2E=1" not in paradex_readme
+    assert "MARKETS_E2E=1" in paradex_readme
+
+
+def test_paradex_docs_contain_no_em_dashes():
+    """doc-2."""
+    root = Path(__file__).resolve().parents[2]
+    runbook = (root / "docs" / "runbooks" / "paradex-e2e.md").read_text(
+        encoding="utf-8"
+    )
+    spec = (
+        root / "docs" / "specs" / "paradex_cli" / "paradex-cli-hygiene.md"
+    ).read_text(encoding="utf-8")
+    paradex_readme = (root / "src" / "paradex_cli" / "README.md").read_text(
+        encoding="utf-8"
+    )
+
+    assert "\u2014" not in runbook
+    assert "\u2014" not in spec
+    assert "\u2014" not in paradex_readme
+
+
+def test_auth_commands_report_keyring_storage(tmp_path, capsys):
+    """cli-1: auth set/status/migrate report OS keyring storage and hide secrets."""
+    path = tmp_path / "credentials.json"
+    assert (
+        cli.main(
+            [
+                "--credentials",
+                str(path),
+                "--json",
+                "auth",
+                "set",
+                "--address",
+                "0xabc",
+                "--private-key",
+                "0xdef",
+            ]
+        )
+        == 0
+    )
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["secret_storage"] == "keyring"
+    raw = path.read_text(encoding="utf-8")
+    assert "0xdef" not in raw
+    assert "l2_private_key" not in raw
+
+    assert cli.main(["--credentials", str(path), "auth", "status"]) == 0
+    status_out = capsys.readouterr().out
+    assert "secret_storage:" in status_out
+    assert "keyring" in status_out
+    assert "0xdef" not in status_out
+
+    v2_path = tmp_path / "v2.json"
+    v2_path.write_text(
+        json.dumps(
+            {
+                "version": 2,
+                "environments": {
+                    "mainnet": {"l2_address": "0x1", "l2_private_key": "0x2"}
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    assert (
+        cli.main(["--credentials", str(v2_path), "auth", "migrate", "--dry-run"]) == 0
+    )
+    assert "keyring" in capsys.readouterr().out
+
+    assert cli.main(["--credentials", str(v2_path), "auth", "migrate"]) == 0
+    assert "keyring" in capsys.readouterr().out
+    assert json.loads(v2_path.read_text(encoding="utf-8"))["version"] == 3
+
+
+def test_keyring_docs_and_spec_follow_contract():
+    """doc-1: README and spec document v3 OS keyring storage without em-dashes."""
+    root = Path(__file__).resolve().parents[2]
+    paradex_readme = (root / "src" / "paradex_cli" / "README.md").read_text(
+        encoding="utf-8"
+    )
+    spec = (
+        root / "docs" / "specs" / "paradex_cli" / "paradex-cli-keyring.md"
+    ).read_text(encoding="utf-8")
+
+    assert "\u2014" not in spec
+    assert "\u2014" not in paradex_readme
+    assert '"version": 3' in paradex_readme
+    assert '"version": 2' not in paradex_readme
+    assert "OS keyring" in paradex_readme
+    assert "markets.paradex" in paradex_readme
+    assert "stored in plaintext" not in paradex_readme
+    assert "sits in plaintext" not in paradex_readme

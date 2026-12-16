@@ -18,9 +18,11 @@ from dataclasses import dataclass, field
 from urllib.parse import urlparse
 
 import httpx
+from keyring.backends import fail as _fail_backend
 
 from paradex_cli import client as pc
-from paradex_py import ParadexL2
+from paradex_cli.credentials import Credential
+from paradex_py import ParadexL2, ParadexSubkey
 from paradex_py.api.api_client import ParadexApiClient
 from paradex_py.api.models import BridgedToken, SystemConfig
 
@@ -33,6 +35,51 @@ THROWAWAY_L2_ADDRESS = (
 STARKNET_CHAIN_ID = "PRIVATE_SN_POTC_SEPOLIA"
 
 TESTNET = "testnet"
+
+
+class FakeKeyring:
+    """In-memory stand-in for the ``keyring`` module; never touches the OS backend."""
+
+    def __init__(self) -> None:
+        self.store: dict[tuple[str, str], str] = {}
+        self.get_calls: list[tuple[str, str]] = []
+        self.set_calls: list[tuple[str, str]] = []
+        self.delete_calls: list[tuple[str, str]] = []
+
+    def get_keyring(self) -> FakeKeyring:
+        return self
+
+    def get_password(self, service: str, username: str) -> str | None:
+        self.get_calls.append((service, username))
+        return self.store.get((service, username))
+
+    def set_password(self, service: str, username: str, password: str) -> None:
+        self.set_calls.append((service, username))
+        self.store[(service, username)] = password
+
+    def delete_password(self, service: str, username: str) -> None:
+        self.delete_calls.append((service, username))
+        if (service, username) not in self.store:
+            raise KeyError(username)
+        del self.store[(service, username)]
+
+
+class UnavailableKeyring:
+    """A ``keyring`` module with no usable backend (as on a headless host)."""
+
+    def get_keyring(self) -> _fail_backend.Keyring:
+        return _fail_backend.Keyring()
+
+    def get_password(self, service: str, username: str) -> str | None:
+        raise RuntimeError("no keyring backend")
+
+    def set_password(self, service: str, username: str, password: str) -> None:
+        raise RuntimeError("no keyring backend")
+
+    def delete_password(self, service: str, username: str) -> None:
+        raise RuntimeError("no keyring backend")
+
+
 AUTH_TOKEN = "test.jwt.token"
 
 RAW_CONFIG: dict = {
@@ -125,9 +172,12 @@ AUTH_ROUTES: dict[tuple[str, str], dict] = {
     ("GET", "balance"): BALANCES_RAW,
     ("GET", "positions"): {"results": []},
     ("GET", "orders"): {"results": []},
+    ("GET", "orders-history"): {"results": []},
     ("GET", "fills"): {"results": []},
+    ("GET", "funding/payments"): {"results": []},
     ("GET", "transfers"): {"results": []},
     ("GET", "onboarding"): ONBOARDING_RAW,
+    ("GET", "account/keys/subkeys"): {"results": []},
 }
 
 
@@ -195,7 +245,112 @@ class FakeParadex:
         if override is not None:
             return override
         if request.method == "POST" and path == "orders":
-            return httpx.Response(200, json={"id": "ord-1", "status": "OPEN"})
+            return httpx.Response(201, json={"id": "ord-1", "status": "OPEN"})
+        if (request.method, path) not in self.routes and path.startswith("orders/"):
+            tail = path.removeprefix("orders/")
+            body_json = json.loads(body) if body else {}
+            if tail.startswith("by_client_id/"):
+                cid = tail.removeprefix("by_client_id/")
+                if request.method == "GET":
+                    return httpx.Response(
+                        200,
+                        json={
+                            "id": "ord-1",
+                            "client_id": cid,
+                            "market": "BTC-USD-PERP",
+                            "side": "BUY",
+                            "type": "LIMIT",
+                            "size": "0.01",
+                            "remaining_size": "0.01",
+                            "price": "50000",
+                            "status": "OPEN",
+                            "instruction": "GTC",
+                        },
+                    )
+                if request.method == "DELETE":
+                    return httpx.Response(204, content=b"")
+            elif "/" not in tail:
+                if request.method == "GET":
+                    return httpx.Response(
+                        200,
+                        json={
+                            "id": tail,
+                            "client_id": "c-open",
+                            "market": "BTC-USD-PERP",
+                            "side": "BUY",
+                            "type": "LIMIT",
+                            "size": "0.01",
+                            "remaining_size": "0.01",
+                            "price": "50000",
+                            "status": "OPEN",
+                            "instruction": "POST_ONLY",
+                            "flags": ["REDUCE_ONLY"],
+                        },
+                    )
+                if request.method == "PUT":
+                    return httpx.Response(
+                        200,
+                        json={
+                            "id": tail,
+                            "status": "OPEN",
+                            "market": body_json.get("market", "BTC-USD-PERP"),
+                            "side": body_json.get("side", "BUY"),
+                            "type": body_json.get("type", "LIMIT"),
+                            "size": body_json.get("size", "0.01"),
+                            "price": body_json.get("price", "50000"),
+                            "instruction": body_json.get("instruction", "GTC"),
+                        },
+                    )
+                if request.method == "DELETE":
+                    return httpx.Response(204, content=b"")
+        if (
+            request.method == "POST"
+            and path == "account/keys/subkeys"
+            and ("POST", path) not in self.routes
+        ):
+            return httpx.Response(201, content=b"")
+        if (request.method, path) not in self.routes and path.startswith(
+            "account/keys/subkeys/"
+        ):
+            tail = path.removeprefix("account/keys/subkeys/")
+            body_json = json.loads(body) if body else {}
+            if request.method == "PUT" and tail.endswith("/allowed-cidrs"):
+                pk = tail.removesuffix("/allowed-cidrs")
+                return httpx.Response(
+                    200,
+                    json={
+                        "id": 1,
+                        "public_key": pk,
+                        "name": "subkey",
+                        "state": "active",
+                        "allowed_cidrs": body_json.get("allowed_cidrs") or [],
+                    },
+                )
+            if request.method == "GET" and "/" not in tail:
+                return httpx.Response(
+                    200,
+                    json={
+                        "id": 1,
+                        "public_key": tail,
+                        "name": "subkey",
+                        "state": "active",
+                        "allowed_cidrs": [],
+                        "created_at": 1_700_000_000_000_000_000,
+                    },
+                )
+            if request.method == "PUT" and "/" not in tail:
+                return httpx.Response(
+                    200,
+                    json={
+                        "id": 1,
+                        "public_key": tail,
+                        "name": body_json.get("name", "subkey"),
+                        "state": "active",
+                        "allowed_cidrs": [],
+                    },
+                )
+            if request.method == "DELETE" and "/" not in tail:
+                return httpx.Response(200, json={"public_key": tail})
         payload = self.routes.get((request.method, path))
         if payload is None:
             return httpx.Response(
@@ -298,11 +453,20 @@ def make_public_api(fake: FakeParadex, env: str = TESTNET) -> ParadexApiClient:
     )
 
 
-def make_authed_l2(fake: FakeParadex, env: str = TESTNET) -> ParadexL2:
-    return ParadexL2(
+def make_authed_l2(
+    fake: FakeParadex, env: str = TESTNET, credential: Credential | None = None
+) -> ParadexL2:
+    client_cls = (
+        ParadexSubkey if credential is not None and credential.is_subkey else ParadexL2
+    )
+    return client_cls(
         env=pc.sdk_env(env),
-        l2_private_key=THROWAWAY_L2_KEY,
-        l2_address=THROWAWAY_L2_ADDRESS,
+        l2_private_key=(
+            credential.l2_private_key if credential is not None else THROWAWAY_L2_KEY
+        ),
+        l2_address=(
+            credential.l2_address if credential is not None else THROWAWAY_L2_ADDRESS
+        ),
         ws_enabled=False,
         config=make_system_config(),
         http_client=pc._JsonGuardClient(transport=fake.transport),

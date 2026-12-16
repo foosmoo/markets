@@ -4,19 +4,19 @@ Guidance for agents working in the `markets` monorepo.
 
 ## Layout
 
-A Python 3.14 monorepo. Packages live under `src/` and their tests under
+A Python monorepo. Packages live under `src/` and their tests under
 `tests/`, sharing the root `.venv`. Service clients are grouped under
 `src/clients/`; analytics live under `src/quant/`.
 
-- `src/paradex_cli/` — Paradex REST client, deposit planner and limit-order CLI.
-- `src/clients/tvc/` — read-only client for the TradingView MCP server (`tvc`
+- `src/paradex_cli/`: Paradex REST client, deposit planner and limit-order CLI.
+- `src/clients/tvc/`: read-only client for the TradingView MCP server (`tvc`
   CLI; OAuth login, tokens in the OS keyring).
-- `src/quant/ibp/` — Binance BTCUSDT 5-minute session slicer.
-- `src/quant/rebalance_arb/` — NDX rebalance flow scanner.
-- `src/quant/risk/` — Relative Risk Metric analysis (`risk-metric` CLI) with
+- `src/quant/ibp/`: Binance BTCUSDT 5-minute session slicer.
+- `src/quant/rebalance_arb/`: NDX rebalance flow scanner.
+- `src/quant/risk/`: Relative Risk Metric analysis (`risk-metric` CLI) with
   pluggable price sources (tvc / binance / yahoo / csv).
 - `tests/paradex_cli/`, `tests/clients/tvc/`, `tests/quant/ibp/`,
-  `tests/quant/rebalance_arb/`, `tests/quant/risk/` — their tests.
+  `tests/quant/rebalance_arb/`, `tests/quant/risk/`: their tests.
 
 At the root, `make install` creates `.venv` and installs the packages;
 `make test`, `make coverage` and `make run` aggregate the project targets. Each
@@ -25,21 +25,51 @@ help` lists them (`test`, `coverage`, `run`, plus the CLI wrappers for Paradex).
 Coverage lives in `pyproject.toml`. Run project commands from the repository
 root with `make -C`.
 
+## Module maturity
+
+Every package under `src/` declares one of four maturity stages in its `README.md`
+and in the root `README.md` package table:
+
+- `ideation`: barebones proof of concept with basic offline tests; interfaces,
+  degraded paths, and runbooks are still tentative.
+- `building`: active build-out; core workflows have offline tests and specs while
+  features or interfaces evolve.
+- `functional`: usable end-to-end for its intended scope, with documented CLI,
+  specs, degraded-path tests, and opt-in live or runbook coverage.
+- `mature`: complete scope and stable interfaces, with high test coverage,
+  degraded-path and live verification, and durable operational docs.
+
+Update both READMEs when adding a module or promoting an existing one.
+
 ## Scratch space
 
-Put throwaway artifacts — research and decision notes, one-off scripts, drafts —
+Put throwaway artifacts (research and decision notes, one-off scripts, drafts)
 in `.scratch/` at the repository root, which is gitignored. Keep durable docs in
-`docs/` (`docs/specs/` for specs), and promote an artifact out of `.scratch/`
+`docs/` (`docs/specs/<package>/` for package specs, `docs/specs/common/` for
+cross-package specs, and `docs/specs/hygiene/` for repo layout, CI, and
+security specs), and promote an artifact out of `.scratch/`
 into `docs/` if it turns out to be worth keeping. `.scratch/` is per-clone and
 never shared, so nothing there is backed up.
+
+## Documentation style
+
+Use quasi-STE (Simplified Technical English) for durable documentation under `docs/` and repository guides:
+
+- **Use short, single-idea sentences.** Prefer active voice and simple verb tenses. Aim for under 25 words per sentence in explanatory and procedural prose.
+- **Define domain and model terms on first use.** Do not drop unexplained variable names, internal shorthand, or abbreviations into prose or table headers. Use one consistent term per concept. Keep standard financial and statistical terms natural (drawdown, volatility, moving average, VWAP, threshold).
+- **Keep headings short and plain.** Use simple noun phrases for document and section titles. Put budgets, version numbers, parameters, and caveats in the opening sentences rather than overloading headings.
+- **Avoid em-dashes.** Do not use em-dashes in prose or headings. Use periods, colons, commas, or parentheses instead.
+- **Reserve backticks for code and commands.** Use backticks only for fenced code blocks, runnable commands, and inline code snippets. Keep ordinary prose, file paths, symbols, numbers, dates, dollar amounts, and percentages in plain text unless part of a command or code snippet.
+- **Keep tables compact.** Use short column and row headers without bolding every first-column label, and move longer parameter definitions into superscript legends below the table.
+- **Render math cleanly.** Use `$...$` inline and `$$...$$` display blocks for formulas. Escape literal currency dollar signs as `\$`. Avoid wrapping inline math directly inside parentheses (`($...$)`) or using backslash-punctuation spacing (`\,`, `\;`, `\!`), which GitHub Markdown parses before MathJax.
 
 ## Branching and merging
 
 Long-lived branches:
 
-- `main` — releases only. Nothing lands here except a merge from `develop`.
-- `develop` — the default and integration branch. All feature PRs target it.
-- `feat/*`, `fix/*`, `chore/*` — short-lived branches cut from `develop`.
+- `main`: releases only. Nothing lands here except a merge from `develop`.
+- `develop`: the default and integration branch. All feature PRs target it.
+- `feat/*`, `fix/*`, `chore/*`: short-lived branches cut from `develop`.
 
 Flow: cut a short-lived branch from `develop`, open a PR into `develop` (a person
 merges it), then open a PR from `develop` into `main` to release.

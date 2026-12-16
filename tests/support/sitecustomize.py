@@ -28,4 +28,45 @@ def _install() -> None:
     ParadexApiClient.__init__ = patched  # type: ignore[method-assign]
 
 
+def _install_keyring() -> None:
+    keyring_file = os.environ.get("PARADEX_TEST_KEYRING_FILE")
+    if not keyring_file:
+        return
+
+    import json
+    from pathlib import Path
+
+    import keyring
+    from keyring.backend import KeyringBackend
+
+    store_path = Path(keyring_file)
+
+    class _FileTestKeyring(KeyringBackend):
+        priority = 10
+
+        def _load(self) -> dict[str, str]:
+            if not store_path.exists():
+                return {}
+            return json.loads(store_path.read_text(encoding="utf-8"))
+
+        def get_password(self, service: str, username: str) -> str | None:
+            return self._load().get(f"{service}\0{username}")
+
+        def set_password(self, service: str, username: str, password: str) -> None:
+            data = self._load()
+            data[f"{service}\0{username}"] = password
+            store_path.write_text(json.dumps(data), encoding="utf-8")
+
+        def delete_password(self, service: str, username: str) -> None:
+            data = self._load()
+            key = f"{service}\0{username}"
+            if key not in data:
+                raise KeyError(username)
+            del data[key]
+            store_path.write_text(json.dumps(data), encoding="utf-8")
+
+    keyring.set_keyring(_FileTestKeyring())
+
+
 _install()
+_install_keyring()

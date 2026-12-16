@@ -1,4 +1,6 @@
-from paradex_cli import bridge
+import pytest
+
+from paradex_cli import bridge, deposit
 from paradex_cli.bridge import (
     DEFAULT_PROBE_AMOUNT_ETH,
     SELECTOR_IDENTIFY,
@@ -8,7 +10,8 @@ from paradex_cli.bridge import (
     bridge_health,
     health_to_dict,
 )
-from paradex_cli.deposit import BridgeToken, parse_eth
+from paradex_cli.deposit import BridgeToken, default_msg_fee_wei, parse_eth
+from paradex_cli.l1 import FeeData, RpcError
 
 SENDER = "0x1111111111111111111111111111111111111111"
 USDC_TOKEN = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"
@@ -47,6 +50,8 @@ class FakeRpc:
         logs_fail=False,
         head=1000,
         identity="StarkWare_StarknetTokenBridge_2.0_5",
+        gas_price_wei=20 * 10**9,
+        fee_fails=False,
     ):
         self.code = code
         self.cap = cap
@@ -60,7 +65,21 @@ class FakeRpc:
         self.logs_fail = logs_fail
         self.head = head
         self.identity = identity
+        self.gas_price_wei = gas_price_wei
+        self.fee_fails = fee_fails
+        self.fee_calls = 0
         self.simulated = []
+
+    def fee_data(self):
+        self.fee_calls += 1
+        if self.fee_fails:
+            raise RpcError("fee data unavailable")
+        return FeeData(
+            base_fee_wei=self.gas_price_wei // 2,
+            priority_fee_wei=10**9,
+            max_fee_per_gas=self.gas_price_wei * 2,
+            gas_price_wei=self.gas_price_wei,
+        )
 
     def get_code(self, address):
         return self.code
@@ -202,6 +221,7 @@ def test_simulations_are_skipped_without_a_sender():
     assert health.simulation == "skipped"
     assert health.verdict == "not tested"
     assert not rpc.simulated
+    assert rpc.fee_calls == 0
 
 
 def test_missing_code_is_reported():
@@ -243,8 +263,9 @@ def test_probe_amount_units_respect_decimals():
 
     rpc = FakeRpc()
     health = bridge_health(rpc, ETH, amount="0.001", sender=SENDER)
-    # 0.001 ETH + 0.0002 fee + 0.0005 gas buffer, so the probe simulates
-    assert rpc.simulated[0][2] == parse_eth("0.001") + parse_eth("0.0002")
+    assert rpc.simulated[0][2] == parse_eth("0.001") + default_msg_fee_wei(
+        rpc.gas_price_wei
+    )
 
 
 def test_per_token_cap_is_read_from_the_multitoken_bridge():
@@ -254,3 +275,45 @@ def test_per_token_cap_is_read_from_the_multitoken_bridge():
 
     assert health.cap_raw == 50_000_000_000
     assert health.over_cap is False
+
+
+def test_probe_uses_dynamic_message_fee_from_gas_price():
+    rpc = FakeRpc(gas_price_wei=10**9)
+
+    bridge_health(rpc, ETH, amount="0.001", sender=SENDER)
+
+    assert rpc.fee_calls == 1
+    assert rpc.simulated[0][2] == parse_eth("0.001") + default_msg_fee_wei(10**9)
+
+    rpc2 = FakeRpc(gas_price_wei=10**9)
+    bridge_health(rpc2, ETH, amount="0.001", sender=SENDER, msg_fee_wei=123_456)
+
+    assert rpc2.fee_calls == 0
+    assert rpc2.simulated[0][2] == parse_eth("0.001") + 123_456
+
+
+def test_low_eth_wallet_passes_affordability_at_low_gas_price():
+    dynamic_fee = default_msg_fee_wei(10**9)
+    wallet_eth = parse_eth("0.001") + dynamic_fee + bridge.GAS_BUFFER_WEI
+
+    health = bridge_health(
+        FakeRpc(sender_eth=wallet_eth, gas_price_wei=10**9),
+        ETH,
+        amount="0.001",
+        sender=SENDER,
+    )
+
+    assert health.simulation == "ok"
+    assert health.verdict == "open"
+
+
+def test_bridge_health_propagates_fee_data_rpc_error():
+    rpc = FakeRpc(fee_fails=True)
+
+    with pytest.raises(RpcError, match="fee data unavailable"):
+        bridge_health(rpc, ETH, amount="0.001", sender=SENDER)
+
+
+def test_unused_fixed_msg_fee_constant_is_removed():
+    assert not hasattr(deposit, "DEFAULT_MSG_FEE_ETH")
+    assert not hasattr(bridge, "DEFAULT_MSG_FEE_ETH")

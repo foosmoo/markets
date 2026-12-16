@@ -36,7 +36,7 @@ define run
 endef
 
 .PHONY: help help-commands test coverage coverage-html e2e run cli auth auth-check auth-migrate markets summary bbo orderbook klines system \
-        account balances positions orders fills options option \
+        account balances positions orders fills funding transfers options option \
         order-plan order-place order-modify order-show order-cancel order-cancel-all \
         deposit-check deposit-plan deposit-page deposit-status deposit-watch
 
@@ -62,11 +62,12 @@ help:
 	@echo "  klines MARKET=SYM [RESOLUTION=60] [DAYS=7]"
 	@echo "  system [CONFIG=1]"
 	@echo "  account | balances"
-	@echo "  positions [MARKET=SYM] [ALL=1] | orders [MARKET=SYM] | fills [MARKET=SYM] [LIMIT=N]"
-	@echo "  order-plan MARKET=SYM SIDE=buy|sell SIZE=N [PRICE=P|mark] [REDUCE_ONLY=1]"
+	@echo "  positions [MARKET=SYM] [ALL=1] | orders [MARKET=SYM] [HISTORY=1] [CLIENT_ID=...] [STATUS=...]"
+	@echo "  fills [MARKET=SYM] [LIMIT=N] | funding [MARKET=SYM] [LIMIT=N] | transfers [STATUS=...] [LIMIT=N]"
+	@echo "  order-plan MARKET=SYM SIDE=buy|sell (SIZE=N | NOTIONAL=USD) [PRICE=P|mark] [INSTRUCTION=GTC|POST_ONLY|IOC] [CLIENT_ID=...] [REDUCE_ONLY=1]"
 	@echo "  order-place  (same) [ALLOW_MAINNET=1]"
-	@echo "  order-modify ORDER_ID=... MARKET=SYM SIDE=buy|sell SIZE=N [DRY_RUN=1] [ALLOW_MAINNET=1]"
-	@echo "  order-show ORDER_ID=... | order-cancel ORDER_ID=... [ALLOW_MAINNET=1]"
+	@echo "  order-modify ORDER_ID=... [PRICE=P|mark] [SIZE=N | NOTIONAL=USD] [INSTRUCTION=...] [DRY_RUN=1] [ALLOW_MAINNET=1]"
+	@echo "  order-show [ORDER_ID=... | CLIENT_ID=...] | order-cancel [ORDER_ID=... | CLIENT_ID=...] [ALLOW_MAINNET=1]"
 	@echo "  order-cancel-all [MARKET=SYM] [ALLOW_MAINNET=1]"
 	@echo "  options [UNDERLYING=BTC,ETH] [TYPE=C,P] [EXPIRY=YYYY-MM-DD]"
 	@echo "          [MIN_DTE=N] [MAX_DTE=N] [STRIKE=MIN-MAX] [SORT=expiry] [LIMIT=N]"
@@ -139,33 +140,39 @@ positions:
 	$(call run,$(CLI) positions$(if $(MARKET), --market $(MARKET))$(if $(ALL), --all))
 
 orders:
-	$(call run,$(CLI) orders$(if $(MARKET), --market $(MARKET)))
+	$(call run,$(CLI) orders$(if $(HISTORY), --history)$(if $(MARKET), --market $(MARKET))$(if $(CLIENT_ID), --client-id $(CLIENT_ID))$(if $(STATUS), --status $(STATUS))$(if $(SIDE), --side $(SIDE))$(if $(LIMIT), --limit $(LIMIT)))
 
 order-plan:
-	@[ -n "$(MARKET)" ] && [ -n "$(SIDE)" ] && [ -n "$(SIZE)" ] || { echo 'usage: make order-plan MARKET=SYM SIDE=buy|sell SIZE=N [PRICE=P|mark] [REDUCE_ONLY=1]'; exit 1; }
-	$(call run,$(CLI) order plan --market $(MARKET) --side $(SIDE) --size $(SIZE)$(if $(PRICE), --price $(PRICE))$(if $(REDUCE_ONLY), --reduce-only))
+	@[ -n "$(MARKET)" ] && [ -n "$(SIDE)" ] && { [ -n "$(SIZE)" ] || [ -n "$(NOTIONAL)" ]; } || { echo 'usage: make order-plan MARKET=SYM SIDE=buy|sell (SIZE=N | NOTIONAL=USD) [PRICE=P|mark] [INSTRUCTION=GTC|POST_ONLY|IOC] [CLIENT_ID=...] [REDUCE_ONLY=1]'; exit 1; }
+	$(call run,$(CLI) order plan --market $(MARKET) --side $(SIDE)$(if $(SIZE), --size $(SIZE))$(if $(NOTIONAL), --notional $(NOTIONAL))$(if $(PRICE), --price $(PRICE))$(if $(INSTRUCTION), --instruction $(INSTRUCTION))$(if $(CLIENT_ID), --client-id $(CLIENT_ID))$(if $(REDUCE_ONLY), --reduce-only))
 
 order-place:
-	@[ -n "$(MARKET)" ] && [ -n "$(SIDE)" ] && [ -n "$(SIZE)" ] || { echo 'usage: make order-place MARKET=SYM SIDE=buy|sell SIZE=N [PRICE=P|mark] [REDUCE_ONLY=1] [ALLOW_MAINNET=1]'; exit 1; }
-	$(call run,$(CLI) order place --market $(MARKET) --side $(SIDE) --size $(SIZE)$(if $(PRICE), --price $(PRICE))$(if $(REDUCE_ONLY), --reduce-only)$(if $(ALLOW_MAINNET), --allow-mainnet))
+	@[ -n "$(MARKET)" ] && [ -n "$(SIDE)" ] && { [ -n "$(SIZE)" ] || [ -n "$(NOTIONAL)" ]; } || { echo 'usage: make order-place MARKET=SYM SIDE=buy|sell (SIZE=N | NOTIONAL=USD) [PRICE=P|mark] [INSTRUCTION=GTC|POST_ONLY|IOC] [CLIENT_ID=...] [REDUCE_ONLY=1] [ALLOW_MAINNET=1]'; exit 1; }
+	$(call run,$(CLI) order place --market $(MARKET) --side $(SIDE)$(if $(SIZE), --size $(SIZE))$(if $(NOTIONAL), --notional $(NOTIONAL))$(if $(PRICE), --price $(PRICE))$(if $(INSTRUCTION), --instruction $(INSTRUCTION))$(if $(CLIENT_ID), --client-id $(CLIENT_ID))$(if $(REDUCE_ONLY), --reduce-only)$(if $(ALLOW_MAINNET), --allow-mainnet))
 
 order-modify:
-	@[ -n "$(ORDER_ID)" ] && [ -n "$(MARKET)" ] && [ -n "$(SIDE)" ] && [ -n "$(SIZE)" ] || { echo 'usage: make order-modify ORDER_ID=... MARKET=SYM SIDE=buy|sell SIZE=N [PRICE=P|mark] [DRY_RUN=1] [ALLOW_MAINNET=1]'; exit 1; }
-	$(call run,$(CLI) order modify $(ORDER_ID) --market $(MARKET) --side $(SIDE) --size $(SIZE)$(if $(PRICE), --price $(PRICE))$(if $(REDUCE_ONLY), --reduce-only)$(if $(DRY_RUN), --dry-run)$(if $(ALLOW_MAINNET), --allow-mainnet))
+	@[ -n "$(ORDER_ID)" ] && { [ -n "$(PRICE)" ] || [ -n "$(SIZE)" ] || [ -n "$(NOTIONAL)" ]; } || { echo 'usage: make order-modify ORDER_ID=... [PRICE=P|mark] [SIZE=N | NOTIONAL=USD] [INSTRUCTION=...] [DRY_RUN=1] [ALLOW_MAINNET=1]'; exit 1; }
+	$(call run,$(CLI) order modify $(ORDER_ID)$(if $(MARKET), --market $(MARKET))$(if $(SIDE), --side $(SIDE))$(if $(SIZE), --size $(SIZE))$(if $(NOTIONAL), --notional $(NOTIONAL))$(if $(PRICE), --price $(PRICE))$(if $(INSTRUCTION), --instruction $(INSTRUCTION))$(if $(CLIENT_ID), --client-id $(CLIENT_ID))$(if $(REDUCE_ONLY), --reduce-only)$(if $(DRY_RUN), --dry-run)$(if $(ALLOW_MAINNET), --allow-mainnet))
 
 order-show:
-	@[ -n "$(ORDER_ID)" ] || { echo 'usage: make order-show ORDER_ID=...'; exit 1; }
-	$(call run,$(CLI) order show $(ORDER_ID))
+	@[ -n "$(ORDER_ID)" ] || [ -n "$(CLIENT_ID)" ] || { echo 'usage: make order-show ORDER_ID=... (or CLIENT_ID=...)'; exit 1; }
+	$(call run,$(CLI) order show$(if $(ORDER_ID), $(ORDER_ID))$(if $(CLIENT_ID), --client-id $(CLIENT_ID)))
 
 order-cancel:
-	@[ -n "$(ORDER_ID)" ] || { echo 'usage: make order-cancel ORDER_ID=... [ALLOW_MAINNET=1]'; exit 1; }
-	$(call run,$(CLI) order cancel $(ORDER_ID)$(if $(ALLOW_MAINNET), --allow-mainnet))
+	@[ -n "$(ORDER_ID)" ] || [ -n "$(CLIENT_ID)" ] || { echo 'usage: make order-cancel ORDER_ID=... (or CLIENT_ID=...) [ALLOW_MAINNET=1]'; exit 1; }
+	$(call run,$(CLI) order cancel$(if $(ORDER_ID), $(ORDER_ID))$(if $(CLIENT_ID), --client-id $(CLIENT_ID))$(if $(ALLOW_MAINNET), --allow-mainnet))
 
 order-cancel-all:
 	$(call run,$(CLI) order cancel-all$(if $(MARKET), --market $(MARKET))$(if $(ALLOW_MAINNET), --allow-mainnet))
 
 fills:
 	$(call run,$(CLI) fills$(if $(MARKET), --market $(MARKET))$(if $(LIMIT), --limit $(LIMIT)))
+
+funding:
+	$(call run,$(CLI) funding$(if $(MARKET), --market $(MARKET))$(if $(LIMIT), --limit $(LIMIT)))
+
+transfers:
+	$(call run,$(CLI) transfers$(if $(STATUS), --status $(STATUS))$(if $(LIMIT), --limit $(LIMIT)))
 
 options:
 	$(call run,$(CLI) options list$(if $(UNDERLYING), --underlying $(UNDERLYING))$(if $(TYPE), --type $(TYPE))$(if $(EXPIRY), --expiry $(EXPIRY))$(if $(MIN_DTE), --min-dte $(MIN_DTE))$(if $(MAX_DTE), --max-dte $(MAX_DTE))$(if $(STRIKE), --strike $(STRIKE))$(if $(SORT), --sort $(SORT))$(if $(LIMIT), --limit $(LIMIT)))

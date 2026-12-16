@@ -5,7 +5,7 @@
 # Run against everything:
 #     pre-commit run --all-files
 #
-# Formatting (ruff format) is not enforced yet; see docs/specs/ci-and-precommit.md.
+# See docs/specs/hygiene/ci-and-precommit.md for hook setup and CI details.
 
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
