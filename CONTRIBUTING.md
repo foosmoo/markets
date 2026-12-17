@@ -70,7 +70,7 @@ Keep throwaway notes, drafts, and one-off scripts in .scratch/ at the repository
 
 ## Use of LLM tools
 
-Large language model (LLM) tools are welcome here. This repository uses them for day-to-day development, and AGENTS.md and the files under .opencode/ guide agent contributors.
+Large language model (LLM) tools are welcome here. This repository uses them for day-to-day development. AGENTS.md and the skill under .agents/skills/ guide agent contributors, and the Agent Skills format means OpenCode, Cursor, Antigravity, and other supporting tools can all load it.
 
 Shift the effort left. Decide the requirements and acceptance criteria before the build starts, and let the spec drive the code. Each criterion should be falsifiable, and each one should map to a test. Cover the positive path and the negative and degraded paths. The test output is the evidence that the criteria are met; reading every line is not.
 

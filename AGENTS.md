@@ -94,10 +94,10 @@ merges it), then open a PR from `develop` into `main` to release.
 
 ## Building a feature
 
-When implementing a feature or change from a request, use the `build-feature`
-skill: clarify scope, agree acceptance criteria, write the spec, then build
-test-first and verify. The criteria below are mandatory for that skill and are
-additive to its TDD baseline.
+When implementing a feature or change from a request, use the build-feature
+skill in .agents/skills/build-feature/: clarify scope, agree acceptance
+criteria, write the spec, then build test-first and verify. The criteria below
+are mandatory for that skill and are additive to its TDD baseline.
 
 ## Build acceptance criteria (mandatory)
 
