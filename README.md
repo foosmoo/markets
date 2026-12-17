@@ -59,6 +59,7 @@ CI runs on pull requests and pushes to `develop` and `main`. It runs `make insta
 ## Documentation
 
 - [AGENTS.md](AGENTS.md): repository layout, documentation style, branching rules, and build criteria.
+- [CONTRIBUTING.md](CONTRIBUTING.md): development setup, branching flow, and pull request checks.
 - [docs/specs/](docs/specs/): feature specifications organized to match `src/`, plus [docs/specs/common/](docs/specs/common/) for cross-package specs and [docs/specs/hygiene/](docs/specs/hygiene/) for repo layout, CI, and security specs.
 - [docs/runbooks/](docs/runbooks/): manual verification guides.
 - [docs/quant/risk/](docs/quant/risk/): Relative Risk Metric research and allocation notes.

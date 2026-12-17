@@ -1,5 +1,5 @@
 ---
-name: Build Feature
+name: build-feature
 description: Plan and implement a feature or change from a user request. Clarifies scope, agrees on acceptance criteria (a TDD baseline plus project-specific ones), writes a spec, then builds test-first and verifies against the criteria. Use when asked to build, add, implement, or change code from a feature request.
 ---
 
