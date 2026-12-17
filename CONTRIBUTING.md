@@ -1,6 +1,17 @@
 # Contributing
 
-Thank you for your interest in contributing to markets.
+Thank you for reading this guide. It shows that you care about the quality of the contribution, and that is appreciated. Contributions of all kinds are welcome: bug reports, documentation fixes, tests, and code.
+
+## Reporting a bug
+
+Check the existing issues first to avoid duplicates. Open a new issue with:
+
+- the command and arguments you ran,
+- what you expected to happen,
+- what happened instead, and
+- your environment (commit or version, OS, Python version, and the Paradex environment if relevant).
+
+Redact private keys, seed phrases, API tokens, and account addresses before you post. Do not report a security vulnerability in a public issue. Use the Security tab to report it privately.
 
 ## Development setup
 
