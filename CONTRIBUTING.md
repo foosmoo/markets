@@ -81,7 +81,9 @@ Keep throwaway notes, drafts, and one-off scripts in .scratch/ at the repository
 
 Large language model (LLM) tools are welcome here. This repository uses them for day-to-day development, and AGENTS.md and the files under .opencode/ guide agent contributors.
 
-The person who opens a pull request stays responsible for the change. Read and understand every line, check claims and references, and hold the change to the same standard for tests, docs, and commits as any other. Do not paste secrets, keys, or tokens into a prompt.
+Shift the effort left. Decide the requirements and acceptance criteria before the build starts, and let the spec drive the code. Each criterion should be falsifiable, and each one should map to a test. Cover the positive path and the negative and degraded paths. The test output is the evidence that the criteria are met; reading every line is not.
+
+The person who opens a pull request stays responsible for the change and its evidence. Review focuses on requirements, interfaces, and risk. Do not paste secrets, keys, or tokens into a prompt.
 
 You do not need to label a change as AI-generated. Describe what the change does and how to verify it, as for any other pull request.
 
