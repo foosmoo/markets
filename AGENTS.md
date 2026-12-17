@@ -74,11 +74,10 @@ Long-lived branches:
 Flow: cut a short-lived branch from `develop`, open a PR into `develop` (a person
 merges it), then open a PR from `develop` into `main` to release.
 
-- Feature → `develop` and `develop` → `main` are both pull requests. A PR is
-  required; approvals are not required at this stage.
+- Feature → `develop` and `develop` → `main` are both pull requests. A PR and at
+  least one CODEOWNER approval are required.
 - **Merging is a human step.** Agents open pull requests but never merge them; a
-  person reviews and merges. This keeps a human in the loop even though no
-  approval is required.
+  person reviews and merges. This keeps a human in the loop.
 - **Report the PR URL.** After opening a pull request, include its URL in the
   reply so it can be opened directly.
 - **Keep the description about the change.** Do not add process commentary such
@@ -88,10 +87,10 @@ merges it), then open a PR from `develop` into `main` to release.
   `main`** (`git checkout develop && git merge --ff-only main && git push origin
   develop`) so the two branches stay identical and the next feature branch starts
   even.
-- Branch protection is not configured (this is a private repo on a plan without
-  it), so the rules above are convention, not enforced. Always target `develop`
-  for feature PRs explicitly. Because `develop` is the default branch, tooling
-  and GitHub's "Compare & pull request" will target it by default.
+- Rulesets on `develop` and `main` require a pull request, at least one CODEOWNER
+  approval, and passing checks. Always target `develop` for feature PRs
+  explicitly. Because `develop` is the default branch, tooling and GitHub's
+  "Compare & pull request" will target it by default.
 
 ## Building a feature
 

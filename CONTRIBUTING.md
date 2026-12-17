@@ -40,11 +40,11 @@ For each change:
    ```
 
 2. Commit with a conventional message, for example `feat(paradex_cli): add ...` or `fix(clients/tvc): ...`.
-3. Open a pull request into develop. A pull request is required. Approvals are not required at this stage.
+3. Open a pull request into develop. A pull request and at least one approval from a CODEOWNER are required.
 4. Wait for the required checks to pass: tests, pre-commit lint, bandit (SAST), gitleaks (secrets), and pip-audit.
 5. A maintainer merges the pull request. Merging is a human step.
 
-To release, open a pull request from develop into main. After it merges, fast-forward develop back onto main:
+To release, open a pull request from develop into main. It follows the same rules. After it merges, fast-forward develop back onto main:
 
 ```bash
 git checkout develop
