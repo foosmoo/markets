@@ -55,7 +55,11 @@ Version 3 stores public metadata on disk and keeps L2 private keys in the OS key
 
 Passing `--env prod` or `PARADEX_ENV=prod` fails and points to `mainnet` instead of aliasing. `testnet` and `nightly` remain unchanged.
 
-`auth set --l1-address 0x...` saves your Ethereum address so L1 commands use it automatically. `auth import --from .env.testnet` imports and merges values from a dotenv file. Override settings with `PARADEX_CREDENTIALS`, `PARADEX_ENV`, or `--env`, `--credentials`, `--json`, and `--timeout` (accepted before or after any subcommand).
+`auth set --l1-address 0x...` saves your Ethereum address so L1 commands use it automatically. `auth import --from .env.testnet` imports and merges values from a dotenv file. Override settings with `PARADEX_CREDENTIALS`, `PARADEX_ENV`, `PARADEX_AUTH_MODE`, or `--env`, `--credentials`, `--interactive`, `--pro`, `--json`, and `--timeout` (accepted before or after any subcommand).
+
+## Interactive and Pro Authentication
+
+`paradex-cli` defaults to stateless **`interactive`** mode (`token_usage=interactive`), routing `bbo`, `orderbook`, and order preview quotes to `/bbo/{market}/interactive` and `/orderbook/{market}/interactive`. Interactive sessions access Paradex's **Retail Price Improvement** (RPI) maker liquidity and zero interactive taker fees, subject to a `300ms` speed bump and retail rate limits (`3` orders/s, `30` orders/min). Switch to standard API (`pro`) mode with `--pro`, `PARADEX_AUTH_MODE=pro`, or `PRO=1` in Make wrappers (nothing is stored on disk; precedence is `--interactive`/`--pro` > `PARADEX_AUTH_MODE` > `interactive`). Both `auth status` and order previews report `token_usage`.
 
 ## Mainnet Write Guard
 

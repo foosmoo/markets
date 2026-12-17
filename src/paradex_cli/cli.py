@@ -86,10 +86,12 @@ from paradex_cli.cmd_orders import (
     register_order_parsers,
 )
 from paradex_cli.credentials import (
+    DEFAULT_AUTH_MODE,
     DEFAULT_ENV,
     VALID_ENVIRONMENTS,
     CredentialError,
     default_credentials_path,
+    normalise_auth_mode,
     normalise_env,
 )
 from paradex_cli.deposit import DEFAULT_MIN_ETH_RESERVE_ETH
@@ -126,6 +128,18 @@ def _default_env() -> str:
 def resolve_env(explicit: str | None = None) -> str:
     """The environment for this invocation: --env, else PARADEX_ENV, else mainnet."""
     return normalise_env(explicit) if explicit else _default_env()
+
+
+def resolve_auth_mode(*, interactive: bool = False, pro: bool = False) -> str:
+    """Resolve stateless auth mode: CLI flag > PARADEX_AUTH_MODE > interactive."""
+    if interactive and pro:
+        raise ValueError("pass either --interactive or --pro, not both")
+    if interactive:
+        return "interactive"
+    if pro:
+        return "pro"
+    raw_env = os.environ.get("PARADEX_AUTH_MODE")
+    return normalise_auth_mode(raw_env) if raw_env else DEFAULT_AUTH_MODE
 
 
 def _env_arg(value: str) -> str:
@@ -303,6 +317,19 @@ def _add_global_options(
         metavar="SECONDS",
         help=timeout_help,
     )
+    mode_group = parser.add_mutually_exclusive_group()
+    mode_group.add_argument(
+        "--interactive",
+        action="store_true",
+        default=suppress if in_subcommand else False,
+        help="use retail/interactive token_usage and /interactive quotes (default)",
+    )
+    mode_group.add_argument(
+        "--pro",
+        action="store_true",
+        default=suppress if in_subcommand else False,
+        help="use standard API (pro) token_usage and standard book endpoints",
+    )
 
 
 def _propagate_global_options(parser: argparse.ArgumentParser) -> None:
@@ -321,6 +348,8 @@ def build_parser() -> argparse.ArgumentParser:
         description="Paradex REST API client, key-free L1 deposit planner, and guarded limit-order CLI.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
+            "note: run `source .venv/bin/activate` so `paradex-cli` is on PATH,\n"
+            "or invoke `.venv/bin/paradex-cli` / `.venv/bin/python -m paradex_cli`.\n\n"
             "examples:\n"
             "  paradex-cli auth set --address 0x...\n"
             "  paradex-cli markets --kind PERP --base BTC,ETH\n"
@@ -688,6 +717,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             env=resolve_env(args.env),
             credentials_path=resolve_credentials_path(args.credentials),
             timeout=args.timeout,
+            auth_mode=resolve_auth_mode(
+                interactive=bool(getattr(args, "interactive", False)),
+                pro=bool(getattr(args, "pro", False)),
+            ),
         )
         require_write_permission(ctx, args)
         output = args.func(ctx, args)

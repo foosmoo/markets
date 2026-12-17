@@ -264,6 +264,12 @@ def test_orderbook_pads_bids_and_asks(monkeypatch, ctx):
         ("100.0000", "1.0000", "101.0000", "3.0000"),
         ("99.0000", "2.0000", "-", "-"),
     )
+    assert api.calls == [("orderbook", ("BTC-USD-PERP/interactive", {"depth": 2}))]
+
+    api.calls.clear()
+    cli.cmd_orderbook(
+        replace(ctx, auth_mode="pro"), SimpleNamespace(market="BTC-USD-PERP", depth=2)
+    )
     assert api.calls == [("orderbook", ("BTC-USD-PERP", {"depth": 2}))]
 
 

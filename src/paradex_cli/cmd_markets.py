@@ -6,6 +6,7 @@ import argparse
 from datetime import datetime, timezone
 from typing import Any, Sequence
 
+from paradex_cli.client import market_book_target
 from paradex_cli.credentials import DEFAULT_ENV
 from paradex_cli.formatting import (
     Context,
@@ -273,7 +274,7 @@ def cmd_summary(ctx: Context, args: argparse.Namespace) -> Output:
 
 def cmd_bbo(ctx: Context, args: argparse.Namespace) -> Output:
     client = _cli().make_public_client(ctx.env, ctx.timeout)
-    response = _api(client).fetch_bbo(args.market)
+    response = _api(client).fetch_bbo(market_book_target(args.market, ctx.auth_mode))
     message = format_key_values(
         [
             ("market", response.get("market", args.market)),
@@ -298,7 +299,9 @@ def _level(level: Sequence[Any]) -> tuple[str, str]:
 
 def cmd_orderbook(ctx: Context, args: argparse.Namespace) -> Output:
     client = _cli().make_public_client(ctx.env, ctx.timeout)
-    response = _api(client).fetch_orderbook(args.market, {"depth": args.depth})
+    response = _api(client).fetch_orderbook(
+        market_book_target(args.market, ctx.auth_mode), {"depth": args.depth}
+    )
     bids = response.get("bids") or []
     asks = response.get("asks") or []
 

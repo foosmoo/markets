@@ -14,12 +14,15 @@ import httpx
 from tests.paradex_cli.fakes import AUTH_TOKEN
 
 
-def test_public_reads_hit_the_expected_paths(sdk, run):
+def test_public_reads_hit_the_expected_paths(sdk, run, monkeypatch):
     """wire-1: each public command issues the SDK's request for that endpoint."""
+    monkeypatch.delenv("PARADEX_AUTH_MODE", raising=False)
     assert run("markets", "--market", "BTC-USD-PERP") == 0
     assert run("summary", "--market", "BTC-USD-PERP") == 0
     assert run("bbo", "BTC-USD-PERP") == 0
     assert run("orderbook", "BTC-USD-PERP") == 0
+    assert run("bbo", "BTC-USD-PERP", "--pro") == 0
+    assert run("orderbook", "BTC-USD-PERP", "--pro") == 0
     assert run("klines", "BTC-USD-PERP") == 0
     assert run("system") == 0
 
@@ -27,6 +30,8 @@ def test_public_reads_hit_the_expected_paths(sdk, run):
     for expected in (
         "markets",
         "markets/summary",
+        "bbo/BTC-USD-PERP/interactive",
+        "orderbook/BTC-USD-PERP/interactive",
         "bbo/BTC-USD-PERP",
         "orderbook/BTC-USD-PERP",
         "markets/klines",
@@ -40,13 +45,15 @@ def test_public_reads_hit_the_expected_paths(sdk, run):
     )
 
 
-def test_authenticated_reads_carry_a_token_from_a_real_handshake(sdk, run):
+def test_authenticated_reads_carry_a_token_from_a_real_handshake(sdk, run, monkeypatch):
     """auth-1 + wire-2: a real /auth round trip, then Bearer on every call."""
+    monkeypatch.delenv("PARADEX_AUTH_MODE", raising=False)
     for command in ("account", "balances", "positions", "orders", "fills"):
         assert run(command) == 0, command
 
     handshakes = [r for r in sdk.paradex.requests if r.path.startswith("auth/")]
     assert handshakes and all(r.method == "POST" for r in handshakes)
+    assert all(r.params == {"token_usage": "interactive"} for r in handshakes)
 
     for path in ("account", "balance", "positions", "orders", "fills"):
         recorded = sdk.paradex.requests_for("GET", path)

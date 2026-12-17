@@ -20,7 +20,10 @@ PYTEST_ABS := $(PYTEST)
 # shell variable for startup files and can leak in from the environment.
 PARADEX_ENV ?= testnet
 ENVFLAG = $(if $(PARADEX_ENV),--env $(PARADEX_ENV))
-CLI = $(PYTHON) -m paradex_cli $(ENVFLAG)
+PRO ?=
+INTERACTIVE ?=
+MODEFLAG = $(if $(PRO), --pro)$(if $(INTERACTIVE), --interactive)
+CLI = $(PYTHON) -m paradex_cli $(ENVFLAG)$(MODEFLAG)
 
 # The L1 address defaults from the credential store, per environment; L1=0x...
 # overrides it, which is what you want when checking a wallet you have not stored.
@@ -53,7 +56,7 @@ help:
 	@echo "  run             show the CLI usage"
 	@echo "  e2e             run the live (network) tests"
 	@echo ""
-	@echo "CLI targets (PARADEX_ENV defaults to testnet; override with PARADEX_ENV=mainnet):"
+	@echo "CLI targets (PARADEX_ENV defaults to testnet; override with PARADEX_ENV=mainnet, PRO=1, INTERACTIVE=1):"
 	@echo "  cli ARGS=\"options list --underlying BTC\"      any invocation"
 	@echo "  auth | auth-check                              credentials, optionally verified"
 	@echo "  auth-set L2=0x... [L1=0x...] [SUBKEY=1] [CHECK=1]"

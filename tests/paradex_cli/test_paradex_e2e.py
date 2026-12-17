@@ -419,3 +419,221 @@ def test_notional_order_plan_place_and_modify_on_testnet(capsys):
         capsys.readouterr()
         if rc != 0:
             api.cancel_order(order_id)
+
+
+def _signed_position_size(api, market: str) -> Decimal:
+    for item in api.fetch_positions().get("results") or []:
+        if (
+            item.get("market") != market
+            or str(item.get("status", "")).upper() != "OPEN"
+        ):
+            continue
+        size = Decimal(str(item.get("size") or "0"))
+        side = str(item.get("side") or "").upper()
+        if side == "SHORT":
+            return -abs(size)
+        return abs(size)
+    return Decimal("0")
+
+
+def test_interactive_ioc_fill_and_reduce_only_close_on_testnet(capsys):
+    """e2e-1: verify interactive JWT claim, interactive BBO, filled IOC buy, and --reduce-only close."""
+    import base64
+    import time
+    import uuid
+
+    import pytest
+
+    credential = creds.load_credential(creds.default_credentials_path(), "testnet")
+    interactive_client = pc.make_authenticated_client(
+        "testnet", credential, timeout=30.0, auth_mode="interactive"
+    )
+    jwt_token = interactive_client.account.jwt_token
+    payload_b64 = jwt_token.split(".")[1]
+    payload_b64 += "=" * (-len(payload_b64) % 4)
+    claims = json.loads(base64.urlsafe_b64decode(payload_b64))
+    assert claims.get("token_usage") == "interactive", claims
+
+    assert (
+        cli.main(
+            [
+                "--env",
+                "testnet",
+                "--interactive",
+                "--json",
+                "bbo",
+                MARKET,
+            ]
+        )
+        == 0
+    )
+    bbo = json.loads(capsys.readouterr().out)
+    bid = Decimal(str(bbo.get("bid") or "0"))
+    ask = Decimal(str(bbo.get("ask") or "0"))
+    if bid <= 0 or ask <= 0:
+        pytest.skip("no live interactive BBO liquidity on BTC-USD-PERP")
+
+    api = interactive_client.api_client
+    markets = api.fetch_markets({"market": MARKET})
+    spec = orders.find_market(markets.get("results") or [], MARKET)
+    summary = api.fetch_markets_summary({"market": MARKET})
+    mark = Decimal(str((summary.get("results") or [{}])[0]["mark_price"]))
+
+    buy_price = min(
+        _round_to(ask * Decimal("1.003"), spec.price_tick, ROUND_CEILING),
+        _round_to(mark * Decimal("1.04"), spec.price_tick, ROUND_FLOOR),
+    )
+    if buy_price < ask:
+        pytest.skip("interactive ask sits outside 4% mark band")
+
+    signed_before = _signed_position_size(api, MARKET)
+    open_cid = f"e2e-int-open-{uuid.uuid4().hex[:10]}"
+    close_cid = f"e2e-int-close-{uuid.uuid4().hex[:10]}"
+    filled = Decimal("0")
+
+    try:
+        assert (
+            cli.main(
+                [
+                    "--env",
+                    "testnet",
+                    "--interactive",
+                    "--json",
+                    "order",
+                    "place",
+                    "--market",
+                    MARKET,
+                    "--side",
+                    "buy",
+                    "--notional",
+                    "25",
+                    "--price",
+                    str(buy_price),
+                    "--instruction",
+                    "IOC",
+                    "--client-id",
+                    open_cid,
+                ]
+            )
+            == 0
+        )
+        placed = json.loads(capsys.readouterr().out)
+        assert placed["token_usage"] == "interactive"
+
+        open_row = None
+        for _ in range(12):
+            assert (
+                cli.main(
+                    [
+                        "--env",
+                        "testnet",
+                        "--interactive",
+                        "--json",
+                        "orders",
+                        "--history",
+                        "--client-id",
+                        open_cid,
+                        "--limit",
+                        "5",
+                    ]
+                )
+                == 0
+            )
+            hist = json.loads(capsys.readouterr().out)
+            if hist.get("results") and hist["results"][0].get("status") == "CLOSED":
+                open_row = hist["results"][0]
+                break
+            time.sleep(0.4)
+        assert open_row is not None
+        filled = Decimal(str(open_row["size"])) - Decimal(
+            str(open_row["remaining_size"])
+        )
+        assert filled > 0, open_row
+    finally:
+        if filled > 0:
+            assert (
+                cli.main(
+                    [
+                        "--env",
+                        "testnet",
+                        "--interactive",
+                        "--json",
+                        "bbo",
+                        MARKET,
+                    ]
+                )
+                == 0
+            )
+            cur_bbo = json.loads(capsys.readouterr().out)
+            cur_bid = Decimal(str(cur_bbo.get("bid") or bid))
+            cur_mark = Decimal(
+                str(
+                    (
+                        api.fetch_markets_summary({"market": MARKET}).get("results")
+                        or [{}]
+                    )[0]["mark_price"]
+                )
+            )
+            sell_price = max(
+                _round_to(cur_bid * Decimal("0.997"), spec.price_tick, ROUND_FLOOR),
+                _round_to(cur_mark * Decimal("0.96"), spec.price_tick, ROUND_CEILING),
+            )
+            reduce_flags = ["--reduce-only"] if signed_before + filled > 0 else []
+            assert (
+                cli.main(
+                    [
+                        "--env",
+                        "testnet",
+                        "--interactive",
+                        "--json",
+                        "order",
+                        "place",
+                        "--market",
+                        MARKET,
+                        "--side",
+                        "sell",
+                        "--size",
+                        str(filled),
+                        "--price",
+                        str(sell_price),
+                        "--instruction",
+                        "IOC",
+                        "--client-id",
+                        close_cid,
+                        *reduce_flags,
+                    ]
+                )
+                == 0
+            )
+            capsys.readouterr()
+
+            close_row = None
+            for _ in range(12):
+                assert (
+                    cli.main(
+                        [
+                            "--env",
+                            "testnet",
+                            "--interactive",
+                            "--json",
+                            "orders",
+                            "--history",
+                            "--client-id",
+                            close_cid,
+                            "--limit",
+                            "5",
+                        ]
+                    )
+                    == 0
+                )
+                hist = json.loads(capsys.readouterr().out)
+                if hist.get("results") and hist["results"][0].get("status") == "CLOSED":
+                    close_row = hist["results"][0]
+                    break
+                time.sleep(0.4)
+            assert close_row is not None
+            close_filled = Decimal(str(close_row["size"])) - Decimal(
+                str(close_row["remaining_size"])
+            )
+            assert close_filled == filled, close_row
+            assert _signed_position_size(api, MARKET) == signed_before

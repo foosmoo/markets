@@ -156,10 +156,22 @@ PUBLIC_ROUTES: dict[tuple[str, str], dict] = {
         "bid": "43000",
         "ask": "48000",
     },
+    ("GET", "bbo/BTC-USD-PERP/interactive"): {
+        "market": "BTC-USD-PERP",
+        "bid": "43000",
+        "ask": "48000",
+    },
     ("GET", "orderbook/BTC-USD-PERP"): {
         "market": "BTC-USD-PERP",
         "bids": [["43000", "1"]],
         "asks": [["48000", "1"]],
+    },
+    ("GET", "orderbook/BTC-USD-PERP/interactive"): {
+        "market": "BTC-USD-PERP",
+        "bids": [["43000", "1"]],
+        "asks": [["48000", "1"]],
+        "best_bid_api": ["43000", "1"],
+        "best_ask_api": ["48000", "1"],
     },
     ("GET", "markets/klines"): {"results": []},
     ("GET", "system/state"): {"status": "ok"},
@@ -459,6 +471,29 @@ def make_authed_l2(
     client_cls = (
         ParadexSubkey if credential is not None and credential.is_subkey else ParadexL2
     )
+    auth_mode = (
+        getattr(credential, "auth_mode", "interactive") if credential else "interactive"
+    )
+    auth_params_fn = getattr(pc, "auth_params_for_mode", None)
+    build_fn = getattr(pc, "_build_l2_client", None)
+    if callable(auth_params_fn) and callable(build_fn):
+        return build_fn(
+            client_cls,
+            env=pc.sdk_env(env),
+            l2_private_key=(
+                credential.l2_private_key
+                if credential is not None
+                else THROWAWAY_L2_KEY
+            ),
+            l2_address=(
+                credential.l2_address
+                if credential is not None
+                else THROWAWAY_L2_ADDRESS
+            ),
+            http_client=pc._JsonGuardClient(transport=fake.transport),
+            auth_params=auth_params_fn(auth_mode),
+            config=make_system_config(),
+        )
     return client_cls(
         env=pc.sdk_env(env),
         l2_private_key=(
