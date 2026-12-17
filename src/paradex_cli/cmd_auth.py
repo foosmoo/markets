@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from dataclasses import replace
 import getpass
 import sys
 from pathlib import Path
@@ -38,7 +39,9 @@ def _load_credential(ctx: Context) -> Credential:
     warning = credential_file_warning(ctx.credentials_path)
     if warning:
         print(f"warning: {warning}", file=sys.stderr)
-    return load_credential(ctx.credentials_path, ctx.env)
+    return replace(
+        load_credential(ctx.credentials_path, ctx.env), auth_mode=ctx.auth_mode
+    )
 
 
 def cmd_auth_set(ctx: Context, args: argparse.Namespace) -> Output:
@@ -120,7 +123,7 @@ def cmd_auth_set(ctx: Context, args: argparse.Namespace) -> Output:
 
 def cmd_auth_status(ctx: Context, args: argparse.Namespace) -> Output:
     status_info = credential_store_status(ctx.credentials_path, ctx.env)
-    credential = status_info["credential"]
+    credential = replace(status_info["credential"], auth_mode=ctx.auth_mode)
     key_type = status_info["key_type"]
     subkey_pub = status_info["subkey_public_key"]
     stored_subkeys = status_info["stored_subkeys"]
@@ -135,6 +138,7 @@ def cmd_auth_status(ctx: Context, args: argparse.Namespace) -> Output:
         f"l2_address:     {credential.l2_address}",
         f"l1_address:     {credential.l1_address or '(not set)'}",
         f"key_type:       {key_type_line}",
+        f"token_usage:    {ctx.auth_mode}",
         f"main_key:       {'stored in keyring' if main_key_stored else 'not in keyring'}",
         f"l2_private_key: {mask_private_key(credential.l2_private_key)}",
         f"secret_storage: keyring ({KEYRING_SERVICE})",
@@ -154,7 +158,9 @@ def cmd_auth_status(ctx: Context, args: argparse.Namespace) -> Output:
             summary = _api(client).fetch_account_summary()
             verified = True
             account = summary.account
-            lines.append(f"auth check:     OK (account {account})")
+            lines.append(
+                f"auth check:     OK (account {account}, token_usage {ctx.auth_mode})"
+            )
         except Exception as exc:  # noqa: BLE001 - report the failure in the status block
             verified = False
             check_error = str(exc)
@@ -168,6 +174,7 @@ def cmd_auth_status(ctx: Context, args: argparse.Namespace) -> Output:
             "l1_address": credential.l1_address,
             "key_type": key_type,
             "subkey_public_key": subkey_pub,
+            "token_usage": ctx.auth_mode,
             "main_key_stored": main_key_stored,
             "stored_subkeys": stored_subkeys,
             "l2_private_key": mask_private_key(credential.l2_private_key),

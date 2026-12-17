@@ -220,7 +220,7 @@ def test_cli_order_modify_with_notional_resizes_open_order(sdk, run, capsys):
 
 def test_bbo_preview_spread_and_post_only_crossing_warning(sdk, run, capsys):
     """bbo-1: preview renders bid/ask/spread/bps and warns when POST_ONLY crosses BBO."""
-    sdk.paradex.routes[("GET", "bbo/BTC-USD-PERP")] = {
+    sdk.paradex.routes[("GET", "bbo/BTC-USD-PERP/interactive")] = {
         "market": "BTC-USD-PERP",
         "bid": "47280",
         "bid_size": "0.5",
@@ -307,7 +307,7 @@ def test_bbo_empty_and_degraded_fetches_do_not_invent_quotes_or_block_orders(
 ):
     """bbo-2: empty (0/0) or failed BBO fetches report degraded status without blocking explicit-price orders."""
     # Empty testnet book (0 / 0)
-    sdk.paradex.routes[("GET", "bbo/BTC-USD-PERP")] = {
+    sdk.paradex.routes[("GET", "bbo/BTC-USD-PERP/interactive")] = {
         "market": "BTC-USD-PERP",
         "bid": "0",
         "bid_size": "0",
@@ -344,7 +344,7 @@ def test_bbo_empty_and_degraded_fetches_do_not_invent_quotes_or_block_orders(
         httpx.Response(200, text="<html>cdn</html>"),
         httpx.ReadTimeout("bbo timed out"),
     ):
-        sdk.paradex.overrides[("GET", "bbo/BTC-USD-PERP")] = failure
+        sdk.paradex.overrides[("GET", "bbo/BTC-USD-PERP/interactive")] = failure
         assert (
             run(
                 "--json",
@@ -368,7 +368,7 @@ def test_bbo_empty_and_degraded_fetches_do_not_invent_quotes_or_block_orders(
         assert payload["result"]["id"] == "ord-1"
 
     # Required endpoints (/markets, /account, POST /orders) still fail hard with exit code 1.
-    sdk.paradex.overrides.pop(("GET", "bbo/BTC-USD-PERP"), None)
+    sdk.paradex.overrides.pop(("GET", "bbo/BTC-USD-PERP/interactive"), None)
     sdk.paradex.overrides[("GET", "markets")] = httpx.ReadTimeout("markets timed out")
     assert (
         run(

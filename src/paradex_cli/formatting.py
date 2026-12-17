@@ -16,6 +16,7 @@ class Context:
     env: str
     credentials_path: Path
     timeout: float = DEFAULT_TIMEOUT
+    auth_mode: str = "interactive"
 
 
 @dataclass

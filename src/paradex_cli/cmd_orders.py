@@ -6,8 +6,9 @@ import argparse
 from typing import Any, Callable
 
 from paradex_cli import orders
-from paradex_cli.client import jsonable, key_kind
+from paradex_cli.client import jsonable, key_kind, market_book_target
 from paradex_cli.cmd_auth import _load_credential
+from paradex_cli.credentials import DEFAULT_AUTH_MODE
 from paradex_cli.formatting import (
     Context,
     Output,
@@ -286,12 +287,16 @@ def _order_request(args: argparse.Namespace) -> orders.OrderRequest:
 
 
 def _fetch_bbo_context(
-    api: Any, symbol: str, prepared: orders.PreparedOrder
+    api: Any,
+    symbol: str,
+    prepared: orders.PreparedOrder,
+    *,
+    auth_mode: str = DEFAULT_AUTH_MODE,
 ) -> dict[str, Any]:
     raw_bbo: dict[str, Any] | None = None
     bbo_err: str | None = None
     try:
-        fetched = api.fetch_bbo(symbol)
+        fetched = api.fetch_bbo(market_book_target(symbol, auth_mode))
         raw_bbo = fetched if isinstance(fetched, dict) else jsonable(fetched)
     except Exception as exc:  # noqa: BLE001 - BBO is non-blocking degraded context
         bbo_err = str(exc) or exc.__class__.__name__
@@ -323,13 +328,18 @@ def _prepare_request_with_api(
     account = api.fetch_account_summary()
     free_collateral = str(getattr(account, "free_collateral", "") or "") or None
     prepared = orders.prepare(request, spec=spec, mark=mark)
-    bbo_ctx = _fetch_bbo_context(api, spec.symbol, prepared)
+    bbo_ctx = _fetch_bbo_context(
+        api,
+        spec.symbol,
+        prepared,
+        auth_mode=getattr(credential, "auth_mode", DEFAULT_AUTH_MODE),
+    )
     return prepared, free_collateral, key_kind(client, credential), bbo_ctx
 
 
 def _build_order_context(
     ctx: Context, args: argparse.Namespace
-) -> tuple[Any, orders.PreparedOrder, str | None, str, dict[str, Any]]:
+) -> tuple[Any, orders.PreparedOrder, str | None, str, dict[str, Any], str]:
     """Shared validation and preview for `order plan` and `order place`."""
     credential = _load_credential(ctx)
     client = _cli().make_authenticated_client(ctx.env, credential, ctx.timeout)
@@ -337,7 +347,7 @@ def _build_order_context(
     prepared, free_collateral, kind, bbo_ctx = _prepare_request_with_api(
         api, client, credential, _order_request(args)
     )
-    return api, prepared, free_collateral, kind, bbo_ctx
+    return api, prepared, free_collateral, kind, bbo_ctx, credential.auth_mode
 
 
 def _format_bbo_line(data: dict[str, Any]) -> str:
@@ -372,6 +382,7 @@ def _render_order_preview(data: dict) -> str:
             f"reduce only    {data['reduce_only']}",
             f"free collat.   {data['free_collateral'] or '-'}",
             f"key kind       {data['key_kind']}",
+            f"token usage    {data.get('token_usage', DEFAULT_AUTH_MODE)}",
         ]
     )
 
@@ -385,23 +396,29 @@ def _append_preview_warnings(message: str, data: dict[str, Any], kind: str) -> s
 
 
 def cmd_order_plan(ctx: Context, args: argparse.Namespace) -> Output:
-    _, prepared, free_collateral, kind, bbo_ctx = _build_order_context(ctx, args)
+    _, prepared, free_collateral, kind, bbo_ctx, token_usage = _build_order_context(
+        ctx, args
+    )
     data = orders.preview(prepared, free_collateral=free_collateral)
     data.update(bbo_ctx)
     data["key_kind"] = kind
+    data["token_usage"] = token_usage
     message = "plan only: no order is submitted\n\n" + _render_order_preview(data)
     message = _append_preview_warnings(message, data, kind)
     return Output(data=data, message=message)
 
 
 def cmd_order_place(ctx: Context, args: argparse.Namespace) -> Output:
-    api, prepared, free_collateral, kind, bbo_ctx = _build_order_context(ctx, args)
+    api, prepared, free_collateral, kind, bbo_ctx, token_usage = _build_order_context(
+        ctx, args
+    )
     result = api.submit_order(prepared.order)
     result = result if isinstance(result, dict) else jsonable(result)
 
     data = orders.preview(prepared, free_collateral=free_collateral)
     data.update(bbo_ctx)
     data["key_kind"] = kind
+    data["token_usage"] = token_usage
     data["result"] = result
 
     message = "\n".join(
@@ -460,6 +477,7 @@ def cmd_order_modify(ctx: Context, args: argparse.Namespace) -> Output:
     data = orders.preview(prepared, free_collateral=free_collateral)
     data.update(bbo_ctx)
     data["key_kind"] = kind
+    data["token_usage"] = credential.auth_mode
     data["order_id"] = args.order_id
 
     if getattr(args, "dry_run", False):

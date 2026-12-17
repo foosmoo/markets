@@ -58,7 +58,13 @@ make -C src/paradex_cli auth
 make -C src/paradex_cli auth-check
 ```
 
-Expect your L2 and L1 addresses, `key_type: main`, `secret_storage: keyring (markets.paradex)`, file mode `-rw-------`, and `auth check: OK`. A failure points to a missing, locked, or mismatched key.
+Expect your L2 and L1 addresses, `key_type: main`, `token_usage: interactive`, `secret_storage: keyring (markets.paradex)`, file mode `-rw-------`, and `auth check: OK` with `token_usage interactive`. A failure points to a missing, locked, or mismatched key.
+
+Interactive sessions (`interactive`, the default) route `bbo`, `orderbook`, and order preview quotes through `/interactive` to access retail RPI liquidity. Pass `PRO=1` (or `--pro` / `PARADEX_AUTH_MODE=pro`) to inspect standard API quotes and pro sessions instead:
+
+```bash
+make -C src/paradex_cli bbo MARKET=BTC-USD-PERP PRO=1
+```
 
 ## 3. Public and Pre-Deposit Read Checks
 
@@ -153,7 +159,7 @@ make -C src/paradex_cli transfers LIMIT=10
 
 Verify each behavior as you go:
 
-- Under the active subkey, `order-plan` and `order-place` show `key kind       subkey` and print no main-signer withdrawal warning.
+- Under the active subkey, `order-plan` and `order-place` show `key kind       subkey` (suppressing the main-signer withdrawal warning) and `token usage    interactive`.
 - `NOTIONAL=100` floors the contract size down to `order_size_increment` so effective notional never exceeds 100 USD.
 - Previews include **Best Bid and Offer** (BBO) context (`ok`, `empty`, or `unavailable`) and warn if a `POST_ONLY` price crosses the fetched best ask or bid.
 - `order-modify` inherits omitted fields from the open order, signs a SNIP-12 `ModifyOrder` payload, and supports both `PRICE=...` and `NOTIONAL=...` updates.

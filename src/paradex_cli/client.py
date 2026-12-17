@@ -6,18 +6,25 @@ two factory functions instead of reaching the network.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import asdict, is_dataclass
 from typing import Any, cast
 
 import httpx
 from paradex_py import ParadexL2, ParadexSubkey
+from paradex_py.account.subkey_account import SubkeyAccount
 from paradex_py.account.utils import private_to_stark_key
 from paradex_py.api.api_client import ParadexApiClient
 from paradex_py.environment import Environment
 
-from paradex_cli.credentials import Credential
+from paradex_cli.credentials import (
+    DEFAULT_AUTH_MODE,
+    Credential,
+    normalise_auth_mode,
+)
 
 DEFAULT_TIMEOUT: float = 30.0
+_SDK_PARADEX_L2 = ParadexL2
 
 
 def sdk_env(env: str) -> Environment:
@@ -81,19 +88,87 @@ def make_public_client(env: str, timeout: float = DEFAULT_TIMEOUT) -> ParadexApi
     return ParadexApiClient(env=sdk_env(env), http_client=_http_client(timeout))
 
 
+def auth_params_for_mode(auth_mode: str) -> dict[str, str] | None:
+    """Return ``/auth`` query params for ``interactive`` vs ``pro`` sessions."""
+    mode = normalise_auth_mode(auth_mode)
+    return {"token_usage": "interactive"} if mode == "interactive" else None
+
+
+def market_book_target(market: str, auth_mode: str = DEFAULT_AUTH_MODE) -> str:
+    """Append ``/interactive`` to BBO/orderbook targets in interactive mode."""
+    return (
+        f"{market}/interactive"
+        if normalise_auth_mode(auth_mode) == "interactive"
+        else market
+    )
+
+
+def _build_l2_client(
+    client_cls: type[Any],
+    *,
+    env: Environment,
+    l2_private_key: str,
+    l2_address: str,
+    http_client: httpx.Client,
+    auth_params: dict[str, str] | None = None,
+    config: Any = None,
+) -> ParadexL2:
+    """Construct ``ParadexL2`` or ``ParadexSubkey``, forwarding ``auth_params`` when needed."""
+    if auth_params is None or not (
+        isinstance(client_cls, type) and issubclass(client_cls, _SDK_PARADEX_L2)
+    ):
+        kwargs: dict[str, Any] = {
+            "env": env,
+            "l2_private_key": l2_private_key,
+            "l2_address": l2_address,
+            "ws_enabled": False,
+            "http_client": http_client,
+        }
+        if config is not None:
+            kwargs["config"] = config
+        return client_cls(**kwargs)
+
+    # ParadexL2.__init__ does not forward auth_params to ParadexApiClient yet.
+    instance = client_cls.__new__(client_cls)
+    instance.env = env
+    instance.logger = logging.getLogger(client_cls.__module__)
+    instance.api_client = ParadexApiClient(
+        env=env,
+        http_client=http_client,
+        auth_params=auth_params,
+    )
+    instance.ws_client = None
+    instance.config = (
+        config if config is not None else instance.api_client.fetch_system_config()
+    )
+    instance.account = SubkeyAccount(
+        config=instance.config,
+        l2_private_key=l2_private_key,
+        l2_address=l2_address,
+    )
+    instance.api_client.init_account(instance.account)
+    return instance
+
+
 def make_authenticated_client(
     env: str,
     credential: Credential,
     timeout: float = DEFAULT_TIMEOUT,
+    *,
+    auth_mode: str | None = None,
 ) -> ParadexL2:
     """Build an L2-key client with a REST connection and no websocket machinery."""
+    mode = normalise_auth_mode(
+        auth_mode if auth_mode is not None else credential.auth_mode
+    )
     client_cls = ParadexSubkey if credential.is_subkey else ParadexL2
-    return client_cls(
+    return _build_l2_client(
+        client_cls,
         env=sdk_env(env),
         l2_private_key=credential.l2_private_key,
         l2_address=credential.l2_address,
-        ws_enabled=False,
         http_client=_http_client(timeout),
+        auth_params=auth_params_for_mode(mode),
     )
 
 

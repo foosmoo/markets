@@ -30,6 +30,8 @@ CREDENTIALS_VERSION: Final[int] = 3
 KEYRING_SERVICE: Final[str] = "markets.paradex"
 DEFAULT_ENV: Final[str] = "mainnet"
 VALID_ENVIRONMENTS: Final[tuple[str, ...]] = ("mainnet", "testnet", "nightly")
+DEFAULT_AUTH_MODE: Final[str] = "interactive"
+VALID_AUTH_MODES: Final[tuple[str, ...]] = ("interactive", "pro")
 # The live environment was named prod. Paradex's API still says prod, but its L1
 # is Ethereum, which says mainnet. One name is kept and the old one is refused
 # with a pointer rather than aliased.
@@ -74,6 +76,7 @@ class Credential:
     l1_address: str | None = None
     is_subkey: bool = False
     subkey_public_key: str | None = None
+    auth_mode: str = DEFAULT_AUTH_MODE
 
     def __post_init__(self) -> None:
         object.__setattr__(
@@ -93,6 +96,7 @@ class Credential:
                 canonical_hex(self.subkey_public_key, "subkey_public_key"),
             )
             object.__setattr__(self, "is_subkey", True)
+        object.__setattr__(self, "auth_mode", normalise_auth_mode(self.auth_mode))
 
 
 def _normalise_l1(value: object) -> str:
@@ -121,6 +125,20 @@ def normalise_env(value: str) -> str:
             f"unknown environment {value!r}; expected one of {', '.join(VALID_ENVIRONMENTS)}"
         )
     return name
+
+
+def normalise_auth_mode(value: object) -> str:
+    """Validate and canonicalise an auth mode (``interactive`` or ``pro``)."""
+    if not isinstance(value, str):
+        raise CredentialError(
+            f"unknown auth mode {value!r}; expected one of {', '.join(VALID_AUTH_MODES)}"
+        )
+    mode = value.strip().lower()
+    if mode not in VALID_AUTH_MODES:
+        raise CredentialError(
+            f"unknown auth mode {value!r}; expected one of {', '.join(VALID_AUTH_MODES)}"
+        )
+    return mode
 
 
 def _normalise_hex(value: object, field: str) -> str:
