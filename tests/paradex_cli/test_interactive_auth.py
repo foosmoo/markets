@@ -206,7 +206,9 @@ def test_interactive_degraded_paths_never_silently_fall_back_to_pro(
     """deg-1: failed /interactive reads never substitute standard Pro quotes."""
     monkeypatch.delenv("PARADEX_AUTH_MODE", raising=False)
     sdk.paradex.overrides[("GET", "orderbook/BTC-USD-PERP/interactive")] = (
-        httpx.Response(503, json={"error": "DOWN", "message": "book down", "data": None})
+        httpx.Response(
+            503, json={"error": "DOWN", "message": "book down", "data": None}
+        )
     )
     assert run("orderbook", "BTC-USD-PERP") == 1
     out = capsys.readouterr()
@@ -249,9 +251,7 @@ def test_interactive_docs_and_makefile_contract():
         res = subprocess.run(cmd, cwd=root, capture_output=True, text=True, check=True)
         return res.stdout + res.stderr
 
-    assert "--pro bbo BTC-USD-PERP" in make_dry(
-        "bbo", MARKET="BTC-USD-PERP", PRO="1"
-    )
+    assert "--pro bbo BTC-USD-PERP" in make_dry("bbo", MARKET="BTC-USD-PERP", PRO="1")
     assert "--interactive order plan" in make_dry(
         "order-plan",
         MARKET="BTC-USD-PERP",
