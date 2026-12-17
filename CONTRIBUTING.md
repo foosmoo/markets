@@ -2,17 +2,6 @@
 
 Thank you for reading this guide. It shows that you care about the quality of the contribution, and that is appreciated. Contributions of all kinds are welcome: bug reports, documentation fixes, tests, and code.
 
-## Reporting a bug
-
-Check the existing issues first to avoid duplicates. Open a new issue with:
-
-- the command and arguments you ran,
-- what you expected to happen,
-- what happened instead, and
-- your environment (commit or version, OS, Python version, and the Paradex environment if relevant).
-
-Redact private keys, seed phrases, API tokens, and account addresses before you post. Do not report a security vulnerability in a public issue. Use the Security tab to report it privately.
-
 ## Development setup
 
 Run these commands from the repository root:
@@ -34,6 +23,8 @@ pre-commit run --all-files
 ```
 
 ## Branching flow
+
+The flow is: feature branch (no PR) → develop (PR) → main (PR).
 
 The repository uses two long-lived branches:
 
@@ -86,6 +77,17 @@ Shift the effort left. Decide the requirements and acceptance criteria before th
 The person who opens a pull request stays responsible for the change and its evidence. Review focuses on requirements, interfaces, and risk. Do not paste secrets, keys, or tokens into a prompt.
 
 You do not need to label a change as AI-generated. Describe what the change does and how to verify it, as for any other pull request.
+
+## Reporting a bug
+
+Check the existing issues first to avoid duplicates. Open a new issue with:
+
+- the command and arguments you ran,
+- what you expected to happen,
+- what happened instead, and
+- your environment (commit or version, OS, Python version, and the Paradex environment if relevant).
+
+Redact private keys, seed phrases, API tokens, and account addresses before you post. Do not report a security vulnerability in a public issue. Use the Security tab to report it privately.
 
 ## Layout
 
