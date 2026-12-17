@@ -103,7 +103,9 @@ class PageJs:
     """A rendered page's script, running against a DOM stub."""
 
     def __init__(self, plan: dict, *, install_wallet: bool = True):
-        match = re.search(r"<script>(.*?)</script>", page.render_page(plan), re.S)
+        match = re.search(
+            r"<script>(.*?)</script>", page.render_page(plan), re.S | re.IGNORECASE
+        )
         assert match, "the rendered page has no script block"
         self.ctx = quickjs.Context()
         self.ctx.eval(PREAMBLE)
