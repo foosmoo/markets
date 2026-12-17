@@ -21,7 +21,7 @@ Do not include real private keys, seed phrases, API tokens, or account addresses
 
 ## What to expect
 
-Reports are handled on a best-effort basis. There is no bug bounty and no response-time guarantee. Maintainers will acknowledge the report, ask for more detail when needed, and coordinate a fix and disclosure with you.
+Reports are handled on a best-effort basis. Maintainers will acknowledge the report, ask for more detail when needed, and coordinate a fix and disclosure with you.
 
 ## Scope
 
