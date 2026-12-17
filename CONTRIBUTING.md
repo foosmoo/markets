@@ -1,0 +1,71 @@
+# Contributing
+
+Thank you for your interest in contributing to markets.
+
+## Development setup
+
+Run these commands from the repository root:
+
+```bash
+make install
+make test
+make coverage
+```
+
+`make e2e` runs the opt-in live tests against real services. They are gated by `MARKETS_E2E=1` and may need credentials.
+
+Install the git hooks once per clone:
+
+```bash
+pip install pre-commit
+pre-commit install
+pre-commit run --all-files
+```
+
+## Branching flow
+
+The repository uses two long-lived branches:
+
+- main holds releases only.
+- develop is the default and integration branch. All feature pull requests target it.
+
+For each change:
+
+1. Update develop and cut a short-lived branch. Use a prefix such as feat, fix, chore, docs, test, refactor, style, or ci.
+
+   ```bash
+   git checkout develop
+   git pull
+   git checkout -b feat/<name> develop
+   ```
+
+2. Commit with a conventional message, for example `feat(paradex_cli): add ...` or `fix(clients/tvc): ...`.
+3. Open a pull request into develop. A pull request is required. Approvals are not required at this stage.
+4. Wait for the required checks to pass: tests, pre-commit lint, bandit (SAST), gitleaks (secrets), and pip-audit.
+5. A maintainer merges the pull request. Merging is a human step.
+
+To release, open a pull request from develop into main. After it merges, fast-forward develop back onto main:
+
+```bash
+git checkout develop
+git merge --ff-only main
+git push origin develop
+```
+
+Do not push directly to develop or main.
+
+## Tests and specs
+
+- Tests live under tests/, mirroring src/.
+- Every new behaviour needs a test. AGENTS.md lists the mandatory acceptance criteria, including offline tests, degraded-path coverage, and opt-in live tests.
+- Feature specs live under docs/specs/, organized by package. Put cross-package specs under docs/specs/common/ and repository hygiene specs under docs/specs/hygiene/.
+
+## Documentation
+
+Follow the documentation style in AGENTS.md: short sentences, plain language, and no em-dashes.
+
+Keep throwaway notes, drafts, and one-off scripts in .scratch/ at the repository root. That directory is gitignored.
+
+## Layout
+
+Packages live under src/ with tests under tests/. See README.md for the package table. See AGENTS.md for the layout, module maturity scale, documentation style, and build criteria.
