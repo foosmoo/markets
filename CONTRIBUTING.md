@@ -77,6 +77,14 @@ Follow the documentation style in AGENTS.md: short sentences, plain language, an
 
 Keep throwaway notes, drafts, and one-off scripts in .scratch/ at the repository root. That directory is gitignored.
 
+## Use of LLM tools
+
+Large language model (LLM) tools are welcome here. This repository uses them for day-to-day development, and AGENTS.md and the files under .opencode/ guide agent contributors.
+
+The person who opens a pull request stays responsible for the change. Read and understand every line, check claims and references, and hold the change to the same standard for tests, docs, and commits as any other. Do not paste secrets, keys, or tokens into a prompt.
+
+You do not need to label a change as AI-generated. Describe what the change does and how to verify it, as for any other pull request.
+
 ## Layout
 
 Packages live under src/ with tests under tests/. See README.md for the package table. See AGENTS.md for the layout, module maturity scale, documentation style, and build criteria.
