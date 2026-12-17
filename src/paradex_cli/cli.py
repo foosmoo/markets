@@ -348,6 +348,8 @@ def build_parser() -> argparse.ArgumentParser:
         description="Paradex REST API client, key-free L1 deposit planner, and guarded limit-order CLI.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
+            "note: run `source .venv/bin/activate` so `paradex-cli` is on PATH,\n"
+            "or invoke `.venv/bin/paradex-cli` / `.venv/bin/python -m paradex_cli`.\n\n"
             "examples:\n"
             "  paradex-cli auth set --address 0x...\n"
             "  paradex-cli markets --kind PERP --base BTC,ETH\n"
