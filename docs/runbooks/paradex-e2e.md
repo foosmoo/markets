@@ -6,11 +6,11 @@ This runbook walks through a human-driven session on Paradex testnet. It complem
 
 | Layer | Command | Touches the network |
 | --- | --- | --- |
-| Offline suite | `make -C src/paradex_cli test` | no |
-| Live suite (opt-in) | `make -C src/paradex_cli e2e` | yes, Paradex testnet and Sepolia RPC |
+| Offline suite | `make -C src/paradex test` | no |
+| Live suite (opt-in) | `make -C src/paradex e2e` | yes, Paradex testnet and Sepolia RPC |
 | This runbook | manual | yes, plus a wallet signature for deposits |
 
-The package wrappers in `src/paradex_cli/Makefile` default `PARADEX_ENV` to `testnet`. No real funds can move here.
+The package wrappers in `src/paradex/Makefile` default `PARADEX_ENV` to `testnet`. No real funds can move here.
 
 ## 0. Prerequisites
 
@@ -25,14 +25,14 @@ The package wrappers in `src/paradex_cli/Makefile` default `PARADEX_ENV` to `tes
 - If you have an older version 1 or version 2 `credentials.json` file, migrate its keys to the OS keyring first:
 
 ```bash
-make -C src/paradex_cli auth-migrate DRY_RUN=1
-make -C src/paradex_cli auth-migrate
+make -C src/paradex auth-migrate DRY_RUN=1
+make -C src/paradex auth-migrate
 ```
 
 - Store your testnet Layer 2 (L2) Starknet address, Layer 1 (L1) Ethereum wallet address, and main L2 private key. To find them in the Paradex testnet web app (`app.testnet.paradex.trade`), connect your Sepolia wallet, open your Profile or Account menu in the top-right corner, and select Wallet. Copy the displayed Paradex (L2) address and main private key, then store them without echoing the key:
 
 ```bash
-make -C src/paradex_cli auth-set L2=0xYOUR_L2 L1=0xYOUR_L1
+make -C src/paradex auth-set L2=0xYOUR_L2 L1=0xYOUR_L1
 ```
 
 - Hold about 0.01 Sepolia ETH in that L1 wallet for gas and the **message fee** (the ETH fee paid for L1-to-L2 message delivery).
@@ -44,7 +44,7 @@ make -C src/paradex_cli auth-set L2=0xYOUR_L2 L1=0xYOUR_L1
 Run the package offline suite before touching testnet:
 
 ```bash
-make -C src/paradex_cli test
+make -C src/paradex test
 ```
 
 Fix any offline failure first because automated checks are faster than manual runs.
@@ -54,8 +54,8 @@ Fix any offline failure first because automated checks are faster than manual ru
 Verify your stored testnet credential and confirm it authenticates against Paradex:
 
 ```bash
-make -C src/paradex_cli auth
-make -C src/paradex_cli auth-check
+make -C src/paradex auth
+make -C src/paradex auth-check
 ```
 
 Expect your L2 and L1 addresses, `key_type: main`, `token_usage: interactive`, `secret_storage: keyring (markets.paradex)`, file mode `-rw-------`, and `auth check: OK` with `token_usage interactive`. A failure points to a missing, locked, or mismatched key.
@@ -63,7 +63,7 @@ Expect your L2 and L1 addresses, `key_type: main`, `token_usage: interactive`, `
 Interactive sessions (`interactive`, the default) route `bbo`, `orderbook`, and order preview quotes through `/interactive` to access retail RPI liquidity. Pass `PRO=1` (or `--pro` / `PARADEX_AUTH_MODE=pro`) to inspect standard API quotes and pro sessions instead:
 
 ```bash
-make -C src/paradex_cli bbo MARKET=BTC-USD-PERP PRO=1
+make -C src/paradex bbo MARKET=BTC-USD-PERP PRO=1
 ```
 
 ## 3. Public and Pre-Deposit Read Checks
@@ -71,18 +71,18 @@ make -C src/paradex_cli bbo MARKET=BTC-USD-PERP PRO=1
 Run read-only public, account, and bridge checks before deploying an account or signing a deposit:
 
 ```bash
-make -C src/paradex_cli system CONFIG=1
-make -C src/paradex_cli markets KIND=PERP BASE=BTC,ETH
-make -C src/paradex_cli summary MARKET=BTC-USD-PERP
-make -C src/paradex_cli bbo MARKET=BTC-USD-PERP
-make -C src/paradex_cli orderbook MARKET=BTC-USD-PERP DEPTH=5
-make -C src/paradex_cli klines MARKET=BTC-USD-PERP RESOLUTION=60 DAYS=1
-make -C src/paradex_cli options UNDERLYING=BTC MAX_DTE=30 LIMIT=5
-make -C src/paradex_cli option SYMBOL=BTC-USD-26DEC26-100000-C
-make -C src/paradex_cli account
-make -C src/paradex_cli balances
-make -C src/paradex_cli deposit-check
-make -C src/paradex_cli deposit-plan AMOUNT=0.001 ASSET=eth
+make -C src/paradex system CONFIG=1
+make -C src/paradex markets KIND=PERP BASE=BTC,ETH
+make -C src/paradex summary MARKET=BTC-USD-PERP
+make -C src/paradex bbo MARKET=BTC-USD-PERP
+make -C src/paradex orderbook MARKET=BTC-USD-PERP DEPTH=5
+make -C src/paradex klines MARKET=BTC-USD-PERP RESOLUTION=60 DAYS=1
+make -C src/paradex options UNDERLYING=BTC MAX_DTE=30 LIMIT=5
+make -C src/paradex option SYMBOL=BTC-USD-26DEC26-100000-C
+make -C src/paradex account
+make -C src/paradex balances
+make -C src/paradex deposit-check
+make -C src/paradex deposit-plan AMOUNT=0.001 ASSET=eth
 ```
 
 Notes:
@@ -99,12 +99,12 @@ Skip to Section 5 if `account` already shows status ACTIVE with funded collatera
 Plan a small probe deposit first, sign it in your browser wallet, and watch for the L2 credit:
 
 ```bash
-make -C src/paradex_cli deposit-plan AMOUNT=0.001 ASSET=eth
-make -C src/paradex_cli deposit-page AMOUNT=0.001 ASSET=eth
-make -C src/paradex_cli deposit-watch
-make -C src/paradex_cli deposit-status
-make -C src/paradex_cli account
-make -C src/paradex_cli balances
+make -C src/paradex deposit-plan AMOUNT=0.001 ASSET=eth
+make -C src/paradex deposit-page AMOUNT=0.001 ASSET=eth
+make -C src/paradex deposit-watch
+make -C src/paradex deposit-status
+make -C src/paradex account
+make -C src/paradex balances
 ```
 
 Notes:
@@ -117,16 +117,16 @@ Notes:
 
 ## 5. Trading Subkey Lifecycle
 
-Create and verify a scoped **subkey** (a trade-only Starknet L2 key without withdrawal or transfer permissions). The `subkey-create` wrapper invokes `paradex-cli auth subkey create`:
+Create and verify a scoped **subkey** (a trade-only Starknet L2 key without withdrawal or transfer permissions). The `subkey-create` wrapper invokes `paradex auth subkey create`:
 
 ```bash
-make -C src/paradex_cli subkey-create NAME=testnet-cli USE=1
-make -C src/paradex_cli auth-check
-make -C src/paradex_cli subkeys
-make -C src/paradex_cli subkey-show PUBKEY=0xSUBKEY_PUBKEY
-make -C src/paradex_cli subkey-rename PUBKEY=0xSUBKEY_PUBKEY NAME=testnet-trading
-make -C src/paradex_cli subkey-use MAIN=1
-make -C src/paradex_cli subkey-use PUBKEY=0xSUBKEY_PUBKEY
+make -C src/paradex subkey-create NAME=testnet-cli USE=1
+make -C src/paradex auth-check
+make -C src/paradex subkeys
+make -C src/paradex subkey-show PUBKEY=0xSUBKEY_PUBKEY
+make -C src/paradex subkey-rename PUBKEY=0xSUBKEY_PUBKEY NAME=testnet-trading
+make -C src/paradex subkey-use MAIN=1
+make -C src/paradex subkey-use PUBKEY=0xSUBKEY_PUBKEY
 ```
 
 Substitute the `public_key` printed by `subkey-create` into `PUBKEY=0x...`. Keep the main key in the OS keyring (do not pass `SCRUB_MAIN=1` yet) because server-side subkey updates and Section 8 require the main signer.
@@ -137,24 +137,24 @@ Pick a limit price roughly half of the current `BTC-USD-PERP` mark price (shown 
 
 ```bash
 # Preview contract-sized and USD notional orders with live BBO spread context.
-make -C src/paradex_cli order-plan MARKET=BTC-USD-PERP SIDE=buy SIZE=0.001 PRICE=mark
-make -C src/paradex_cli order-plan MARKET=BTC-USD-PERP SIDE=buy NOTIONAL=100 PRICE=40000 INSTRUCTION=POST_ONLY
+make -C src/paradex order-plan MARKET=BTC-USD-PERP SIDE=buy SIZE=0.001 PRICE=mark
+make -C src/paradex order-plan MARKET=BTC-USD-PERP SIDE=buy NOTIONAL=100 PRICE=40000 INSTRUCTION=POST_ONLY
 
 # Place a resting order with an explicit client_id, inspect, modify, and cancel it.
-make -C src/paradex_cli order-place MARKET=BTC-USD-PERP SIDE=buy NOTIONAL=100 PRICE=40000 INSTRUCTION=POST_ONLY CLIENT_ID=runbook-1
-make -C src/paradex_cli orders
-make -C src/paradex_cli order-show CLIENT_ID=runbook-1
-make -C src/paradex_cli order-modify ORDER_ID=ORDER_ID PRICE=40100 DRY_RUN=1
-make -C src/paradex_cli order-modify ORDER_ID=ORDER_ID PRICE=40100
-make -C src/paradex_cli order-modify ORDER_ID=ORDER_ID NOTIONAL=150
-make -C src/paradex_cli order-cancel CLIENT_ID=runbook-1
+make -C src/paradex order-place MARKET=BTC-USD-PERP SIDE=buy NOTIONAL=100 PRICE=40000 INSTRUCTION=POST_ONLY CLIENT_ID=runbook-1
+make -C src/paradex orders
+make -C src/paradex order-show CLIENT_ID=runbook-1
+make -C src/paradex order-modify ORDER_ID=ORDER_ID PRICE=40100 DRY_RUN=1
+make -C src/paradex order-modify ORDER_ID=ORDER_ID PRICE=40100
+make -C src/paradex order-modify ORDER_ID=ORDER_ID NOTIONAL=150
+make -C src/paradex order-cancel CLIENT_ID=runbook-1
 
 # Confirm closed order history and inspect account ledgers.
-make -C src/paradex_cli orders HISTORY=1 CLIENT_ID=runbook-1 LIMIT=5
-make -C src/paradex_cli positions ALL=1
-make -C src/paradex_cli fills LIMIT=10
-make -C src/paradex_cli funding LIMIT=10
-make -C src/paradex_cli transfers LIMIT=10
+make -C src/paradex orders HISTORY=1 CLIENT_ID=runbook-1 LIMIT=5
+make -C src/paradex positions ALL=1
+make -C src/paradex fills LIMIT=10
+make -C src/paradex funding LIMIT=10
+make -C src/paradex transfers LIMIT=10
 ```
 
 Verify each behavior as you go:
@@ -171,36 +171,36 @@ Run these checks to confirm local safety guards and error paths exit non-zero wi
 
 ```bash
 # Mainnet write guard blocks writes without ALLOW_MAINNET=1 before reading keys.
-make -C src/paradex_cli order-cancel-all PARADEX_ENV=mainnet
+make -C src/paradex order-cancel-all PARADEX_ENV=mainnet
 
 # Legacy 'prod' environment name is refused in favor of 'mainnet'.
-make -C src/paradex_cli system PARADEX_ENV=prod
+make -C src/paradex system PARADEX_ENV=prod
 
 # USD notional sizing is refused on OPTION contracts (replace with a live option symbol).
-make -C src/paradex_cli order-plan MARKET=BTC-USD-26DEC26-100000-C SIDE=buy NOTIONAL=100 PRICE=500
+make -C src/paradex order-plan MARKET=BTC-USD-26DEC26-100000-C SIDE=buy NOTIONAL=100 PRICE=500
 
 # Closed client_id on open-order lookup fails and points to orders --history.
-make -C src/paradex_cli order-show CLIENT_ID=runbook-1
+make -C src/paradex order-show CLIENT_ID=runbook-1
 ```
 
 ## 8. Automated Live Suite and Cleanup
 
-Run the opt-in live tests for `paradex_cli` (this avoids touching other monorepo services such as paid TradingView quota), then verify zero test orders remain open:
+Run the opt-in live tests for `paradex` (this avoids touching other monorepo services such as paid TradingView quota), then verify zero test orders remain open:
 
 ```bash
-make -C src/paradex_cli e2e
-make -C src/paradex_cli orders
-make -C src/paradex_cli subkeys
+make -C src/paradex e2e
+make -C src/paradex orders
+make -C src/paradex subkeys
 # Optional: revoke the runbook subkey when finished (reverts local active key to main).
-make -C src/paradex_cli subkey-revoke PUBKEY=0xSUBKEY_PUBKEY
+make -C src/paradex subkey-revoke PUBKEY=0xSUBKEY_PUBKEY
 ```
 
-`make -C src/paradex_cli e2e` executes the 9 testnet live checks (public market data, account, bridge preflight, resting order place/cancel, subkey lifecycle, `POST_ONLY` partial `order modify` with `client_id` and history, and notional sizing).
+`make -C src/paradex e2e` executes the 9 testnet live checks (public market data, account, bridge preflight, resting order place/cancel, subkey lifecycle, `POST_ONLY` partial `order modify` with `client_id` and history, and notional sizing).
 
 ## Recovery Notes
 
 - **OS keyring unavailable or locked.** Authenticated commands fail with `CredentialError` rather than falling back to plaintext keys. Unlock Secret Service or Keychain and retry.
-- **Version 1 or version 2 store refused.** Run `make -C src/paradex_cli auth-migrate` to move keys into the OS keyring and upgrade `credentials.json` to version 3.
+- **Version 1 or version 2 store refused.** Run `make -C src/paradex auth-migrate` to move keys into the OS keyring and upgrade `credentials.json` to version 3.
 - **Account status is UNSPECIFIED on orders or subkeys.** Complete Section 4 so the first credited deposit deploys the Paradex account.
 - **Signing page did not open or paused.** Check behind the active window for a hidden wallet popup, or open `http://127.0.0.1:8865` manually (`NO_OPEN=1`). Click Connect, tick the confirmation box, and click Send.
 - **Wrong account or network in the wallet.** The signing page disables Send when the connected account or chain disagrees with the plan. Switch accounts or networks in your wallet and click Reconnect.

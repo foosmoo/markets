@@ -9,7 +9,7 @@ description = "Monorepo tools: Paradex CLI, NDX rebalance scanner and Binance se
 requires-python = ">=3.14"
 
 [project.scripts]
-paradex-cli = "paradex_cli.cli:main"
+paradex = "paradex.cli:main"
 rebalance-arb = "quant.rebalance_arb.scanner:main"
 ibp = "quant.ibp.btc_slicer:main"
 tvc = "clients.tvc.cli:main"
@@ -18,7 +18,7 @@ risk-metric = "quant.risk.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["paradex_cli*", "clients*", "quant*"]
+include = ["paradex*", "clients*", "quant*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

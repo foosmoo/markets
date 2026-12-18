@@ -6,9 +6,9 @@ PYTHON := $(VENV)/bin/python
 PIP := $(VENV)/bin/pip
 PYTEST := $(VENV)/bin/pytest
 
-PROJECTS := paradex_cli clients/tvc clients/slack_bot quant/ibp quant/rebalance_arb quant/risk
+PROJECTS := paradex clients/tvc clients/slack_bot quant/ibp quant/rebalance_arb quant/risk
 
-.PHONY: help venv install test coverage coverage-html e2e run run-rebalance-arb run-ibp run-tvc run-slack-bot run-risk freeze help-commands
+.PHONY: help venv install test coverage coverage-html e2e run-paradex run-rebalance-arb run-ibp run-tvc run-slack-bot run-risk freeze help-commands
 
 help:
 	@echo "Available targets:"
@@ -17,7 +17,7 @@ help:
 	@echo "  make coverage       - Coverage for each project"
 	@echo "  make coverage-html  - Write an HTML coverage report"
 	@echo "  make e2e            - Run the opt-in live (network) tests for each project"
-	@echo "  make run            - Show the Paradex CLI usage"
+	@echo "  make run-paradex    - Show the Paradex CLI usage"
 	@echo "  make run-rebalance-arb - Run the NDX rebalance scanner"
 	@echo "  make run-ibp        - Run the Binance BTCUSDT session slicer"
 	@echo "  make run-tvc        - Show the tvc (TradingView MCP) client usage"
@@ -48,8 +48,8 @@ coverage-html:
 e2e:
 	@for project in $(PROJECTS); do $(MAKE) -C src/$$project e2e || exit 1; done
 
-run:
-	$(MAKE) -C src/paradex_cli run
+run-paradex:
+	$(MAKE) -C src/paradex run
 
 run-rebalance-arb:
 	$(MAKE) -C src/quant/rebalance_arb run
@@ -70,4 +70,4 @@ freeze:
 	$(PIP) freeze > requirements.txt
 
 help-commands:
-	@echo "Paradex CLI targets: make -C src/paradex_cli help"
+	@echo "Paradex CLI targets: make -C src/paradex help"

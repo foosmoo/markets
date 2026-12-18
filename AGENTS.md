@@ -8,18 +8,18 @@ A Python monorepo. Packages live under `src/` and their tests under
 `tests/`, sharing the root `.venv`. Service clients are grouped under
 `src/clients/`; analytics live under `src/quant/`.
 
-- `src/paradex_cli/`: Paradex REST client, deposit planner and limit-order CLI.
+- `src/paradex/`: Paradex REST client, deposit planner and limit-order CLI.
 - `src/clients/tvc/`: read-only client for the TradingView MCP server (`tvc`
   CLI; OAuth login, tokens in the OS keyring).
 - `src/quant/ibp/`: Binance BTCUSDT 5-minute session slicer.
 - `src/quant/rebalance_arb/`: NDX rebalance flow scanner.
 - `src/quant/risk/`: Relative Risk Metric analysis (`risk-metric` CLI) with
   pluggable price sources (tvc / binance / yahoo / csv).
-- `tests/paradex_cli/`, `tests/clients/tvc/`, `tests/quant/ibp/`,
+- `tests/paradex/`, `tests/clients/tvc/`, `tests/quant/ibp/`,
   `tests/quant/rebalance_arb/`, `tests/quant/risk/`: their tests.
 
 At the root, `make install` creates `.venv` and installs the packages;
-`make test`, `make coverage` and `make run` aggregate the project targets. Each
+`make test`, `make coverage` and `make e2e` aggregate the project targets. Each
 package owns its own targets in `src/<project>/Makefile`; `make -C src/<project>
 help` lists them (`test`, `coverage`, `run`, plus the CLI wrappers for Paradex).
 Coverage lives in `pyproject.toml`. Run project commands from the repository
