@@ -46,6 +46,9 @@ class Issue:
     labels: tuple[str, ...]
     assignees: tuple[str, ...]
     created_at: datetime
+    body: str = ""
+    is_pull_request: bool = False
+    state: str = "open"
 
 
 @dataclass(frozen=True)
@@ -101,6 +104,9 @@ def _parse_issue(item: dict[str, Any]) -> Issue:
         labels=labels,
         assignees=assignees,
         created_at=_parse_time(str(item["created_at"])),
+        body=str(item.get("body") or ""),
+        is_pull_request="pull_request" in item,
+        state=str(item.get("state") or "open"),
     )
 
 
@@ -287,6 +293,26 @@ class GitHubClient:
             if isinstance(item, dict) and "pull_request" not in item
         ]
         return sorted(issues, key=lambda issue: issue.number)
+
+    def get_issue(self, number: int) -> Issue:
+        data = self._get_json(
+            f"/repos/{self.repo}/issues/{number}",
+            not_found_message=f"Issue #{number} not found.",
+        )
+        return _parse_issue(data)
+
+    def find_open_pr_for_branch(self, branch: str) -> str | None:
+        owner = self.repo.split("/", 1)[0]
+        data = self._get_json(
+            f"/repos/{self.repo}/pulls",
+            params={"state": "open", "head": f"{owner}:{branch}", "per_page": 100},
+        )
+        for item in data:
+            if not isinstance(item, dict):
+                continue
+            if str((item.get("head") or {}).get("ref") or "") == branch:
+                return str(item.get("html_url") or "") or None
+        return None
 
     def ci_status(self, sha: str) -> CiStatus:
         runs = self._get_json(

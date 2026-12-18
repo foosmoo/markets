@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from typing import Any
 
 from clients.slack_bot.formatting import (
     format_issue_list,
@@ -15,15 +16,27 @@ from clients.slack_bot.github import CiEntry, GitHubError
 HELP_TEXT = """*Markets bot commands*
 `/markets prs` - open pull requests
 `/markets pr <number>` - pull request status
-`/markets issues` - open issues"""
+`/markets issues` - open issues
+`/markets build <issue>` - start a build job
+`/markets job [id]` - job status
+`/markets cancel <id>` - cancel a job"""
 
-USAGE_TEXT = f"Usage: /markets prs | pr <number> | issues\n{HELP_TEXT}"
+USAGE_TEXT = f"Usage: /markets prs | pr <number> | issues | build <issue> | job [id] | cancel <id>\n{HELP_TEXT}"
 
 
 @dataclass(frozen=True)
 class Reply:
     text: str
     response_type: str
+    blocks: tuple[dict[str, Any], ...] = field(default_factory=tuple)
+
+
+def _parse_positive_int(raw: str) -> int | None:
+    value = raw[1:] if raw.startswith("#") else raw
+    if not value.isdigit():
+        return None
+    number = int(value)
+    return number if number > 0 else None
 
 
 class CommandHandler:
@@ -31,10 +44,12 @@ class CommandHandler:
         self,
         config,
         github,
+        jobs=None,
         now=None,
     ) -> None:
         self.config = config
         self.github = github
+        self.jobs = jobs
         self.now = now or (lambda: datetime.now(timezone.utc))
 
     def handle(self, text: str, *, channel_id: str, user_id: str) -> Reply:
@@ -57,6 +72,12 @@ class CommandHandler:
             return self._pr(parts)
         if command == "issues":
             return self._issues(parts)
+        if command == "build":
+            return self._build(parts, channel_id=channel_id, user_id=user_id)
+        if command == "job":
+            return self._job(parts)
+        if command == "cancel":
+            return self._cancel(parts, channel_id=channel_id, user_id=user_id)
         return Reply(f"Unknown command. {USAGE_TEXT}", "ephemeral")
 
     def _ci(self, sha: str) -> tuple[str, tuple[CiEntry, ...]]:
@@ -88,12 +109,9 @@ class CommandHandler:
     def _pr(self, parts: list[str]) -> Reply:
         if len(parts) != 2:
             return Reply(USAGE_TEXT, "ephemeral")
-        raw = parts[1]
-        if raw.startswith("#"):
-            raw = raw[1:]
-        if not raw.isdigit() or int(raw) <= 0:
+        number = _parse_positive_int(parts[1])
+        if number is None:
             return Reply(USAGE_TEXT, "ephemeral")
-        number = int(raw)
         try:
             pull = self.github.get_pull(number)
         except GitHubError as exc:
@@ -113,3 +131,35 @@ class CommandHandler:
         except GitHubError as exc:
             return Reply(str(exc), "ephemeral")
         return Reply(format_issue_list(issues, self.now()), "in_channel")
+
+    def _build(self, parts: list[str], *, channel_id: str, user_id: str) -> Reply:
+        if self.jobs is None:
+            return Reply("Build jobs are not configured.", "ephemeral")
+        if len(parts) != 2:
+            return Reply(USAGE_TEXT, "ephemeral")
+        number = _parse_positive_int(parts[1])
+        if number is None:
+            return Reply(USAGE_TEXT, "ephemeral")
+        return self.jobs.request_build(number, channel_id=channel_id, user_id=user_id)
+
+    def _job(self, parts: list[str]) -> Reply:
+        if self.jobs is None:
+            return Reply("Build jobs are not configured.", "ephemeral")
+        if len(parts) > 2:
+            return Reply(USAGE_TEXT, "ephemeral")
+        if len(parts) == 1:
+            return self.jobs.job_status()
+        number = _parse_positive_int(parts[1])
+        if number is None:
+            return Reply(USAGE_TEXT, "ephemeral")
+        return self.jobs.job_status(number)
+
+    def _cancel(self, parts: list[str], *, channel_id: str, user_id: str) -> Reply:
+        if self.jobs is None:
+            return Reply("Build jobs are not configured.", "ephemeral")
+        if len(parts) != 2:
+            return Reply(USAGE_TEXT, "ephemeral")
+        number = _parse_positive_int(parts[1])
+        if number is None:
+            return Reply(USAGE_TEXT, "ephemeral")
+        return self.jobs.cancel_job(number, channel_id=channel_id, user_id=user_id)

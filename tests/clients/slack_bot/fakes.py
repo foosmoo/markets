@@ -3,9 +3,16 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any
 
 from clients.slack_bot.github import CiStatus, GitHubError, Issue, Pull
+from clients.slack_bot.harness import (
+    HarnessHandle,
+    HarnessRequest,
+    HarnessStatus,
+)
 
 
 @dataclass
@@ -23,11 +30,15 @@ class FakeGitHub:
     pulls: list[Pull] = field(default_factory=list)
     pull_details: dict[int, Pull] = field(default_factory=dict)
     issues: list[Issue] = field(default_factory=list)
+    issue_details: dict[int, Issue] = field(default_factory=dict)
     ci_by_sha: dict[str, CiStatus] = field(default_factory=dict)
     review_by_number: dict[int, str] = field(default_factory=dict)
+    open_pr_by_branch: dict[str, str | None] = field(default_factory=dict)
     list_pulls_error: Exception | None = None
     list_issues_error: Exception | None = None
     get_pull_errors: dict[int, Exception] = field(default_factory=dict)
+    issue_errors: dict[int, Exception] = field(default_factory=dict)
+    pr_lookup_error: Exception | None = None
     ci_errors: dict[str, Exception] = field(default_factory=dict)
     review_errors: dict[int, Exception] = field(default_factory=dict)
     calls: list[tuple[str, Any]] = field(default_factory=list)
@@ -55,6 +66,23 @@ class FakeGitHub:
             raise self.list_issues_error
         return sorted(self.issues, key=lambda issue: issue.number)
 
+    def get_issue(self, number: int) -> Issue:
+        self.calls.append(("get_issue", number))
+        if number in self.issue_errors:
+            raise self.issue_errors[number]
+        if number in self.issue_details:
+            return self.issue_details[number]
+        for issue in self.issues:
+            if issue.number == number:
+                return issue
+        raise GitHubError.not_found(f"Issue #{number} not found.")
+
+    def find_open_pr_for_branch(self, branch: str) -> str | None:
+        self.calls.append(("find_open_pr_for_branch", branch))
+        if self.pr_lookup_error:
+            raise self.pr_lookup_error
+        return self.open_pr_by_branch.get(branch)
+
     def ci_status(self, sha: str) -> CiStatus:
         self.calls.append(("ci_status", sha))
         if sha in self.ci_errors:
@@ -66,3 +94,117 @@ class FakeGitHub:
         if number in self.review_errors:
             raise self.review_errors[number]
         return self.review_by_number.get(number, "pending")
+
+
+@dataclass
+class FakeHarness:
+    name: str = "fake"
+    status_result: HarnessStatus = field(
+        default_factory=lambda: HarnessStatus(state="running")
+    )
+    start_error: Exception | None = None
+    status_error: Exception | None = None
+    cancel_error: Exception | None = None
+    answer_error: Exception | None = None
+    permission_error: Exception | None = None
+    started: list[HarnessRequest] = field(default_factory=list)
+    cancelled: list[HarnessHandle] = field(default_factory=list)
+    form_answers: list[tuple[HarnessHandle, str, dict[str, Any]]] = field(
+        default_factory=list
+    )
+    permission_replies: list[tuple[HarnessHandle, str, str]] = field(
+        default_factory=list
+    )
+    handles: list[HarnessHandle] = field(default_factory=list)
+
+    def start(self, request: HarnessRequest) -> HarnessHandle:
+        self.started.append(request)
+        if self.start_error:
+            raise self.start_error
+        handle = HarnessHandle(
+            external_ref=f"ref-{len(self.handles) + 1}",
+            metadata={"kind": "fake"},
+        )
+        self.handles.append(handle)
+        return handle
+
+    def status(self, handle: HarnessHandle) -> HarnessStatus:
+        if self.status_error:
+            raise self.status_error
+        return self.status_result
+
+    def cancel(self, handle: HarnessHandle) -> None:
+        self.cancelled.append(handle)
+        if self.cancel_error:
+            raise self.cancel_error
+
+    def answer_form(
+        self, handle: HarnessHandle, form_id: str, answer: dict[str, Any]
+    ) -> None:
+        self.form_answers.append((handle, form_id, answer))
+        if self.answer_error:
+            raise self.answer_error
+
+    def reply_permission(
+        self, handle: HarnessHandle, request_id: str, decision: str
+    ) -> None:
+        self.permission_replies.append((handle, request_id, decision))
+        if self.permission_error:
+            raise self.permission_error
+
+
+@dataclass
+class FakeWorktree:
+    root: Path = Path("/tmp/markets-bot-worktrees")
+    error: Exception | None = None
+    created: list[tuple[int, str, str]] = field(default_factory=list)
+    removed: list[Path] = field(default_factory=list)
+
+    def create(self, job_id: int, branch: str, base_ref: str = "develop") -> Path:
+        self.created.append((job_id, branch, base_ref))
+        if self.error:
+            raise self.error
+        path = self.root / f"job-{job_id}"
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+
+    def remove(self, path: Path | str) -> None:
+        self.removed.append(Path(path))
+
+
+@dataclass
+class FakeMessenger:
+    messages: list[dict[str, Any]] = field(default_factory=list)
+    next_ts: int = 0
+
+    def post(
+        self,
+        channel_id: str,
+        text: str,
+        *,
+        thread_ts: str | None = None,
+        blocks: tuple[dict[str, Any], ...] | list[dict[str, Any]] | None = None,
+    ) -> str:
+        self.next_ts += 1
+        ts = f"1700.{self.next_ts:04d}"
+        self.messages.append(
+            {
+                "channel_id": channel_id,
+                "text": text,
+                "thread_ts": thread_ts,
+                "blocks": list(blocks) if blocks else None,
+                "ts": ts,
+            }
+        )
+        return ts
+
+
+class Clock:
+    def __init__(self, start: datetime | None = None) -> None:
+        self.value = start or datetime(2026, 12, 18, 10, 30, tzinfo=timezone.utc)
+
+    def __call__(self) -> datetime:
+        return self.value
+
+    def advance(self, *, minutes: int = 0, seconds: int = 0) -> None:
+        self.value += timedelta(minutes=minutes, seconds=seconds)

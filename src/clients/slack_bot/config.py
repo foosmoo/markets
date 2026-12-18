@@ -19,6 +19,9 @@ class BotConfig:
     channel_ids: frozenset[str]
     user_ids: frozenset[str]
     config_path: Path | None = None
+    job_timeout_minutes: int = 30
+    heartbeat_minutes: int = 10
+    state_db: Path | None = None
 
 
 def default_config_path(env: Mapping[str, str] | None = None) -> Path:
@@ -26,6 +29,13 @@ def default_config_path(env: Mapping[str, str] | None = None) -> Path:
     base = values.get("XDG_CONFIG_HOME")
     root = Path(base) if base else Path.home() / ".config"
     return root / "markets-bot" / "config.toml"
+
+
+def default_state_db_path(env: Mapping[str, str] | None = None) -> Path:
+    values = os.environ if env is None else env
+    base = values.get("XDG_STATE_HOME")
+    root = Path(base) if base else Path.home() / ".local" / "state"
+    return root / "markets-bot" / "jobs.sqlite3"
 
 
 def _parse_id_list(value: Any, field: str, source: str) -> frozenset[str]:
@@ -55,6 +65,18 @@ def _validate_repo(value: Any, source: str) -> str:
     return value.strip()
 
 
+def _positive_int(value: Any, field: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+        raise ConfigError(f"{field} must be a positive integer")
+    return value
+
+
+def _parse_state_db(value: Any, field: str) -> Path:
+    if not isinstance(value, str) or not value.strip():
+        raise ConfigError(f"{field} must be a non-empty path string")
+    return Path(value).expanduser()
+
+
 def load_config(
     path: Path | None = None, env: Mapping[str, str] | None = None
 ) -> BotConfig:
@@ -78,6 +100,17 @@ def load_config(
     channel_ids = _parse_id_list(data["channel_ids"], "channel_ids", source)
     user_ids = _parse_id_list(data["user_ids"], "user_ids", source)
 
+    job_timeout_minutes = _positive_int(
+        data.get("job_timeout_minutes", 30), "job_timeout_minutes"
+    )
+    heartbeat_minutes = _positive_int(
+        data.get("heartbeat_minutes", 10), "heartbeat_minutes"
+    )
+    if "state_db" in data:
+        state_db = _parse_state_db(data["state_db"], "state_db")
+    else:
+        state_db = default_state_db_path(values)
+
     override_repo = values.get("MARKETS_BOT_REPO")
     if override_repo:
         repo = _validate_repo(override_repo, "MARKETS_BOT_REPO")
@@ -93,4 +126,7 @@ def load_config(
         channel_ids=channel_ids,
         user_ids=user_ids,
         config_path=config_path,
+        job_timeout_minutes=job_timeout_minutes,
+        heartbeat_minutes=heartbeat_minutes,
+        state_db=state_db,
     )
