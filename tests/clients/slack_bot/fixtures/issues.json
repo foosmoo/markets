@@ -1,0 +1,27 @@
+[
+  {
+    "number": 7,
+    "title": "Add Slack status commands",
+    "html_url": "https://github.com/foosmoo/markets/issues/7",
+    "labels": [{"name": "backlog"}],
+    "assignees": [{"login": "foosmoo"}],
+    "created_at": "2026-12-15T08:00:00Z"
+  },
+  {
+    "number": 5,
+    "title": "Document risk metric",
+    "html_url": "https://github.com/foosmoo/markets/issues/5",
+    "labels": [{"name": "ready"}],
+    "assignees": [],
+    "created_at": "2026-12-16T08:00:00Z"
+  },
+  {
+    "number": 6,
+    "title": "Pull request item",
+    "html_url": "https://github.com/foosmoo/markets/issues/6",
+    "labels": [],
+    "assignees": [],
+    "created_at": "2026-12-16T09:00:00Z",
+    "pull_request": {"url": "https://api.github.com/repos/foosmoo/markets/pulls/6"}
+  }
+]

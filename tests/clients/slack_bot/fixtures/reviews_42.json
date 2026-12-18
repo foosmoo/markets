@@ -1,0 +1,12 @@
+[
+  {
+    "user": {"login": "alice"},
+    "state": "APPROVED",
+    "submitted_at": "2026-12-18T09:00:00Z"
+  },
+  {
+    "user": {"login": "bob"},
+    "state": "COMMENTED",
+    "submitted_at": "2026-12-18T09:30:00Z"
+  }
+]
