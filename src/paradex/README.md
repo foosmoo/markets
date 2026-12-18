@@ -63,13 +63,13 @@ Passing `--env prod` or `PARADEX_ENV=prod` fails and points to mainnet instead o
 
 ### Optional Credential Helpers
 
-Only your L2 address and L2 private key are required for authenticated commands. Two optional helpers reduce repetitive flags or migrate legacy files:
+Only your L2 address and L2 private key are required for authenticated commands. Two optional helpers reduce repetitive flags or import an existing dotenv file:
 
 - **Default L1 address (`auth set --l1-address 0x<YOUR_L1_ETH_ADDRESS>`).** Saves one default public Ethereum address per environment (one for mainnet, one for testnet) so L1 commands use it automatically. Only one default address is stored per environment; pass `--l1-address 0x<YOUR_L1_ETH_ADDRESS>` to use a different wallet for a single command without changing the saved default. If no L1 address is stored or passed:
   - `deposit plan` and `deposit page` exit with an error asking for `--l1-address`.
   - `deposit check` checks bridge state only and skips wallet simulations.
   - `deposit status` shows L2 account state and transfers only, without L1 confirmations or message nonces.
-- **Dotenv import (`auth import --from .env.testnet`).** Moves values out of an existing dotenv file into the version 3 store (key into the OS keyring, public addresses into credentials.json) and merges with any existing entry for that environment. The file can contain partial fields (such as only an L1 address) when an L2 credential is already stored. If you do not have a dotenv file, skip this command and use `auth set`.
+- **Dotenv import (`auth import --from .env.testnet`).** Imports values from an existing dotenv file (key into the OS keyring, public addresses into credentials.json) and merges with any existing entry for that environment. The file can contain partial fields (such as only an L1 address) when an L2 credential is already stored. If you do not have a dotenv file, skip this command and use `auth set`.
 
 ### Runtime Overrides
 
