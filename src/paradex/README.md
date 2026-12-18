@@ -35,15 +35,15 @@ Run `make -C src/paradex help` (or `make help-commands` at the root) to list all
 Store L2 credentials once. The CLI prompts for the private key without echoing it, stores the secret in your **OS keyring** (under service markets.paradex), and writes public addresses to disk atomically with mode 0600:
 
 ```bash
-.venv/bin/paradex auth set --address 0x...   # or: python -m paradex auth set ...
+.venv/bin/paradex auth set --address 0x<YOUR_L2_ADDRESS>   # or: python -m paradex auth set ...
 ```
 
 Public account metadata lives in $XDG_CONFIG_HOME/paradex/credentials.json (~/.config/paradex/credentials.json by default) at format version 3, with no private keys on disk:
 
 ```json
 {"version": 3, "environments": {
-  "mainnet": {"l1_address": "0x0e0D…", "l2_address": "0x4079…"},
-  "testnet": {"l1_address": "0x0F25…", "l2_address": "0x484b…"}}}
+  "mainnet": {"l1_address": "0x<MAINNET_L1_ETH_ADDRESS>", "l2_address": "0x<MAINNET_L2_ADDRESS>"},
+  "testnet": {"l1_address": "0x<TESTNET_L1_ETH_ADDRESS>", "l2_address": "0x<TESTNET_L2_ADDRESS>"}}}
 ```
 
 ## Environment Naming
@@ -65,7 +65,7 @@ Passing `--env prod` or `PARADEX_ENV=prod` fails and points to mainnet instead o
 
 Only your L2 address and L2 private key are required for authenticated commands. Two optional helpers reduce repetitive flags or migrate legacy files:
 
-- **Default L1 address (`auth set --l1-address 0x...`).** Saves one default public Ethereum address per environment (one for mainnet, one for testnet) so L1 commands use it automatically. Only one default address is stored per environment; pass `--l1-address 0x...` to use a different wallet for a single command without changing the saved default. If no L1 address is stored or passed:
+- **Default L1 address (`auth set --l1-address 0x<YOUR_L1_ETH_ADDRESS>`).** Saves one default public Ethereum address per environment (one for mainnet, one for testnet) so L1 commands use it automatically. Only one default address is stored per environment; pass `--l1-address 0x<YOUR_L1_ETH_ADDRESS>` to use a different wallet for a single command without changing the saved default. If no L1 address is stored or passed:
   - `deposit plan` and `deposit page` exit with an error asking for `--l1-address`.
   - `deposit check` checks bridge state only and skips wallet simulations.
   - `deposit status` shows L2 account state and transfers only, without L1 confirmations or message nonces.
@@ -92,7 +92,7 @@ Writes refuse to run against mainnet unless `--allow-mainnet` is passed. Testnet
 
 | Command | Description |
 | --- | --- |
-| `auth set --address 0x... [--subkey] [--check]` | Store or replace the main L2 key (or a pre-registered subkey) in the OS keyring |
+| `auth set --address 0x<YOUR_L2_ADDRESS> [--subkey] [--check]` | Store or replace the main L2 key (or a pre-registered subkey) in the OS keyring |
 | `auth status [--check]` | Show stored addresses, active key type, masked key, storage backend, and file mode |
 | `auth clear [--all]` | Remove one environment or delete the credential file and keyring secrets |
 | `auth migrate [--dry-run]` | Upgrade a version 1 or version 2 file to version 3 and OS keyring storage |
@@ -124,10 +124,10 @@ Writes refuse to run against mainnet unless `--allow-mainnet` is passed. Testnet
 | `system [--config]` | Show system status, server time, and optional chain config |
 | `options list [--underlying BTC,ETH] [--type C,P] [--expiry DATE] [--min-dte N] [--max-dte N] [--strike MIN-MAX] [--sort expiry\|strike\|symbol] [--limit N]` | Filter the option chain (11,000+ markets on testnet) |
 | `options show SYMBOL` | Show mark, implied volatility, greeks, and contract rules |
-| `deposit plan --l1-address 0x... --amount 500 [--asset auto,usdc,eth]` | Build unsigned approve and deposit transactions with gas checks |
-| `deposit check [--l1-address 0x...]` | Probe both L1 bridges before signing any approval |
+| `deposit plan --l1-address 0x<YOUR_L1_ETH_ADDRESS> --amount 500 [--asset auto,usdc,eth]` | Build unsigned approve and deposit transactions with gas checks |
+| `deposit check [--l1-address 0x<YOUR_L1_ETH_ADDRESS>]` | Probe both L1 bridges before signing any approval |
 | `deposit page ... [--allow-mainnet]` | Build the plan and serve a local wallet-signing page |
-| `deposit status [--l1-address 0x...]` | Show L2 account state and transfers, plus L1 confirmations and message nonce when an L1 address is known |
+| `deposit status [--l1-address 0x<YOUR_L1_ETH_ADDRESS>]` | Show L2 account state and transfers, plus L1 confirmations and message nonce when an L1 address is known |
 | `deposit watch [--watch-timeout S] [--interval S]` | Poll until the deposit credits on L2 or times out |
 
 Every command prints a table or key-value block by default; pass `--json` for raw output. Run `auth status --check` to make one authenticated request and exit non-zero if rejected.
