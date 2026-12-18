@@ -7,6 +7,7 @@ import sys
 
 from clients.slack_bot.app import serve
 from clients.slack_bot.config import ConfigError
+from clients.slack_bot.harness import HarnessError
 from clients.slack_bot.secrets import SecretsError
 
 
@@ -25,7 +26,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "serve":
         try:
             serve()
-        except (ConfigError, SecretsError) as exc:
+        except (ConfigError, SecretsError, HarnessError) as exc:
             print(f"markets-bot: {exc}", file=sys.stderr)
             return 1
     return 0
