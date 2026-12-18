@@ -4,9 +4,11 @@
 
 Usable end-to-end for its intended scope: OS keyring auth, subkeys, guarded limit-order lifecycle, and L1-to-L2 deposits are documented, covered by offline and degraded-path tests, and verified live on Paradex testnet via the runbook.
 
-Command-line client for the [Paradex](https://app.paradex.trade) REST API, built on the `paradex-py` SDK. It queries public market data, reads account state behind a Layer 2 (L2) key, plans key-free Ethereum (Layer 1, L1) deposits, and executes guarded **limit** orders.
+Command-line client for the [Paradex](https://app.paradex.trade) REST API, built on the paradex-py SDK. It queries public market data, reads account state behind a Layer 2 (L2) key, plans key-free Ethereum (Layer 1, L1) deposits, and executes guarded **limit** orders.
 
-This package exists because the official `tradeparadex` tools split administration (`paradex-cli`) and AI-agent access (`mcp-paradex-py`) without covering OS keyring storage, mainnet write guards, key-free L1 deposits, atomic order modify, or Python 3.14. See [why the paradex package exists](../../docs/paradex/upstream-comparison.md) for the full comparison and links to open backlog issues.
+This package exists because the official tradeparadex tools split administration (paradex-cli) and AI-agent access (mcp-paradex-py) without covering OS keyring storage, mainnet write guards, key-free L1 deposits, atomic order modify, or Python 3.14. See [why the paradex package exists](../../docs/paradex/upstream-comparison.md) for the full comparison and links to open backlog issues.
+
+## Getting Started
 
 ```bash
 # from the repository root
@@ -14,7 +16,7 @@ make install
 make test
 ```
 
-The package lives in `src/paradex/` and its tests live in `tests/paradex/`. Its build, coverage, and CLI wrapper targets live in `src/paradex/Makefile`. The root `Makefile` creates the shared `.venv` and aggregates project targets. CLI wrappers default to `PARADEX_ENV=testnet` (override with `PARADEX_ENV=mainnet`) and echo each command before running:
+The package lives in src/paradex/ and its tests live in tests/paradex/. Its build, coverage, and CLI wrapper targets live in src/paradex/Makefile. The root Makefile creates the shared .venv and aggregates project targets. CLI wrappers default to `PARADEX_ENV=testnet` (override with `PARADEX_ENV=mainnet`) and echo each command before running:
 
 ```bash
 make -C src/paradex account
@@ -30,13 +32,13 @@ make -C src/paradex cli ARGS="system --config"   # any invocation
 
 Run `make -C src/paradex help` (or `make help-commands` at the root) to list all package targets.
 
-Store L2 credentials once. The CLI prompts for the private key without echoing it, stores the secret in your **OS keyring** (under service `markets.paradex`), and writes public addresses to disk atomically with mode `0600`:
+Store L2 credentials once. The CLI prompts for the private key without echoing it, stores the secret in your **OS keyring** (under service markets.paradex), and writes public addresses to disk atomically with mode 0600:
 
 ```bash
 .venv/bin/paradex auth set --address 0x...   # or: python -m paradex auth set ...
 ```
 
-Public account metadata lives in `$XDG_CONFIG_HOME/paradex/credentials.json` (`~/.config/paradex/credentials.json` by default) at format version 3, with no private keys on disk:
+Public account metadata lives in $XDG_CONFIG_HOME/paradex/credentials.json (~/.config/paradex/credentials.json by default) at format version 3, with no private keys on disk:
 
 ```json
 {"version": 3, "environments": {
@@ -46,28 +48,30 @@ Public account metadata lives in `$XDG_CONFIG_HOME/paradex/credentials.json` (`~
 
 ## Environment Naming
 
-Paradex API hostnames and `paradex-py` use `prod`, while Ethereum uses `mainnet` and `testnet`. This tool standardizes on **`mainnet` and `testnet`**. It keeps the SDK literal behind `client.sdk_env`, so raw SDK errors may still mention `prod`.
+Paradex API hostnames and paradex-py use prod, while Ethereum uses mainnet and testnet. This tool standardizes on **mainnet and testnet**. It keeps the SDK literal behind `client.sdk_env`, so raw SDK errors may still mention prod.
 
-Version 3 stores public metadata on disk and keeps L2 private keys in the OS keyring (`markets.paradex`). Older version 1 (`prod` key, plaintext secrets) and version 2 (`mainnet` key, plaintext secrets) files are refused with an error naming `auth migrate` instead of rewriting them silently:
+Version 3 stores public metadata on disk and keeps L2 private keys in the OS keyring (markets.paradex). Older version 1 (prod key, plaintext secrets) and version 2 (mainnet key, plaintext secrets) files are refused with an error naming `auth migrate` instead of rewriting them silently:
 
 ```bash
 .venv/bin/paradex auth migrate --dry-run   # preview renames and key moves
 .venv/bin/paradex auth migrate             # move keys to OS keyring and scrub disk
 ```
 
-Passing `--env prod` or `PARADEX_ENV=prod` fails and points to `mainnet` instead of aliasing. `testnet` and `nightly` remain unchanged.
+Passing `--env prod` or `PARADEX_ENV=prod` fails and points to mainnet instead of aliasing. The testnet and nightly environments remain unchanged.
 
-`auth set --l1-address 0x...` saves your Ethereum address so L1 commands use it automatically. `auth import --from .env.testnet` imports and merges values from a dotenv file. Override settings with `PARADEX_CREDENTIALS`, `PARADEX_ENV`, `PARADEX_AUTH_MODE`, or `--env`, `--credentials`, `--interactive`, `--pro`, `--json`, and `--timeout` (accepted before or after any subcommand).
+Run `auth set --l1-address 0x...` to save your Ethereum address so L1 commands use it automatically. Run `auth import --from .env.testnet` to import and merge values from a dotenv file. Override settings with PARADEX_CREDENTIALS, PARADEX_ENV, PARADEX_AUTH_MODE, or `--env`, `--credentials`, `--interactive`, `--pro`, `--json`, and `--timeout` (accepted before or after any subcommand).
 
 ## Interactive and Pro Authentication
 
-`paradex` defaults to stateless **`interactive`** mode (`token_usage=interactive`), routing `bbo`, `orderbook`, and order preview quotes to `/bbo/{market}/interactive` and `/orderbook/{market}/interactive`. Interactive sessions access Paradex's **Retail Price Improvement** (RPI) maker liquidity and zero interactive taker fees, subject to a `300ms` speed bump and retail rate limits (`3` orders/s, `30` orders/min). Switch to standard API (`pro`) mode with `--pro`, `PARADEX_AUTH_MODE=pro`, or `PRO=1` in Make wrappers (nothing is stored on disk; precedence is `--interactive`/`--pro` > `PARADEX_AUTH_MODE` > `interactive`). Both `auth status` and order previews report `token_usage`.
+The paradex CLI defaults to stateless **interactive** mode (`token_usage=interactive`), routing bbo, orderbook, and order preview quotes to `/bbo/{market}/interactive` and `/orderbook/{market}/interactive`. Interactive sessions access Paradex's **Retail Price Improvement** (RPI) maker liquidity and zero interactive taker fees, subject to a 300ms speed bump and retail rate limits (3 orders/s, 30 orders/min). Switch to standard API (pro) mode with `--pro`, `PARADEX_AUTH_MODE=pro`, or `PRO=1` in Make wrappers (nothing is stored on disk; precedence is `--interactive`/`--pro` > PARADEX_AUTH_MODE > interactive). Both `auth status` and order previews report token_usage.
 
 ## Mainnet Write Guard
 
-Writes refuse to run against `mainnet` unless `--allow-mainnet` is passed. Testnet requires no flag, and read commands are never blocked. The nine guarded write commands are `auth subkey create`, `auth subkey rename`, `auth subkey cidrs`, `auth subkey revoke`, `deposit page`, `order place`, `order modify`, `order cancel`, and `order cancel-all`.
+Writes refuse to run against mainnet unless `--allow-mainnet` is passed. Testnet requires no flag, and read commands are never blocked. The nine guarded write commands are `auth subkey create`, `auth subkey rename`, `auth subkey cidrs`, `auth subkey revoke`, `deposit page`, `order place`, `order modify`, `order cancel`, and `order cancel-all`.
 
-**Key storage and subkey guidance.** L2 private keys live in the OS keyring (`markets.paradex`) with zero plaintext secrets on disk. When no keyring backend is available or unlocked, authenticated commands fail loudly rather than writing plaintext keys. Create and activate a trade-only **subkey** (`paradex auth subkey create --name cli --use`, adding `--scrub-main` to remove the **main signer** from the OS keyring) so trading commands instantiate `ParadexSubkey` (`can_withdraw=False`).
+**Key storage and subkey guidance.** L2 private keys live in the OS keyring (markets.paradex) with zero plaintext secrets on disk. When no keyring backend is available or unlocked, authenticated commands fail loudly rather than writing plaintext keys. Create and activate a trade-only **subkey** (`paradex auth subkey create --name cli --use`, adding `--scrub-main` to remove the **main signer** from the OS keyring) so trading commands instantiate ParadexSubkey (`can_withdraw=False`).
+
+## Commands
 
 | Command | Description |
 | --- | --- |
@@ -103,24 +107,24 @@ Writes refuse to run against `mainnet` unless `--allow-mainnet` is passed. Testn
 | `system [--config]` | Show system status, server time, and optional chain config |
 | `options list [--underlying BTC,ETH] [--type C,P] [--expiry DATE] [--min-dte N] [--max-dte N] [--strike MIN-MAX] [--sort expiry\|strike\|symbol] [--limit N]` | Filter the option chain (11,000+ markets on testnet) |
 | `options show SYMBOL` | Show mark, implied volatility, greeks, and contract rules |
-| `deposit plan --l1-address 0x... --amount 500 [--asset auto,usdc,eth]` | Build unsigned `approve` and `deposit` transactions with gas checks |
+| `deposit plan --l1-address 0x... --amount 500 [--asset auto,usdc,eth]` | Build unsigned approve and deposit transactions with gas checks |
 | `deposit check [--l1-address 0x...]` | Probe both L1 bridges before signing any approval |
 | `deposit page ... [--allow-mainnet]` | Build the plan and serve a local wallet-signing page |
 | `deposit status [--l1-address 0x...]` | Show L2 account state and transfers, plus L1 confirmations and message nonce when an L1 address is known |
 | `deposit watch [--watch-timeout S] [--interval S]` | Poll until the deposit credits on L2 or times out |
 
-Every command prints a table or key-value block by default; pass `--json` for raw output. `auth status --check` runs one authenticated request and exits non-zero if rejected.
+Every command prints a table or key-value block by default; pass `--json` for raw output. Run `auth status --check` to make one authenticated request and exit non-zero if rejected.
 
 ## Order Lifecycle
 
 Order commands are **limit-only** (`--type market` is rejected): testnet options have no order book, and testnet perps have thin, wide books.
 
-- `order plan` and `order place` run the same validation path. `order plan` prints market, side, size, price, instruction, notional, best bid and offer (`bbo`) spread context, `client_id`, and free collateral without submitting.
-- `--instruction` selects time-in-force execution: `GTC` (default), `POST_ONLY` (maker-only), or `IOC` (immediate-or-cancel). Previews fetch `/bbo/{market}` best-effort (`bbo_status`: `ok`, `empty`, or `unavailable`) and emit a non-blocking warning when a `POST_ONLY` limit price crosses the fetched best bid or ask.
-- `--size` uses contract units checked against `order_size_increment` and `max_order_size`, or `--notional` (`NOTIONAL=USD` in `src/paradex/Makefile`) converts a target USD dollar budget on `PERP` and `SPOT` markets by flooring `notional / price` down to `order_size_increment` so effective notional never exceeds the target (`OPTION` markets reject `--notional` and require `--size` in contracts). `--price` checks `price_tick_size`, and `--price mark` snaps the mark price to the nearest tick. Minimum notional stays server-side because Paradex evaluates it against mark or spot rather than limit price.
-- `order modify ORDER_ID ...` fetches the open order, inherits any omitted `market`, `side`, `size`, `price`, `instruction`, and `REDUCE_ONLY` flag (accepting `--price`, `--size`, or `--notional`), signs a SNIP-12 `ModifyOrder` payload, and replaces the order atomically (`--dry-run` previews without submitting).
-- Every submit carries a `client_id` (generated if omitted, or supplied via `--client-id` for safe retries) and supports `--reduce-only`. `order show --client-id ID` and `order cancel --client-id ID` operate on open orders by client id, while `orders --history` queries filled, cancelled, and expired orders.
-- `order place`, `order modify`, `order cancel`, and `order cancel-all` require `--allow-mainnet` on `mainnet`. Read commands (`order plan`, `order show`, `orders --history`, `funding`, `transfers`) never do.
+- `order plan` and `order place` run the same validation path. `order plan` prints market, side, size, price, instruction, notional, best bid and offer (bbo) spread context, client_id, and free collateral without submitting.
+- `--instruction` selects time-in-force execution: GTC (default), POST_ONLY (maker-only), or IOC (immediate-or-cancel). Previews fetch `/bbo/{market}` best-effort (bbo_status: ok, empty, or unavailable) and emit a non-blocking warning when a POST_ONLY limit price crosses the fetched best bid or ask.
+- `--size` uses contract units checked against order_size_increment and max_order_size, or `--notional` (`NOTIONAL=USD` in src/paradex/Makefile) converts a target USD dollar budget on PERP and SPOT markets by flooring `notional / price` down to order_size_increment so effective notional never exceeds the target (OPTION markets reject `--notional` and require `--size` in contracts). `--price` checks price_tick_size, and `--price mark` snaps the mark price to the nearest tick. Minimum notional stays server-side because Paradex evaluates it against mark or spot rather than limit price.
+- `order modify ORDER_ID ...` fetches the open order, inherits any omitted market, side, size, price, instruction, and REDUCE_ONLY flag (accepting `--price`, `--size`, or `--notional`), signs a SNIP-12 ModifyOrder payload, and replaces the order atomically (`--dry-run` previews without submitting).
+- Every submit carries a client_id (generated if omitted, or supplied via `--client-id` for safe retries) and supports `--reduce-only`. `order show --client-id ID` and `order cancel --client-id ID` operate on open orders by client id, while `orders --history` queries filled, cancelled, and expired orders.
+- `order place`, `order modify`, `order cancel`, and `order cancel-all` require `--allow-mainnet` on mainnet. Read commands (`order plan`, `order show`, `orders --history`, `funding`, `transfers`) never do.
 - Order commands check the signing key against `/onboarding`. A **main signer** triggers a non-blocking warning because it can also withdraw and transfer; a **subkey** prints no warning.
 - Market orders, stop/TP/SL, and MMP are out of scope.
 
@@ -131,26 +135,26 @@ Order commands are **limit-only** (`--type market` is rejected): testnet options
 `deposit plan` never holds an Ethereum private key. It reads bridge addresses from `/system/config`, checks L1 balances, and emits unsigned transactions for your browser wallet. Send deposits through the bridge contract with your L2 address in the payload; sending funds directly to an L2 address on Ethereum loses them.
 
 - `--asset auto` (default) chooses USDC when the wallet holds enough, otherwise blocking with the shortfall. `--asset eth` bridges native ETH instead.
-- USDC deposits emit `approve` (when allowance is insufficient) and the bridge `deposit`. Both `deposit plan` and `deposit check` compute the L1-to-L2 **message fee** (the ETH fee for L1-to-L2 message delivery) dynamically via `DEPOSIT_FEE_GAS (20,000) * gas price`, floored at `0.000001` ETH (`--msg-fee` overrides it in `deposit plan`).
-- Deposits must route through **Paraclear** (Paradex's L2 clearing contract) via `depositWithMessage(token, amount, paraclear_address, [your_l2_account])`, including native ETH via its placeholder token address. Sending plain `deposit` directly to an L2 address leaves deposits stuck `AVAILABLE` with no L2 credit.
-- L1 commands select Ethereum `mainnet` or Sepolia (`testnet`) from `--env`. On Sepolia, the Paradex bridge accepts only its own USDC (`0x29A873159D5e14AcBd63913D4A7E2df04570c666`), not canonical Circle USDC (`0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238`).
-- Plans warn when remaining ETH falls below `--min-eth-reserve` (`0.01` ETH), when overhead exceeds `--max-fee-pct` (`2%`), or when deposits fall below `--min-deposit` (`5` USD). `--strict` turns warnings into blockers, and `--allowance AMOUNT` approves a standing USDC allowance.
-- Each step pins `maxFeePerGas` and `maxPriorityFeePerGas` (with a `0.1` gwei tip floor) so wallets do not inflate fees past the plan. `--json` outputs wallet-ready `to`, `data`, and `value` fields.
+- USDC deposits emit approve (when allowance is insufficient) and the bridge deposit. Both `deposit plan` and `deposit check` compute the L1-to-L2 **message fee** (the ETH fee for L1-to-L2 message delivery) dynamically via `DEPOSIT_FEE_GAS (20,000) * gas price`, floored at 0.000001 ETH (`--msg-fee` overrides it in `deposit plan`).
+- Deposits must route through **Paraclear** (Paradex's L2 clearing contract) via `depositWithMessage(token, amount, paraclear_address, [your_l2_account])`, including native ETH via its placeholder token address. Sending plain deposit directly to an L2 address leaves deposits stuck AVAILABLE with no L2 credit.
+- L1 commands select Ethereum mainnet or Sepolia (testnet) from `--env`. On Sepolia, the Paradex bridge accepts only its own USDC (0x29A873159D5e14AcBd63913D4A7E2df04570c666), not canonical Circle USDC (0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238).
+- Plans warn when remaining ETH falls below `--min-eth-reserve` (0.01 ETH), when overhead exceeds `--max-fee-pct` (2%), or when deposits fall below `--min-deposit` (5 USD). `--strict` turns warnings into blockers, and `--allowance AMOUNT` approves a standing USDC allowance.
+- Each step pins maxFeePerGas and maxPriorityFeePerGas (with a 0.1 gwei tip floor) so wallets do not inflate fees past the plan. `--json` outputs wallet-ready to, data, and value fields.
 
-Run `deposit check` before approving an allowance. It checks each bridge's identity, balance, per-token cap, recent `LogDeposit` events, and simulated deposit, reporting `open`, `blocked`, or `not tested`. Wallet shortfalls report `not tested` instead of `blocked`.
+Run `deposit check` before approving an allowance. It checks each bridge's identity, balance, per-token cap, recent LogDeposit events, and simulated deposit, reporting open, blocked, or not tested. Wallet shortfalls report not tested instead of blocked.
 
-`deposit page` serves a local (`127.0.0.1`) page that sends `approve`, waits for its receipt, sends `deposit`, and posts transaction hashes back to the CLI (`--out PATH` saves the HTML). `deposit status` combines L2 transfer state with L1 confirmations and the **message nonce** (the bridge's L1-to-L2 sequence number) whenever an L1 address is available (`--l1-address` or stored). When an RPC node has pruned old receipts, `deposit status` reports `N (receipt unavailable)` rather than claiming the transaction is unmined. Use `deposit watch` to poll until the L2 credit lands and deploys the account.
+`deposit page` serves a local (127.0.0.1) page that sends approve, waits for its receipt, sends deposit, and posts transaction hashes back to the CLI (`--out PATH` saves the HTML). `deposit status` combines L2 transfer state with L1 confirmations and the **message nonce** (the bridge's L1-to-L2 sequence number) whenever an L1 address is available (`--l1-address` or stored). When an RPC node has pruned old receipts, `deposit status` reports N (receipt unavailable) rather than claiming the transaction is unmined. Use `deposit watch` to poll until the L2 credit lands and deploys the account.
 
 ## Operational and Testing Notes
 
-- **Testnet is the default first stop.** `--env testnet` targets Paradex testnet and Sepolia (chain `11155111`). The first credited deposit deploys the account and triggers an automatic credit of `100,000 USDC` (not `1,000,000`). Sub-accounts require a deployed parent (`INVALID_PARENT_ACCOUNT`).
-- **Testnet book behavior.** Testnet options quote marks, IVs, and greeks with empty `bid`/`ask` books (`0` open interest). Testnet perps carry thin, wide books (for example `43k`/`48k` on `BTC-USD-PERP`), which reinforces the limit-only design.
-- **L1 hash backfill lag and stuck deposits.** Paradex attributes L1 hashes to L2 deposits with a short delay, so `deposit status` can briefly show missing L1 hashes. On this deployment, `depositCancelRequest` reverts `NO_MESSAGE_TO_CANCEL`, so recovering a stuck `AVAILABLE` deposit requires operator intervention. Always probe with a small first deposit.
-- **Signing-page JavaScript execution.** `test_paradex_page_js.py` executes the rendered script under `quickjs` with DOM and wallet stubs to catch syntax and account-mismatch bugs (`quickjs` compiles from source during `make install`).
-- **Wire and live coverage.** Offline tests cover request encoding, real SDK HTTP transport (`httpx.MockTransport`), and console-script subprocesses, while `MARKETS_E2E=1` runs opt-in live checks against Paradex testnet. Live deposits still require manual wallet signing via [the Paradex testnet runbook](../../docs/runbooks/paradex-e2e.md).
+- **Testnet is the default first stop.** `--env testnet` targets Paradex testnet and Sepolia (chain 11155111). The first credited deposit deploys the account and triggers an automatic credit of 100,000 USDC (not 1,000,000). Sub-accounts require a deployed parent (INVALID_PARENT_ACCOUNT).
+- **Testnet book behavior.** Testnet options quote marks, IVs, and greeks with empty bid/ask books (0 open interest). Testnet perps carry thin, wide books (for example 43k/48k on BTC-USD-PERP), which reinforces the limit-only design.
+- **L1 hash backfill lag and stuck deposits.** Paradex attributes L1 hashes to L2 deposits with a short delay, so `deposit status` can briefly show missing L1 hashes. On this deployment, depositCancelRequest reverts NO_MESSAGE_TO_CANCEL, so recovering a stuck AVAILABLE deposit requires operator intervention. Always probe with a small first deposit.
+- **Signing-page JavaScript execution.** test_paradex_page_js.py executes the rendered script under quickjs with DOM and wallet stubs to catch syntax and account-mismatch bugs (quickjs compiles from source during `make install`).
+- **Wire and live coverage.** Offline tests cover request encoding, real SDK HTTP transport (httpx.MockTransport), and console-script subprocesses, while `MARKETS_E2E=1` runs opt-in live checks against Paradex testnet. Live deposits still require manual wallet signing via [the Paradex testnet runbook](../../docs/runbooks/paradex-e2e.md).
 
 ## Related docs
 
-- Rationale and upstream comparison: [`docs/paradex/upstream-comparison.md`](../../docs/paradex/upstream-comparison.md)
-- Runbook: [`docs/runbooks/paradex-e2e.md`](../../docs/runbooks/paradex-e2e.md)
-- Specs: [`docs/specs/paradex/`](../../docs/specs/paradex/)
+- Rationale and upstream comparison: [docs/paradex/upstream-comparison.md](../../docs/paradex/upstream-comparison.md)
+- Runbook: [docs/runbooks/paradex-e2e.md](../../docs/runbooks/paradex-e2e.md)
+- Specs: [docs/specs/paradex/](../../docs/specs/paradex/)
