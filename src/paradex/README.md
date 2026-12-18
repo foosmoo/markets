@@ -6,6 +6,8 @@ Usable end-to-end for its intended scope: OS keyring auth, subkeys, guarded limi
 
 Command-line client for the [Paradex](https://app.paradex.trade) REST API, built on the `paradex-py` SDK. It queries public market data, reads account state behind a Layer 2 (L2) key, plans key-free Ethereum (Layer 1, L1) deposits, and executes guarded **limit** orders.
 
+This package exists because the official `tradeparadex` tools split administration (`paradex-cli`) and AI-agent access (`mcp-paradex-py`) without covering OS keyring storage, mainnet write guards, key-free L1 deposits, atomic order modify, or Python 3.14. See [why the paradex package exists](../../docs/paradex/upstream-comparison.md) for the full comparison and links to open backlog issues.
+
 ```bash
 # from the repository root
 make install
@@ -149,5 +151,6 @@ Run `deposit check` before approving an allowance. It checks each bridge's ident
 
 ## Related docs
 
+- Rationale and upstream comparison: [`docs/paradex/upstream-comparison.md`](../../docs/paradex/upstream-comparison.md)
 - Runbook: [`docs/runbooks/paradex-e2e.md`](../../docs/runbooks/paradex-e2e.md)
 - Specs: [`docs/specs/paradex/`](../../docs/specs/paradex/)
