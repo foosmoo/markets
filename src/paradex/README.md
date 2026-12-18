@@ -59,7 +59,24 @@ Version 3 stores public metadata on disk and keeps L2 private keys in the OS key
 
 Passing `--env prod` or `PARADEX_ENV=prod` fails and points to mainnet instead of aliasing. The testnet and nightly environments remain unchanged.
 
-Run `auth set --l1-address 0x...` to save your Ethereum address so L1 commands use it automatically. Run `auth import --from .env.testnet` to import and merge values from a dotenv file. Override settings with PARADEX_CREDENTIALS, PARADEX_ENV, PARADEX_AUTH_MODE, or `--env`, `--credentials`, `--interactive`, `--pro`, `--json`, and `--timeout` (accepted before or after any subcommand).
+## Configuration and Overrides
+
+### Optional Credential Helpers
+
+Only your L2 address and L2 private key are required for authenticated commands. Two optional helpers reduce repetitive flags or migrate legacy files:
+
+- **Default L1 address (`auth set --l1-address 0x...`).** Saves one default public Ethereum address per environment (one for mainnet, one for testnet) so L1 commands use it automatically. Only one default address is stored per environment; pass `--l1-address 0x...` to use a different wallet for a single command without changing the saved default. If no L1 address is stored or passed:
+  - `deposit plan` and `deposit page` exit with an error asking for `--l1-address`.
+  - `deposit check` checks bridge state only and skips wallet simulations.
+  - `deposit status` shows L2 account state and transfers only, without L1 confirmations or message nonces.
+- **Dotenv import (`auth import --from .env.testnet`).** Moves values out of an existing dotenv file into the version 3 store (key into the OS keyring, public addresses into credentials.json) and merges with any existing entry for that environment. The file can contain partial fields (such as only an L1 address) when an L2 credential is already stored. If you do not have a dotenv file, skip this command and use `auth set`.
+
+### Runtime Overrides
+
+Override defaults per invocation with environment variables or global CLI flags (accepted before or after any subcommand):
+
+- Environment variables: PARADEX_ENV (mainnet, testnet, or nightly), PARADEX_CREDENTIALS (path to credentials.json), and PARADEX_AUTH_MODE (interactive or pro).
+- Global flags: `--env`, `--credentials`, `--interactive`, `--pro`, `--json`, and `--timeout`.
 
 ## Interactive and Pro Authentication
 
