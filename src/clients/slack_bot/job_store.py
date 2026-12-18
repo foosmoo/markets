@@ -47,6 +47,7 @@ class HarnessRecord:
 ACTIVE_STATES = frozenset({"running", "waiting_input", "waiting_permission"})
 WAITING_STATES = frozenset({"waiting_input", "waiting_permission"})
 FINAL_STATES = frozenset({"succeeded", "failed", "cancelled", "orphaned"})
+_UNCHANGED = object()
 
 _ALLOWED_TRANSITIONS = {
     "queued": frozenset({"running", "failed", "cancelled"}),
@@ -315,7 +316,12 @@ class JobStore:
         job_id: int,
         new_state: str,
         *,
-        updates: dict[str, Any] | None = None,
+        started_at: Any = _UNCHANGED,
+        finished_at: Any = _UNCHANGED,
+        timeout_at: Any = _UNCHANGED,
+        heartbeat_at: Any = _UNCHANGED,
+        pr_url: Any = _UNCHANGED,
+        error: Any = _UNCHANGED,
         require_no_other_active: bool = False,
     ) -> Job:
         with self._connect() as conn:
@@ -338,12 +344,28 @@ class JobStore:
                     raise StoreError(
                         f"Cannot start job #{job_id}; active job #{row['id']} exists."
                     )
-            fields = {"state": new_state}
-            fields.update(updates or {})
-            assignments = ", ".join(f"{column} = ?" for column in fields)
+            values = (
+                new_state,
+                _iso(job.started_at) if started_at is _UNCHANGED else _iso(started_at),
+                _iso(job.finished_at)
+                if finished_at is _UNCHANGED
+                else _iso(finished_at),
+                _iso(job.timeout_at) if timeout_at is _UNCHANGED else _iso(timeout_at),
+                _iso(job.heartbeat_at)
+                if heartbeat_at is _UNCHANGED
+                else _iso(heartbeat_at),
+                job.pr_url if pr_url is _UNCHANGED else pr_url,
+                job.error if error is _UNCHANGED else error,
+                job_id,
+            )
             conn.execute(
-                f"UPDATE jobs SET {assignments} WHERE id = ?",
-                (*fields.values(), job_id),
+                """
+                UPDATE jobs
+                SET state = ?, started_at = ?, finished_at = ?,
+                    timeout_at = ?, heartbeat_at = ?, pr_url = ?, error = ?
+                WHERE id = ?
+                """,
+                values,
             )
             return self._fetch(conn, job_id)
 
@@ -352,11 +374,9 @@ class JobStore:
         return self._transition(
             job_id,
             "running",
-            updates={
-                "started_at": _iso(now),
-                "timeout_at": _iso(now + timedelta(minutes=timeout_minutes)),
-                "heartbeat_at": _iso(now),
-            },
+            started_at=now,
+            timeout_at=now + timedelta(minutes=timeout_minutes),
+            heartbeat_at=now,
             require_no_other_active=True,
         )
 
@@ -386,39 +406,31 @@ class JobStore:
         return self._transition(
             job_id,
             "succeeded",
-            updates={
-                "finished_at": _iso(self.now()),
-                "pr_url": pr_url,
-                "error": None,
-            },
+            finished_at=self.now(),
+            pr_url=pr_url,
+            error=None,
         )
 
     def mark_failed(self, job_id: int, error: str) -> Job:
         return self._transition(
             job_id,
             "failed",
-            updates={
-                "finished_at": _iso(self.now()),
-                "error": error,
-            },
+            finished_at=self.now(),
+            error=error,
         )
 
     def mark_cancelled(self, job_id: int, error: str | None = None) -> Job:
         return self._transition(
             job_id,
             "cancelled",
-            updates={
-                "finished_at": _iso(self.now()),
-                "error": error,
-            },
+            finished_at=self.now(),
+            error=error,
         )
 
     def mark_orphaned(self, job_id: int, error: str) -> Job:
         return self._transition(
             job_id,
             "orphaned",
-            updates={
-                "finished_at": _iso(self.now()),
-                "error": error,
-            },
+            finished_at=self.now(),
+            error=error,
         )
