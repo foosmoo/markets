@@ -1,0 +1,13 @@
+{
+  "number": 42,
+  "title": "Add Slack status bot",
+  "user": {"login": "foosmoo"},
+  "head": {"ref": "feat/slack-bot", "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+  "base": {"ref": "develop"},
+  "html_url": "https://github.com/foosmoo/markets/pull/42",
+  "state": "open",
+  "draft": false,
+  "merged": false,
+  "created_at": "2026-12-18T08:00:00Z",
+  "updated_at": "2026-12-18T10:00:00Z"
+}

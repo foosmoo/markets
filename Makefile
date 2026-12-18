@@ -6,9 +6,9 @@ PYTHON := $(VENV)/bin/python
 PIP := $(VENV)/bin/pip
 PYTEST := $(VENV)/bin/pytest
 
-PROJECTS := paradex_cli clients/tvc quant/ibp quant/rebalance_arb quant/risk
+PROJECTS := paradex_cli clients/tvc clients/slack_bot quant/ibp quant/rebalance_arb quant/risk
 
-.PHONY: help venv install test coverage coverage-html e2e run run-rebalance-arb run-ibp run-tvc run-risk freeze help-commands
+.PHONY: help venv install test coverage coverage-html e2e run run-rebalance-arb run-ibp run-tvc run-slack-bot run-risk freeze help-commands
 
 help:
 	@echo "Available targets:"
@@ -21,6 +21,7 @@ help:
 	@echo "  make run-rebalance-arb - Run the NDX rebalance scanner"
 	@echo "  make run-ibp        - Run the Binance BTCUSDT session slicer"
 	@echo "  make run-tvc        - Show the tvc (TradingView MCP) client usage"
+	@echo "  make run-slack-bot  - Show the Slack bot CLI usage"
 	@echo "  make run-risk       - Show the risk-metric (Relative Risk Metric) usage"
 	@echo "  make freeze         - Save exact installed versions to requirements.txt"
 	@echo "  make help-commands  - Point at the Paradex CLI make targets"
@@ -58,6 +59,9 @@ run-ibp:
 
 run-tvc:
 	$(MAKE) -C src/clients/tvc run
+
+run-slack-bot:
+	$(MAKE) -C src/clients/slack_bot run
 
 run-risk:
 	$(MAKE) -C src/quant/risk run

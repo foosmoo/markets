@@ -1,0 +1,9 @@
+{
+  "state": "success",
+  "statuses": [
+    {
+      "context": "buildkite/check",
+      "state": "success"
+    }
+  ]
+}

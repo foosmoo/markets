@@ -1,0 +1,30 @@
+_metadata:
+  major_version: 2
+  minor_version: 1
+
+display_information:
+  name: Markets Bot
+  description: Read-only status for the markets repo from Slack.
+  background_color: "#1f2d3d"
+
+features:
+  bot_user:
+    display_name: Markets Bot
+    always_online: false
+  slash_commands:
+    - command: /markets
+      description: Show status for the markets repo.
+      usage_hint: "[prs | pr <number> | issues]"
+      should_escape: false
+
+oauth_config:
+  scopes:
+    bot:
+      - commands
+      - chat:write
+      - chat:write.public
+
+settings:
+  org_deploy_enabled: false
+  socket_mode_enabled: true
+  token_rotation_enabled: false

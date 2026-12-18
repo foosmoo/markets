@@ -10,6 +10,7 @@ Packages live under `src/` and their tests live under `tests/`. All tools follow
 | --- | --- | --- | --- | --- |
 | Execution | src/paradex_cli/ | ![functional](docs/assets/badges/functional.svg) | Paradex REST client, key-free L1 deposit planner, and guarded limit-order CLI | [README](src/paradex_cli/README.md) · [Runbook](docs/runbooks/paradex-e2e.md) |
 | Clients | src/clients/tvc/ | ![functional](docs/assets/badges/functional.svg) | Read-only client for the TradingView MCP server (OAuth 2.1, OS keyring tokens) | [README](src/clients/tvc/README.md) · [Runbook](docs/runbooks/tradingview-e2e.md) |
+| Clients | src/clients/slack_bot/ | ![building](docs/assets/badges/building.svg) | Read-only Slack Socket Mode bot for GitHub pull request and issue status | [README](src/clients/slack_bot/README.md) · [Spec](docs/specs/clients/slack_bot/status-commands.md) |
 | Quant | src/quant/ibp/ | ![ideation](docs/assets/badges/ideation.svg) | Binance BTCUSDT 5-minute session slicer (US, APAC, London, CME fixing) | [README](src/quant/ibp/README.md) · [Runbook](docs/runbooks/ibp-e2e.md) |
 | Quant | src/quant/rebalance_arb/ | ![ideation](docs/assets/badges/ideation.svg) | Nasdaq-100 quarterly rebalance flow and earnings collision scanner | [README](src/quant/rebalance_arb/README.md) · [Runbook](docs/runbooks/rebalance-arb-e2e.md) |
 | Quant | src/quant/risk/ | ![mature](docs/assets/badges/mature.svg) | Relative Risk Metric analysis with pluggable price sources (TradingView via tvc, Binance, Yahoo, CSV) | [README](src/quant/risk/README.md) · [Study](docs/quant/risk/v507-tuning-study.md) |
@@ -53,7 +54,7 @@ CI runs on pull requests and pushes to `develop` and `main`. It runs `make insta
 ## Testing
 
 - `make test` runs the offline suite (unit and integration tests) for every package.
-- `make e2e` runs opt-in live tests against real services (Paradex testnet, Binance, Yahoo, and the TradingView MCP server), gated by `MARKETS_E2E=1`.
+- `make e2e` runs opt-in live tests against real services (Paradex testnet, Binance, Yahoo, the TradingView MCP server, Slack and GitHub), gated by `MARKETS_E2E=1`.
 - [docs/runbooks/](docs/runbooks/) covers manual end-to-end journeys for each project.
 
 ## Documentation

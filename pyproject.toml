@@ -13,6 +13,7 @@ paradex-cli = "paradex_cli.cli:main"
 rebalance-arb = "quant.rebalance_arb.scanner:main"
 ibp = "quant.ibp.btc_slicer:main"
 tvc = "clients.tvc.cli:main"
+markets-bot = "clients.slack_bot.cli:main"
 risk-metric = "quant.risk.cli:main"
 
 [tool.setuptools.packages.find]
