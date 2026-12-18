@@ -93,6 +93,13 @@ Make Slack a fast entry point for the GitHub backlog.
 - Make retries idempotent so duplicate Slack events do not create duplicate
   issues.
 - Add Issues read and write to the existing fine-grained GitHub token.
+- Manage issue workflow state during the build lifecycle: set the issue status
+  to In progress when a build starts and In review when a PR opens. Define what
+  happens on failure or cancellation.
+- Clear the ready label when a build starts so the issue cannot be queued again
+  accidentally.
+- Define separate label conventions for issues and PRs. Do not mix issue
+  workflow labels with PR review or CI labels.
 - Reuse the confirmation, job state and operational foundation from Phases 2
   and 3.
 

@@ -4,7 +4,7 @@ _metadata:
 
 display_information:
   name: Markets Bot
-  description: Read-only status for the markets repo from Slack.
+  description: Manage markets repo status and build jobs.
   background_color: "#1f2d3d"
 
 features:
@@ -13,18 +13,24 @@ features:
     always_online: false
   slash_commands:
     - command: /markets
-      description: Show status for the markets repo.
-      usage_hint: "[prs | pr <number> | issues]"
+      description: Manage markets repo status and build jobs.
+      usage_hint: "[prs | pr <number> | issues | build <issue> | job [id] | cancel <id>]"
       should_escape: false
 
 oauth_config:
   scopes:
     bot:
+      - channels:history
       - commands
       - chat:write
       - chat:write.public
 
 settings:
+  event_subscriptions:
+    bot_events:
+      - message.channels
+  interactivity:
+    is_enabled: true
   org_deploy_enabled: false
   socket_mode_enabled: true
   token_rotation_enabled: false
