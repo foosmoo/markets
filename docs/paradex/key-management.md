@@ -47,25 +47,31 @@ Three layered controls reduce the damage if a key leaks or a local process is co
 
 ### 1. Trade-only subkey
 
-Create and activate a subkey so daily trading commands use ParadexSubkey instead of the main signer:
+Create a subkey so daily trading commands use ParadexSubkey instead of the main signer:
 
 ```bash
-.venv/bin/paradex --env testnet auth subkey create --name cli --use
+.venv/bin/paradex --env testnet auth subkey create --name cli
 ```
 
-A leaked subkey cannot withdraw to L1, transfer to another L2 account, or register and revoke keys. On mainnet, add `--allow-mainnet`.
+A leaked subkey cannot withdraw to L1, transfer to another L2 account, or register and revoke keys. By default, this command activates the new subkey and deletes the main signer from the OS keyring. On mainnet, add `--allow-mainnet`.
 
-### 2. Scrubbing the main signer
+### 2. Preserving or scrubbing the main signer
 
-Creating a subkey requires the main signer once to register the new public key with Paradex. Pass `--scrub-main` to delete the main signer from the OS keyring immediately after registration:
+Creating a subkey requires the main signer once to register the new public key with Paradex. By default, `auth subkey create` deletes the main signer from the OS keyring immediately after registration and activation. Pass `--preserve-signer` when you need to keep it (for example, registering multiple subkeys or running the testnet runbook):
 
 ```bash
-.venv/bin/paradex --env mainnet auth subkey create --name cli --use --scrub-main --allow-mainnet
+.venv/bin/paradex --env mainnet auth subkey create --name cli --preserve-signer --allow-mainnet
 ```
+
+To remove the main signer later without creating a new subkey, run `auth clear signer` (it refuses unless an active subkey is in the OS keyring, or pass `--force`):
+
+```bash
+.venv/bin/paradex --env mainnet auth clear signer
+```
+
+Wallet-derived main signers can be re-imported from the Paradex Wallet menu with `auth set`. Standalone Starknet keys require an offline backup before scrubbing.
 
 Without scrubbing, the withdrawal-capable main signer stays in the same unlocked keyring as the subkey. A compromised local process can simply read the main signer instead.
-
-Note: inverting this default (scrub by default, opt out with a preserve flag) and adding standalone signer removal are tracked in [issue #82](https://github.com/foosmoo/markets/issues/82).
 
 ### 3. IP CIDR allowlist
 

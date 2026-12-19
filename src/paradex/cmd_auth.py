@@ -11,10 +11,12 @@ from typing import Any
 
 from paradex.credentials import (
     KEYRING_SERVICE,
+    SIGNER_RECOVERY_REMINDER,
     Credential,
     CredentialError,
     clear_all,
     clear_credential,
+    clear_main_signer,
     credential_file_warning,
     credential_store_status,
     file_mode,
@@ -123,7 +125,21 @@ def cmd_auth_set(ctx: Context, args: argparse.Namespace) -> Output:
 
 def cmd_auth_status(ctx: Context, args: argparse.Namespace) -> Output:
     status_info = credential_store_status(ctx.credentials_path, ctx.env)
-    credential = replace(status_info["credential"], auth_mode=ctx.auth_mode)
+    raw_credential = status_info["credential"]
+    if args.check and raw_credential is None:
+        raw_credential = load_credential(ctx.credentials_path, ctx.env)
+    credential = (
+        replace(raw_credential, auth_mode=ctx.auth_mode)
+        if raw_credential is not None
+        else None
+    )
+    l2_address = credential.l2_address if credential else status_info["l2_address"]
+    l1_address = credential.l1_address if credential else status_info["l1_address"]
+    masked_key = (
+        mask_private_key(credential.l2_private_key)
+        if credential is not None
+        else "(not in keyring)"
+    )
     key_type = status_info["key_type"]
     subkey_pub = status_info["subkey_public_key"]
     stored_subkeys = status_info["stored_subkeys"]
@@ -135,12 +151,12 @@ def cmd_auth_status(ctx: Context, args: argparse.Namespace) -> Output:
     lines = [
         f"credentials:    {ctx.credentials_path}",
         f"environment:    {ctx.env}",
-        f"l2_address:     {credential.l2_address}",
-        f"l1_address:     {credential.l1_address or '(not set)'}",
+        f"l2_address:     {l2_address}",
+        f"l1_address:     {l1_address or '(not set)'}",
         f"key_type:       {key_type_line}",
         f"token_usage:    {ctx.auth_mode}",
         f"main_key:       {'stored in keyring' if main_key_stored else 'not in keyring'}",
-        f"l2_private_key: {mask_private_key(credential.l2_private_key)}",
+        f"l2_private_key: {masked_key}",
         f"secret_storage: keyring ({KEYRING_SERVICE})",
         f"file_mode:      {mode}",
     ]
@@ -170,14 +186,14 @@ def cmd_auth_status(ctx: Context, args: argparse.Namespace) -> Output:
         data={
             "environment": ctx.env,
             "credentials_path": str(ctx.credentials_path),
-            "l2_address": credential.l2_address,
-            "l1_address": credential.l1_address,
+            "l2_address": l2_address,
+            "l1_address": l1_address,
             "key_type": key_type,
             "subkey_public_key": subkey_pub,
             "token_usage": ctx.auth_mode,
             "main_key_stored": main_key_stored,
             "stored_subkeys": stored_subkeys,
-            "l2_private_key": mask_private_key(credential.l2_private_key),
+            "l2_private_key": masked_key,
             "secret_storage": "keyring",
             "file_mode": mode,
             "insecure": warning is not None,
@@ -252,7 +268,33 @@ def cmd_auth_import(ctx: Context, args: argparse.Namespace) -> Output:
 
 
 def cmd_auth_clear(ctx: Context, args: argparse.Namespace) -> Output:
-    if args.all:
+    target = args.clear_target
+    if target == "signer":
+        report = clear_main_signer(
+            ctx.credentials_path,
+            ctx.env,
+            force=bool(getattr(args, "force", False)),
+        )
+        if report["cleared"]:
+            message = (
+                f"Cleared {ctx.env} main signer ({report['l2_address']}) from OS keyring "
+                f"({KEYRING_SERVICE})\n{SIGNER_RECOVERY_REMINDER}"
+            )
+        else:
+            message = (
+                f"{ctx.env} main signer ({report['l2_address']}) is already absent "
+                f"from OS keyring ({KEYRING_SERVICE})"
+            )
+        return Output(
+            data={
+                "credentials_path": str(ctx.credentials_path),
+                "target": "signer",
+                **report,
+            },
+            message=message,
+        )
+
+    if target == "all":
         removed = clear_all(ctx.credentials_path)
         message = (
             f"Deleted {ctx.credentials_path}"
@@ -262,27 +304,32 @@ def cmd_auth_clear(ctx: Context, args: argparse.Namespace) -> Output:
         return Output(
             data={
                 "credentials_path": str(ctx.credentials_path),
+                "target": "all",
                 "cleared": removed,
                 "all": True,
             },
             message=message,
         )
 
-    deleted = clear_credential(ctx.credentials_path, ctx.env)
-    message = (
-        f"Deleted {ctx.credentials_path} (no environments left)"
-        if deleted
-        else f"Removed {ctx.env} credentials from {ctx.credentials_path}"
-    )
-    return Output(
-        data={
-            "credentials_path": str(ctx.credentials_path),
-            "environment": ctx.env,
-            "cleared": True,
-            "all": False,
-        },
-        message=message,
-    )
+    if target == "env":
+        deleted = clear_credential(ctx.credentials_path, ctx.env)
+        message = (
+            f"Deleted {ctx.credentials_path} (no environments left)"
+            if deleted
+            else f"Removed {ctx.env} credentials from {ctx.credentials_path}"
+        )
+        return Output(
+            data={
+                "credentials_path": str(ctx.credentials_path),
+                "target": "env",
+                "environment": ctx.env,
+                "cleared": True,
+                "all": False,
+            },
+            message=message,
+        )
+
+    raise ValueError(f"unknown clear target {target!r}; expected signer, env, or all")
 
 
 def cmd_auth_migrate(ctx: Context, args: argparse.Namespace) -> Output:

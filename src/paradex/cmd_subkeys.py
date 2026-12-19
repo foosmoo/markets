@@ -9,6 +9,7 @@ from paradex.client import key_kind
 from paradex.cmd_auth import _load_credential
 from paradex.credentials import (
     KEYRING_SERVICE,
+    SIGNER_RECOVERY_REMINDER,
     Credential,
     CredentialError,
     canonical_hex,
@@ -152,11 +153,14 @@ def cmd_auth_subkey_show(ctx: Context, args: argparse.Namespace) -> Output:
 
 
 def cmd_auth_subkey_create(ctx: Context, args: argparse.Namespace) -> Output:
-    scrub_main = bool(getattr(args, "scrub_main", False))
-    activate = bool(getattr(args, "use", False))
+    preserve_signer = bool(getattr(args, "preserve_signer", False))
+    no_use = bool(getattr(args, "no_use", False))
+    activate = not no_use
+    scrub_main = not preserve_signer
     if scrub_main and not activate:
         raise CredentialError(
-            "--scrub-main requires --use so an active subkey remains configured"
+            "cannot scrub the main signer without activating the subkey; "
+            "pass --preserve-signer with --no-use"
         )
     if not keyring_available():
         raise CredentialError(
@@ -200,18 +204,18 @@ def cmd_auth_subkey_create(ctx: Context, args: argparse.Namespace) -> Output:
         "main_key_scrubbed": scrub_main,
         "secret_storage": "keyring",
     }
-    message = "\n".join(
-        [
-            f"Registered {ctx.env} subkey and stored private key in OS keyring ({KEYRING_SERVICE})",
-            f"  name:              {payload['name']}",
-            f"  public_key:        {canonical_pub}",
-            f"  private_key:       {masked}",
-            f"  allowed_cidrs:     {', '.join(cidrs_out) if cidrs_out else '(unrestricted)'}",
-            f"  active:            {'yes' if activate else 'no (activate with `auth subkey use --public-key ...`)'}",
-            f"  main_key_scrubbed: {'yes' if scrub_main else 'no'}",
-        ]
-    )
-    return Output(data=data, message=message)
+    lines = [
+        f"Registered {ctx.env} subkey and stored private key in OS keyring ({KEYRING_SERVICE})",
+        f"  name:              {payload['name']}",
+        f"  public_key:        {canonical_pub}",
+        f"  private_key:       {masked}",
+        f"  allowed_cidrs:     {', '.join(cidrs_out) if cidrs_out else '(unrestricted)'}",
+        f"  active:            {'yes' if activate else 'no (activate with `auth subkey use --public-key ...`)'}",
+        f"  main_key_scrubbed: {'yes' if scrub_main else 'no'}",
+    ]
+    if scrub_main:
+        lines.append(SIGNER_RECOVERY_REMINDER)
+    return Output(data=data, message="\n".join(lines))
 
 
 def cmd_auth_subkey_rename(ctx: Context, args: argparse.Namespace) -> Output:
@@ -320,7 +324,8 @@ def register_subkey_parsers(
         help="generate and register a new active trading subkey",
         description=(
             "Generate a Starknet subkey pair, register its public key with the main "
-            "signer, and store the private key in the OS keyring."
+            "signer, store and activate the private key in the OS keyring, and scrub "
+            "the main signer unless --preserve-signer is passed."
         ),
     )
     subkey_create.add_argument("--name", required=True, help="subkey label")
@@ -330,14 +335,14 @@ def register_subkey_parsers(
         help="allowed IPv4/IPv6 CIDR (repeatable or comma-separated; max 50)",
     )
     subkey_create.add_argument(
-        "--use",
+        "--no-use",
         action="store_true",
-        help="activate this subkey in the local credential store",
+        help="do not activate the new subkey (requires --preserve-signer)",
     )
     subkey_create.add_argument(
-        "--scrub-main",
+        "--preserve-signer",
         action="store_true",
-        help="delete the main signer key from the OS keyring after activating the subkey",
+        help="keep the main signer key in the OS keyring after registration",
     )
     add_write_arguments(subkey_create)
     subkey_create.set_defaults(func=cmd_auth_subkey_create)

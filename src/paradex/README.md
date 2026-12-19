@@ -86,7 +86,7 @@ The paradex CLI defaults to stateless **interactive** mode (`token_usage=interac
 
 Writes refuse to run against mainnet unless `--allow-mainnet` is passed. Testnet requires no flag, and read commands are never blocked. The nine guarded write commands are `auth subkey create`, `auth subkey rename`, `auth subkey cidrs`, `auth subkey revoke`, `deposit page`, `order place`, `order modify`, `order cancel`, and `order cancel-all`.
 
-**Key storage and subkey guidance.** L2 private keys live in the OS keyring (markets.paradex) with zero plaintext secrets on disk. When no keyring backend is available or unlocked, authenticated commands fail loudly rather than writing plaintext keys. Create and activate a trade-only **subkey** (`paradex auth subkey create --name cli --use`, adding `--scrub-main` to remove the **main signer** from the OS keyring) so trading commands instantiate ParadexSubkey (`can_withdraw=False`). See [key management and security](../../docs/paradex/key-management.md) for the threat model, blast-radius controls, and safe keyring inspection commands.
+**Key storage and subkey guidance.** L2 private keys live in the OS keyring (markets.paradex) with zero plaintext secrets on disk. When no keyring backend is available or unlocked, authenticated commands fail loudly rather than writing plaintext keys. Running `paradex auth subkey create --name cli` generates a trade-only **subkey**, activates it, and scrubs the **main signer** from the OS keyring by default (pass `--preserve-signer` to keep it, or run `paradex auth clear signer` later) so trading commands instantiate ParadexSubkey (`can_withdraw=False`). See [key management and security](../../docs/paradex/key-management.md) for the threat model, blast-radius controls, and safe keyring inspection commands.
 
 ## Commands
 
@@ -94,11 +94,11 @@ Writes refuse to run against mainnet unless `--allow-mainnet` is passed. Testnet
 | --- | --- |
 | `auth set --address 0x<YOUR_L2_ADDRESS> [--subkey] [--check]` | Store or replace the main L2 key (or a pre-registered subkey) in the OS keyring |
 | `auth status [--check]` | Show stored addresses, active key type, masked key, storage backend, and file mode |
-| `auth clear [--all]` | Remove one environment or delete the credential file and keyring secrets |
+| `auth clear (signer [--force] \| env \| all)` | Remove only the main signer, one environment, or the credential file and all keyring secrets |
 | `auth migrate [--dry-run]` | Upgrade a version 1 or version 2 file to version 3 and OS keyring storage |
 | `auth subkey list [--with-revoked]` | List registered subkeys and mark the locally active key |
 | `auth subkey show PUBKEY` | Show status, timestamps, and IP allowlist for one subkey |
-| `auth subkey create --name N [--cidr C] [--use] [--scrub-main] [--allow-mainnet]` | Generate, register, and store a trade-only subkey in the OS keyring |
+| `auth subkey create --name N [--cidr C] [--no-use] [--preserve-signer] [--allow-mainnet]` | Generate, register, activate a trade-only subkey, and scrub the main signer by default |
 | `auth subkey rename PUBKEY --name N [--allow-mainnet]` | Rename a registered subkey |
 | `auth subkey cidrs PUBKEY (--cidr C \| --clear) [--allow-mainnet]` | Replace or clear the IP CIDR allowlist on a subkey |
 | `auth subkey revoke PUBKEY [--allow-mainnet]` | Revoke a subkey on Paradex and delete it from the OS keyring |

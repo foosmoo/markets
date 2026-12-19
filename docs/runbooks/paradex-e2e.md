@@ -120,7 +120,7 @@ Notes:
 Create and verify a scoped **subkey** (a trade-only Starknet L2 key without withdrawal or transfer permissions). The `subkey-create` wrapper invokes `paradex auth subkey create`:
 
 ```bash
-make -C src/paradex subkey-create NAME=testnet-cli USE=1
+make -C src/paradex subkey-create NAME=testnet-cli PRESERVE_SIGNER=1
 make -C src/paradex auth-check
 make -C src/paradex subkeys
 make -C src/paradex subkey-show PUBKEY=0xSUBKEY_PUBKEY
@@ -129,7 +129,7 @@ make -C src/paradex subkey-use MAIN=1
 make -C src/paradex subkey-use PUBKEY=0xSUBKEY_PUBKEY
 ```
 
-Substitute the `public_key` printed by `subkey-create` into `PUBKEY=0x...`. Keep the main key in the OS keyring (do not pass `SCRUB_MAIN=1` yet) because server-side subkey updates and Section 8 require the main signer.
+Substitute the `public_key` printed by `subkey-create` into `PUBKEY=0x...`. Pass `PRESERVE_SIGNER=1` here because `auth subkey create` activates the subkey and scrubs the main key by default, whereas server-side subkey updates and Section 8 require the main signer. Outside this runbook, run `.venv/bin/paradex --env testnet auth clear signer` once you no longer need the main signer in the OS keyring.
 
 ## 6. Order Lifecycle and Ledger Checks
 

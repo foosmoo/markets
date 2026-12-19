@@ -28,6 +28,10 @@ from keyring.errors import PasswordDeleteError
 # the OS keyring. `auth migrate` upgrades version 1 and version 2 stores.
 CREDENTIALS_VERSION: Final[int] = 3
 KEYRING_SERVICE: Final[str] = "markets.paradex"
+SIGNER_RECOVERY_REMINDER: Final[str] = (
+    "Reminder: wallet-derived main signers can be re-imported from the Paradex Wallet "
+    "menu with `paradex auth set`; standalone Starknet keys need an offline backup."
+)
 DEFAULT_ENV: Final[str] = "mainnet"
 VALID_ENVIRONMENTS: Final[tuple[str, ...]] = ("mainnet", "testnet", "nightly")
 DEFAULT_AUTH_MODE: Final[str] = "interactive"
@@ -489,7 +493,8 @@ def save_subkey_credential(
     """Store a subkey secret in the OS keyring and record public metadata in *path*."""
     if scrub_main and not activate:
         raise CredentialError(
-            "--scrub-main requires --use so an active subkey remains configured"
+            "cannot scrub the main signer without activating the subkey; "
+            "pass --preserve-signer with --no-use"
         )
 
     env = normalise_env(env)
@@ -652,17 +657,81 @@ def remove_subkey_credential(path: Path, env: str, public_key: str) -> dict[str,
     }
 
 
+def clear_main_signer(path: Path, env: str, *, force: bool = False) -> dict[str, Any]:
+    """Delete only the main signer secret for *env* from the OS keyring.
+
+    Refuses when no active subkey secret is present in the OS keyring unless
+    *force* is True. Idempotent when the main signer is already absent.
+    """
+    env = normalise_env(env)
+    _, l2_address, entry = _require_entry(path, env)
+    raw_subkey = entry.get("subkey_public_key")
+    active_pub = (
+        canonical_hex(raw_subkey, "subkey_public_key")
+        if raw_subkey is not None
+        else None
+    )
+    has_active_subkey = bool(
+        active_pub and _keyring_get_account(keyring_subkey_account(env, active_pub))
+    )
+    if not has_active_subkey and not force:
+        raise CredentialError(
+            f"refusing to clear main signer for {env!r} ({l2_address}) without an active "
+            f"subkey in the OS keyring; activate a subkey first or pass --force"
+        )
+
+    main_present = _keyring_get(env, l2_address) is not None
+    _keyring_delete(env, l2_address)
+    return {
+        "environment": env,
+        "l2_address": l2_address,
+        "cleared": main_present,
+        "subkey_public_key": active_pub,
+    }
+
+
 def credential_store_status(path: Path, env: str) -> dict[str, Any]:
     """Return active credential plus keyring and subkey metadata for *env*."""
     env = normalise_env(env)
-    active = load_credential(path, env)
-    _, _, entry = _require_entry(path, env)
+    _, l2_address, entry = _require_entry(path, env)
+    if entry.get("subkey_public_key") is not None:
+        active = load_credential(path, env)
+        return {
+            "credential": active,
+            "l2_address": active.l2_address,
+            "l1_address": active.l1_address,
+            "key_type": "subkey",
+            "subkey_public_key": active.subkey_public_key,
+            "stored_subkeys": _stored_subkeys(entry),
+            "main_key_stored": _keyring_get(env, active.l2_address) is not None,
+        }
+
+    main_secret = _keyring_get(env, l2_address)
+    l1_raw = entry.get("l1_address")
+    if main_secret:
+        active = Credential(
+            l2_address=l2_address,
+            l2_private_key=main_secret,
+            l1_address=l1_raw,
+        )
+        return {
+            "credential": active,
+            "l2_address": active.l2_address,
+            "l1_address": active.l1_address,
+            "key_type": "main",
+            "subkey_public_key": None,
+            "stored_subkeys": _stored_subkeys(entry),
+            "main_key_stored": True,
+        }
+
     return {
-        "credential": active,
-        "key_type": "subkey" if active.is_subkey else "main",
-        "subkey_public_key": active.subkey_public_key,
+        "credential": None,
+        "l2_address": l2_address,
+        "l1_address": _normalise_l1(l1_raw) if l1_raw is not None else None,
+        "key_type": "none",
+        "subkey_public_key": None,
         "stored_subkeys": _stored_subkeys(entry),
-        "main_key_stored": _keyring_get(env, active.l2_address) is not None,
+        "main_key_stored": False,
     }
 
 
