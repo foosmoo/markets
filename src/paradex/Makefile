@@ -63,7 +63,7 @@ help:
 	@echo "  auth-migrate [DRY_RUN=1]                       upgrade a v1 or v2 store to OS keyring (v3)"
 	@echo "  subkeys [WITH_REVOKED=1]                       list registered subkeys"
 	@echo "  subkey-show PUBKEY=0x...                       show one subkey"
-	@echo "  subkey-create NAME=label [CIDR=...] [USE=1] [SCRUB_MAIN=1] [ALLOW_MAINNET=1]"
+	@echo "  subkey-create NAME=label [CIDR=...] [NO_USE=1] [PRESERVE_SIGNER=1] [ALLOW_MAINNET=1]"
 	@echo "  subkey-rename PUBKEY=0x... NAME=label [ALLOW_MAINNET=1]"
 	@echo "  subkey-cidrs PUBKEY=0x... (CIDR=... | CLEAR=1) [ALLOW_MAINNET=1]"
 	@echo "  subkey-revoke PUBKEY=0x... [ALLOW_MAINNET=1]"
@@ -136,8 +136,8 @@ subkey-show:
 	$(call run,$(CLI) auth subkey show $(PUBKEY))
 
 subkey-create:
-	@test -n "$(NAME)" || { echo 'usage: make subkey-create NAME=label [CIDR=...] [USE=1] [SCRUB_MAIN=1] [ALLOW_MAINNET=1]'; exit 1; }
-	$(call run,$(CLI) auth subkey create --name "$(NAME)"$(if $(CIDR), --cidr $(CIDR))$(if $(USE), --use)$(if $(SCRUB_MAIN), --scrub-main)$(if $(ALLOW_MAINNET), --allow-mainnet))
+	@test -n "$(NAME)" || { echo 'usage: make subkey-create NAME=label [CIDR=...] [NO_USE=1] [PRESERVE_SIGNER=1] [ALLOW_MAINNET=1]'; exit 1; }
+	$(call run,$(CLI) auth subkey create --name "$(NAME)"$(if $(CIDR), --cidr $(CIDR))$(if $(NO_USE), --no-use)$(if $(PRESERVE_SIGNER), --preserve-signer)$(if $(ALLOW_MAINNET), --allow-mainnet))
 
 subkey-rename:
 	@[ -n "$(PUBKEY)" ] && [ -n "$(NAME)" ] || { echo 'usage: make subkey-rename PUBKEY=0x... NAME=label [ALLOW_MAINNET=1]'; exit 1; }

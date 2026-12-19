@@ -423,10 +423,30 @@ def build_parser() -> argparse.ArgumentParser:
     auth_import.set_defaults(func=cmd_auth_import)
 
     auth_clear = auth_sub.add_parser("clear", help="remove stored credentials")
-    auth_clear.add_argument(
-        "--all", action="store_true", help="delete the whole credential file"
+    auth_clear_sub = auth_clear.add_subparsers(dest="clear_target", required=True)
+
+    auth_clear_signer = auth_clear_sub.add_parser(
+        "signer",
+        help="remove only the main signer from the OS keyring",
     )
-    auth_clear.set_defaults(func=cmd_auth_clear)
+    auth_clear_signer.add_argument(
+        "--force",
+        action="store_true",
+        help="remove the main signer even when no active subkey is in the OS keyring",
+    )
+    auth_clear_signer.set_defaults(func=cmd_auth_clear)
+
+    auth_clear_env = auth_clear_sub.add_parser(
+        "env",
+        help="remove one environment's metadata and keyring secrets",
+    )
+    auth_clear_env.set_defaults(func=cmd_auth_clear)
+
+    auth_clear_all = auth_clear_sub.add_parser(
+        "all",
+        help="delete the credential file and all keyring secrets",
+    )
+    auth_clear_all.set_defaults(func=cmd_auth_clear)
 
     auth_migrate = auth_sub.add_parser(
         "migrate",

@@ -16,7 +16,7 @@ def test_save_and_activate_subkey_in_keyring_and_scrub_main(tmp_path, fake_keyri
     path = tmp_path / "credentials.json"
     creds.save_credential(path, "testnet", Credential("0xAbC", "0x111", L1_ADDRESS))
 
-    with pytest.raises(CredentialError, match="scrub-main"):
+    with pytest.raises(CredentialError, match="preserve-signer"):
         creds.save_subkey_credential(
             path,
             "testnet",
@@ -293,10 +293,12 @@ def test_cli_subkey_list_and_show_over_sdk_transport(sdk, run, capsys):
     assert shown["active_local"] is True
 
 
-def test_cli_subkey_create_registers_stores_in_keyring_and_hides_secret(
+def test_cli_subkey_create_activates_and_scrubs_main_by_default(
     sdk, run, fake_keyring, capsys
 ):
-    """cli-2: create registers public key, stores secret in keyring, never prints raw key, and supports --scrub-main."""
+    """create-1: create registers, activates, scrubs main by default, prints reminder, and hides secret."""
+    from tests.paradex.fakes import THROWAWAY_L2_ADDRESS
+
     assert (
         run(
             "--json",
@@ -307,7 +309,6 @@ def test_cli_subkey_create_registers_stores_in_keyring_and_hides_secret(
             "cli-bot",
             "--cidr",
             "203.0.113.0/24",
-            "--use",
         )
         == 0
     )
@@ -318,9 +319,11 @@ def test_cli_subkey_create_registers_stores_in_keyring_and_hides_secret(
     assert created["name"] == "cli-bot"
     assert created["allowed_cidrs"] == ["203.0.113.0/24"]
     assert created["active"] is True
-    assert created["main_key_scrubbed"] is False
+    assert created["main_key_scrubbed"] is True
     assert created["secret_storage"] == "keyring"
 
+    main_account = f"testnet:{hex(int(THROWAWAY_L2_ADDRESS, 16))}"
+    assert fake_keyring.get_password("markets.paradex", main_account) is None
     stored_secret = fake_keyring.get_password(
         "markets.paradex", f"testnet:subkey:{pub}"
     )
@@ -340,8 +343,46 @@ def test_cli_subkey_create_registers_stores_in_keyring_and_hides_secret(
     status_payload = json.loads(capsys.readouterr().out)
     assert status_payload["key_type"] == "subkey"
     assert status_payload["subkey_public_key"] == pub
-    assert status_payload["main_key_stored"] is True
+    assert status_payload["main_key_stored"] is False
 
+    # Re-run with human output to confirm recovery reminder is printed when scrubbing.
+    creds.save_credential(
+        sdk.credentials, "testnet", Credential(THROWAWAY_L2_ADDRESS, "0x1234")
+    )
+    assert run("auth", "subkey", "create", "--name", "human-bot") == 0
+    human_out = capsys.readouterr().out
+    assert "Paradex Wallet" in human_out
+    assert "auth set" in human_out
+    assert "offline backup" in human_out
+    assert fake_keyring.get_password("markets.paradex", main_account) is None
+
+    assert run("auth", "subkey", "create", "--name", "after-scrub") == 1
+    assert "main account" in capsys.readouterr().err
+
+
+def test_subkey_create_preserve_signer_no_use_and_removed_flags(
+    sdk, run, fake_keyring, capsys
+):
+    """create-2: --preserve-signer and --no-use opt out cleanly; removed flags fail."""
+    from paradex import cli
+    from tests.paradex.fakes import THROWAWAY_L2_ADDRESS
+
+    main_account = f"testnet:{hex(int(THROWAWAY_L2_ADDRESS, 16))}"
+
+    # Removed flags must fail in argparse.
+    parser = cli.build_parser()
+    for bad_flag in ("--use", "--scrub-main"):
+        with pytest.raises(SystemExit) as excinfo:
+            parser.parse_args(["auth", "subkey", "create", "--name", "bad", bad_flag])
+        assert excinfo.value.code != 0
+
+    # --no-use without --preserve-signer must fail before network or keyring writes.
+    assert run("auth", "subkey", "create", "--name", "no-use-only", "--no-use") == 1
+    assert "preserve-signer" in capsys.readouterr().err
+    assert sdk.paradex.requests == []
+    assert fake_keyring.get_password("markets.paradex", main_account) is not None
+
+    # --preserve-signer keeps main signer and activates the new subkey.
     assert (
         run(
             "--json",
@@ -349,21 +390,48 @@ def test_cli_subkey_create_registers_stores_in_keyring_and_hides_secret(
             "subkey",
             "create",
             "--name",
-            "scrubbed-bot",
-            "--use",
-            "--scrub-main",
+            "keep-main",
+            "--preserve-signer",
         )
         == 0
     )
-    scrubbed = json.loads(capsys.readouterr().out)
-    assert scrubbed["main_key_scrubbed"] is True
+    first = json.loads(capsys.readouterr().out)
+    assert first["active"] is True
+    assert first["main_key_scrubbed"] is False
+    assert fake_keyring.get_password("markets.paradex", main_account) is not None
+    assert (
+        creds.load_credential(sdk.credentials, "testnet").subkey_public_key
+        == first["public_key"]
+    )
 
-    assert run("--json", "auth", "status") == 0
-    status_after = json.loads(capsys.readouterr().out)
-    assert status_after["main_key_stored"] is False
+    # --preserve-signer --no-use keeps main signer and leaves prior active subkey unchanged.
+    assert (
+        run(
+            "--json",
+            "auth",
+            "subkey",
+            "create",
+            "--name",
+            "inactive-sub",
+            "--preserve-signer",
+            "--no-use",
+        )
+        == 0
+    )
+    second = json.loads(capsys.readouterr().out)
+    assert second["active"] is False
+    assert second["main_key_scrubbed"] is False
+    assert fake_keyring.get_password("markets.paradex", main_account) is not None
+    assert (
+        creds.load_credential(sdk.credentials, "testnet").subkey_public_key
+        == first["public_key"]
+    )
 
-    assert run("auth", "subkey", "create", "--name", "after-scrub") == 1
-    assert "main account" in capsys.readouterr().err
+    # Even with another subkey already active, --no-use without --preserve-signer still refuses.
+    req_count_before = len(sdk.paradex.requests)
+    assert run("auth", "subkey", "create", "--name", "still-bad", "--no-use") == 1
+    assert "preserve-signer" in capsys.readouterr().err
+    assert len(sdk.paradex.requests) == req_count_before
 
 
 def test_cli_subkey_rename_cidrs_revoke_and_use(sdk, run, fake_keyring, capsys):
@@ -444,7 +512,7 @@ def test_cli_subkey_rename_cidrs_revoke_and_use(sdk, run, fake_keyring, capsys):
 
 def test_active_subkey_suppresses_main_key_warning_on_order_plan(sdk, run, capsys):
     """client-1: active subkey produces key_kind=='subkey' and no MAIN_KEY_WARNING."""
-    assert run("auth", "subkey", "create", "--name", "trader", "--use") == 0
+    assert run("auth", "subkey", "create", "--name", "trader") == 0
     capsys.readouterr()
 
     assert (
@@ -532,8 +600,6 @@ def test_subkey_create_api_or_keyring_failure_preserves_existing_credentials(
             "fail-bot",
             "--cidr",
             "203.0.113.0/24",
-            "--use",
-            "--scrub-main",
         )
         == 1
     )
@@ -567,18 +633,210 @@ def test_subkey_docs_and_spec_follow_contract():
     spec = (root / "docs" / "specs" / "paradex" / "paradex-cli-subkeys.md").read_text(
         encoding="utf-8"
     )
+    scrub_spec = (
+        root / "docs" / "specs" / "paradex" / "scrub-main-by-default.md"
+    ).read_text(encoding="utf-8")
+    key_guide = (root / "docs" / "paradex" / "key-management.md").read_text(
+        encoding="utf-8"
+    )
 
-    assert "\u2014" not in paradex_readme
-    assert "\u2014" not in runbook
-    assert "\u2014" not in spec
+    for doc in (paradex_readme, runbook, spec, scrub_spec, key_guide):
+        assert "\u2014" not in doc
+
     for token in (
         "auth subkey create",
         "auth subkey list",
         "auth subkey cidrs",
         "auth subkey revoke",
         "auth subkey use",
+        "--preserve-signer",
+        "auth clear signer",
         "nine guarded write commands",
     ):
         assert token in paradex_readme
+    for doc in (paradex_readme, key_guide, runbook):
+        assert "--scrub-main" not in doc
+    assert "--preserve-signer" in key_guide
+    assert "auth clear signer" in key_guide
+    assert "PRESERVE_SIGNER=1" in runbook
     assert "CLI subkey management commands are planned next" not in paradex_readme
     assert "auth subkey create" in runbook
+
+
+def test_auth_clear_signer_removes_main_key_preserves_subkeys_and_is_idempotent(
+    sdk, run, fake_keyring, capsys
+):
+    """clear-1: auth clear signer removes main key, keeps subkeys, prints reminder, and is idempotent."""
+    from tests.paradex.fakes import THROWAWAY_L2_ADDRESS
+
+    creds.save_subkey_credential(
+        sdk.credentials,
+        "testnet",
+        public_key="0xdef",
+        private_key="0x222",
+        activate=True,
+    )
+    creds.save_subkey_credential(
+        sdk.credentials,
+        "testnet",
+        public_key="0xabc1",
+        private_key="0x333",
+        activate=False,
+    )
+    main_account = f"testnet:{hex(int(THROWAWAY_L2_ADDRESS, 16))}"
+    assert fake_keyring.get_password("markets.paradex", main_account) is not None
+
+    assert run("auth", "clear", "signer") == 0
+    human = capsys.readouterr().out
+    assert "Paradex Wallet" in human
+    assert "auth set" in human
+    assert "offline backup" in human
+    assert fake_keyring.get_password("markets.paradex", main_account) is None
+    assert (
+        fake_keyring.get_password("markets.paradex", "testnet:subkey:0xdef") == "0x222"
+    )
+    assert (
+        fake_keyring.get_password("markets.paradex", "testnet:subkey:0xabc1") == "0x333"
+    )
+    assert (
+        creds.load_credential(sdk.credentials, "testnet").subkey_public_key == "0xdef"
+    )
+
+    assert run("--json", "auth", "clear", "signer") == 0
+    second = json.loads(capsys.readouterr().out)
+    assert second["cleared"] is False
+    assert second["target"] == "signer"
+    assert (
+        fake_keyring.get_password("markets.paradex", "testnet:subkey:0xdef") == "0x222"
+    )
+
+
+def test_auth_clear_signer_requires_active_subkey_or_force_and_status_handles_none(
+    sdk, run, fake_keyring, capsys
+):
+    """clear-2: clear signer refuses without active subkey unless --force; auth status reports none."""
+    from tests.paradex.fakes import THROWAWAY_L2_ADDRESS
+
+    main_account = f"testnet:{hex(int(THROWAWAY_L2_ADDRESS, 16))}"
+    assert run("auth", "clear", "signer") == 1
+    assert "force" in capsys.readouterr().err.lower()
+    assert fake_keyring.get_password("markets.paradex", main_account) is not None
+
+    # Active subkey metadata pointing at a missing keyring secret also refuses without --force.
+    creds.save_subkey_credential(
+        sdk.credentials,
+        "testnet",
+        public_key="0xdead",
+        private_key="0x444",
+        activate=True,
+    )
+    fake_keyring.delete_password("markets.paradex", "testnet:subkey:0xdead")
+    assert run("auth", "clear", "signer") == 1
+    assert "force" in capsys.readouterr().err.lower()
+    assert fake_keyring.get_password("markets.paradex", main_account) is not None
+
+    # Reset back to main (no active subkey), then force-clear the main signer.
+    creds.use_subkey(sdk.credentials, "testnet", use_main=True)
+    assert run("--json", "auth", "clear", "signer", "--force") == 0
+    cleared = json.loads(capsys.readouterr().out)
+    assert cleared["cleared"] is True
+    assert fake_keyring.get_password("markets.paradex", main_account) is None
+
+    assert run("--json", "auth", "status") == 0
+    status_json = json.loads(capsys.readouterr().out)
+    assert status_json["key_type"] == "none"
+    assert status_json["main_key_stored"] is False
+    assert status_json["subkey_public_key"] is None
+
+    assert run("auth", "status") == 0
+    status_human = capsys.readouterr().out
+    assert "none" in status_human
+    assert "not in keyring" in status_human
+
+    assert run("auth", "status", "--check") == 1
+    assert "keyring" in capsys.readouterr().err.lower()
+
+    assert run("account") == 1
+    assert "keyring" in capsys.readouterr().err.lower()
+
+
+def test_auth_clear_env_and_all_verbs_and_rejected_legacy_flags(
+    sdk, run, fake_keyring, capsys
+):
+    """clear-3, guard-1: env and all clear targets work without --allow-mainnet; legacy syntax fails."""
+    from paradex import cli
+    from tests.paradex.fakes import THROWAWAY_L2_ADDRESS, THROWAWAY_L2_KEY
+
+    creds.save_credential(
+        sdk.credentials, "mainnet", Credential(THROWAWAY_L2_ADDRESS, THROWAWAY_L2_KEY)
+    )
+    creds.save_subkey_credential(
+        sdk.credentials,
+        "mainnet",
+        public_key="0x111a",
+        private_key="0x555",
+        activate=True,
+    )
+    creds.save_subkey_credential(
+        sdk.credentials,
+        "testnet",
+        public_key="0x222b",
+        private_key="0x666",
+        activate=True,
+    )
+
+    parser = cli.build_parser()
+    for bad_argv in (["auth", "clear"], ["auth", "clear", "--all"]):
+        with pytest.raises(SystemExit) as excinfo:
+            parser.parse_args(bad_argv)
+        assert excinfo.value.code != 0
+
+    # Local clear verbs require no --allow-mainnet on mainnet.
+    assert run("--json", "auth", "clear", "env", env="mainnet") == 0
+    out_env = json.loads(capsys.readouterr().out)
+    assert out_env["cleared"] is True
+    assert out_env["target"] == "env"
+    assert fake_keyring.get_password("markets.paradex", "mainnet:subkey:0x111a") is None
+    assert (
+        fake_keyring.get_password(
+            "markets.paradex", f"mainnet:{hex(int(THROWAWAY_L2_ADDRESS, 16))}"
+        )
+        is None
+    )
+    assert sdk.credentials.exists()
+    assert (
+        fake_keyring.get_password("markets.paradex", "testnet:subkey:0x222b") == "0x666"
+    )
+
+    assert run("--json", "auth", "clear", "all", env="mainnet") == 0
+    out_all = json.loads(capsys.readouterr().out)
+    assert out_all["cleared"] is True
+    assert out_all["target"] == "all"
+    assert not sdk.credentials.exists()
+    assert fake_keyring.store == {}
+
+
+def test_auth_clear_verbs_work_on_mainnet_locally(sdk, run, fake_keyring, capsys):
+    """guard-1: auth clear signer works on mainnet without --allow-mainnet."""
+    from tests.paradex.fakes import THROWAWAY_L2_ADDRESS, THROWAWAY_L2_KEY
+
+    creds.save_credential(
+        sdk.credentials, "mainnet", Credential(THROWAWAY_L2_ADDRESS, THROWAWAY_L2_KEY)
+    )
+    creds.save_subkey_credential(
+        sdk.credentials,
+        "mainnet",
+        public_key="0x333c",
+        private_key="0x777",
+        activate=True,
+    )
+    assert run("--json", "auth", "clear", "signer", env="mainnet") == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["cleared"] is True
+    assert payload["environment"] == "mainnet"
+    assert (
+        fake_keyring.get_password(
+            "markets.paradex", f"mainnet:{hex(int(THROWAWAY_L2_ADDRESS, 16))}"
+        )
+        is None
+    )

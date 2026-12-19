@@ -189,3 +189,53 @@ def test_help_uses_paradex_and_legacy_name_is_absent():
     )
     assert old_import.returncode != 0
     assert "ModuleNotFoundError" in old_import.stderr
+
+
+def test_subprocess_subkey_create_scrubs_main_and_clear_verbs(tmp_path):
+    """cli-1: console script scrubs main by default and supports auth clear signer and env."""
+    if not CONSOLE_SCRIPT.exists():
+        pytest.skip("console script not installed")
+
+    creds_path = _store(tmp_path)
+    overrides = {("POST", "account/keys/subkeys"): (201, {})}
+    with FakeServer(overrides=overrides) as server:
+        created_res = _run(
+            server,
+            creds_path,
+            "--json",
+            "auth",
+            "subkey",
+            "create",
+            "--name",
+            "sub-proc",
+            command=[str(CONSOLE_SCRIPT)],
+        )
+        assert created_res.returncode == 0, created_res.stderr
+        created = json.loads(created_res.stdout)
+        assert created["active"] is True
+        assert created["main_key_scrubbed"] is True
+
+        clear_signer_res = _run(
+            server,
+            creds_path,
+            "--json",
+            "auth",
+            "clear",
+            "signer",
+            command=[str(CONSOLE_SCRIPT)],
+        )
+        assert clear_signer_res.returncode == 0, clear_signer_res.stderr
+        assert json.loads(clear_signer_res.stdout)["cleared"] is False
+
+        clear_env_res = _run(
+            server,
+            creds_path,
+            "--json",
+            "auth",
+            "clear",
+            "env",
+            command=[str(CONSOLE_SCRIPT)],
+        )
+        assert clear_env_res.returncode == 0, clear_env_res.stderr
+        assert json.loads(clear_env_res.stdout)["cleared"] is True
+        assert not creds_path.exists()

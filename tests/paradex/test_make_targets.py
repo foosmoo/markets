@@ -96,16 +96,19 @@ def test_make_subkey_wrappers_echo_commands_and_guard_flags():
         "subkey-create",
         NAME="testnet-cli",
         CIDR="203.0.113.0/24",
-        USE="1",
-        SCRUB_MAIN="1",
+        NO_USE="1",
+        PRESERVE_SIGNER="1",
         ALLOW_MAINNET="1",
     )
     assert (
-        'auth subkey create --name "testnet-cli" --cidr 203.0.113.0/24 --use --scrub-main --allow-mainnet'
+        'auth subkey create --name "testnet-cli" --cidr 203.0.113.0/24 --no-use --preserve-signer --allow-mainnet'
         in with_guard
     )
-    without_guard = make_echo("subkey-create", NAME="testnet-cli", USE="1")
+    assert "--scrub-main" not in with_guard
+    without_guard = make_echo("subkey-create", NAME="testnet-cli")
     assert "--allow-mainnet" not in without_guard
+    assert "--use" not in without_guard
+    assert "--scrub-main" not in without_guard
 
     assert "auth subkey cidrs 0xabc --clear" in make_echo(
         "subkey-cidrs", PUBKEY="0xabc", CLEAR="1"

@@ -484,7 +484,7 @@ def test_auth_status_check_failure_sets_exit_code(monkeypatch, ctx):
 def test_auth_clear_removes_environment(ctx):
     store_credentials(ctx)
 
-    out = cli.cmd_auth_clear(ctx, SimpleNamespace(all=False))
+    out = cli.cmd_auth_clear(ctx, SimpleNamespace(clear_target="env"))
 
     assert out.data["cleared"] is True
     assert not ctx.credentials_path.exists()

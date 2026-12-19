@@ -104,12 +104,14 @@ def test_subkey_lifecycle_on_testnet(tmp_path, capsys):
                 "create",
                 "--name",
                 "markets-e2e-ephemeral",
-                "--use",
+                "--preserve-signer",
             ]
         )
         == 0
     )
     created = json.loads(capsys.readouterr().out)
+    assert created["active"] is True
+    assert created["main_key_scrubbed"] is False
     pub = created["public_key"]
 
     try:
@@ -175,6 +177,10 @@ def test_subkey_lifecycle_on_testnet(tmp_path, capsys):
         )
         creds.remove_subkey_credential(tmp_creds, "testnet", pub)
         assert real_path.read_bytes() == before_bytes
+        assert (
+            creds.load_main_credential(real_path, "testnet").l2_address
+            == main_cred.l2_address
+        )
         assert revoke_rc == 0
 
 
