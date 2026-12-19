@@ -3,7 +3,7 @@
 - **Slug:** slack-ops-roadmap
 - **Project:** common
 - **Date:** 2026-12-17
-- **Status:** roadmap revised; Phase 1 done
+- **Status:** Phase 1 and Phase 2 done; Phase 3 next
 
 ## Request
 
@@ -34,7 +34,7 @@ Prove the Slack to GitHub status path with no writes.
 Exit signal: met. Status answers match GitHub, no command can write, and
 fixture tests cover normal and failed GitHub responses.
 
-### Phase 2: Local job runner and build triggers
+### Phase 2: Local job runner and build triggers (done)
 
 Turn an existing GitHub issue into a harness-built pull request.
 
@@ -61,13 +61,14 @@ Turn an existing GitHub issue into a harness-built pull request.
   Pull requests read and write, Issues read, Actions read and Commit statuses
   read.
 
-Exit signal: one existing issue goes from Slack trigger to an open PR with a
-linked thread. Offline tests cover job state, confirmations, agent error, test
-failure, cancellation and conflicts. One opt-in live end-to-end run passes.
+Exit signal: met. Shipped in PR #73. A live build of issue #71 opened PR #72.
+The Phase 2 spec is docs/specs/clients/slack_bot/job-runner-build-triggers.md.
 
 ### Phase 3: Production service and operations
 
 Make the bot reliable enough to run continuously.
+
+Tracking issues: #86, #87, #88.
 
 - Choose the always-on deployment host and process supervision.
 - Tune Socket Mode reconnect behavior. Handle job recovery after restart.
@@ -83,6 +84,8 @@ clear recovery steps and observable failures.
 ### Phase 4: Service expansion: issue intake and updates
 
 Make Slack a fast entry point for the GitHub backlog.
+
+Tracking issues: #89, #90, #91.
 
 - Create an issue from a Slack command or message action. Reply with the issue
   link. Creating issues in the GitHub UI stays supported.
@@ -138,6 +141,6 @@ ways, and permissions are documented.
 
 ## Next step
 
-Write the Phase 2 spec for the local job runner and build triggers. Cover the
-job record schema, harness adapter boundary, trigger and confirmation flow, job
-lifecycle, GitHub permissions, Slack interactivity and tests.
+Write the Phase 3 spec for production service and operations. Cover host and
+process supervision, reconnect and recovery behavior, observability and kill
+switch, backup and runbook steps, worktree cleanup and contract tests.
