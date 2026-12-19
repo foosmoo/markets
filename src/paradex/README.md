@@ -86,7 +86,7 @@ The paradex CLI defaults to stateless **interactive** mode (`token_usage=interac
 
 Writes refuse to run against mainnet unless `--allow-mainnet` is passed. Testnet requires no flag, and read commands are never blocked. The nine guarded write commands are `auth subkey create`, `auth subkey rename`, `auth subkey cidrs`, `auth subkey revoke`, `deposit page`, `order place`, `order modify`, `order cancel`, and `order cancel-all`.
 
-**Key storage and subkey guidance.** L2 private keys live in the OS keyring (markets.paradex) with zero plaintext secrets on disk. When no keyring backend is available or unlocked, authenticated commands fail loudly rather than writing plaintext keys. Create and activate a trade-only **subkey** (`paradex auth subkey create --name cli --use`, adding `--scrub-main` to remove the **main signer** from the OS keyring) so trading commands instantiate ParadexSubkey (`can_withdraw=False`).
+**Key storage and subkey guidance.** L2 private keys live in the OS keyring (markets.paradex) with zero plaintext secrets on disk. When no keyring backend is available or unlocked, authenticated commands fail loudly rather than writing plaintext keys. Create and activate a trade-only **subkey** (`paradex auth subkey create --name cli --use`, adding `--scrub-main` to remove the **main signer** from the OS keyring) so trading commands instantiate ParadexSubkey (`can_withdraw=False`). See [key management and security](../../docs/paradex/key-management.md) for the threat model, blast-radius controls, and safe keyring inspection commands.
 
 ## Commands
 
@@ -172,6 +172,7 @@ Run `deposit check` before approving an allowance. It checks each bridge's ident
 
 ## Related docs
 
+- Key management and security: [docs/paradex/key-management.md](../../docs/paradex/key-management.md)
 - Rationale and upstream comparison: [docs/paradex/upstream-comparison.md](../../docs/paradex/upstream-comparison.md)
 - Runbook: [docs/runbooks/paradex-e2e.md](../../docs/runbooks/paradex-e2e.md)
 - Specs: [docs/specs/paradex/](../../docs/specs/paradex/)
