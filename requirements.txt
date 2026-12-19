@@ -12,6 +12,10 @@ quickjs==1.19.4
 # keyring stores the OAuth tokens in the OS keyring, never in plaintext.
 mcp==2.3.0
 keyring==25.7.0
+
+# slack_bot (Socket Mode Slack bot). Slack Bolt and its SDK pinned exact.
+slack_bolt==1.31.2
+slack_sdk==3.52.0
 # Plotting for `tradingview.risk_metric` (offset/cycle overlay). Imported
 # lazily, so the analysis runs without it; only `--plot` needs it.
 matplotlib==3.11.2

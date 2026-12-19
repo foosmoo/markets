@@ -8,18 +8,18 @@ A Python monorepo. Packages live under `src/` and their tests under
 `tests/`, sharing the root `.venv`. Service clients are grouped under
 `src/clients/`; analytics live under `src/quant/`.
 
-- `src/paradex_cli/`: Paradex REST client, deposit planner and limit-order CLI.
+- `src/paradex/`: Paradex REST client, deposit planner and limit-order CLI.
 - `src/clients/tvc/`: read-only client for the TradingView MCP server (`tvc`
   CLI; OAuth login, tokens in the OS keyring).
 - `src/quant/ibp/`: Binance BTCUSDT 5-minute session slicer.
 - `src/quant/rebalance_arb/`: NDX rebalance flow scanner.
 - `src/quant/risk/`: Relative Risk Metric analysis (`risk-metric` CLI) with
   pluggable price sources (tvc / binance / yahoo / csv).
-- `tests/paradex_cli/`, `tests/clients/tvc/`, `tests/quant/ibp/`,
+- `tests/paradex/`, `tests/clients/tvc/`, `tests/quant/ibp/`,
   `tests/quant/rebalance_arb/`, `tests/quant/risk/`: their tests.
 
 At the root, `make install` creates `.venv` and installs the packages;
-`make test`, `make coverage` and `make run` aggregate the project targets. Each
+`make test`, `make coverage` and `make e2e` aggregate the project targets. Each
 package owns its own targets in `src/<project>/Makefile`; `make -C src/<project>
 help` lists them (`test`, `coverage`, `run`, plus the CLI wrappers for Paradex).
 Coverage lives in `pyproject.toml`. Run project commands from the repository
@@ -74,11 +74,10 @@ Long-lived branches:
 Flow: cut a short-lived branch from `develop`, open a PR into `develop` (a person
 merges it), then open a PR from `develop` into `main` to release.
 
-- Feature → `develop` and `develop` → `main` are both pull requests. A PR is
-  required; approvals are not required at this stage.
+- Feature → `develop` and `develop` → `main` are both pull requests. A PR and at
+  least one CODEOWNER approval are required.
 - **Merging is a human step.** Agents open pull requests but never merge them; a
-  person reviews and merges. This keeps a human in the loop even though no
-  approval is required.
+  person reviews and merges. This keeps a human in the loop.
 - **Report the PR URL.** After opening a pull request, include its URL in the
   reply so it can be opened directly.
 - **Keep the description about the change.** Do not add process commentary such
@@ -88,17 +87,17 @@ merges it), then open a PR from `develop` into `main` to release.
   `main`** (`git checkout develop && git merge --ff-only main && git push origin
   develop`) so the two branches stay identical and the next feature branch starts
   even.
-- Branch protection is not configured (this is a private repo on a plan without
-  it), so the rules above are convention, not enforced. Always target `develop`
-  for feature PRs explicitly. Because `develop` is the default branch, tooling
-  and GitHub's "Compare & pull request" will target it by default.
+- Rulesets on `develop` and `main` require a pull request, at least one CODEOWNER
+  approval, and passing checks. Always target `develop` for feature PRs
+  explicitly. Because `develop` is the default branch, tooling and GitHub's
+  "Compare & pull request" will target it by default.
 
 ## Building a feature
 
-When implementing a feature or change from a request, use the `build-feature`
-skill: clarify scope, agree acceptance criteria, write the spec, then build
-test-first and verify. The criteria below are mandatory for that skill and are
-additive to its TDD baseline.
+When implementing a feature or change from a request, use the build-feature
+skill in .agents/skills/build-feature/: clarify scope, agree acceptance
+criteria, write the spec, then build test-first and verify. The criteria below
+are mandatory for that skill and are additive to its TDD baseline.
 
 ## Build acceptance criteria (mandatory)
 

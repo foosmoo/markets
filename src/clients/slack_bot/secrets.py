@@ -1,0 +1,85 @@
+"""Keyring token lookup and log redaction."""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass, field
+from typing import Any, Iterable
+
+KEYRING_SERVICE = "markets-slack-bot"
+SLACK_BOT_TOKEN = "slack-bot-token"
+SLACK_APP_TOKEN = "slack-app-token"
+GITHUB_TOKEN = "github-token"
+
+
+class SecretsError(Exception):
+    """Raised when a required keyring token is missing."""
+
+
+@dataclass(frozen=True)
+class Tokens:
+    slack_bot_token: str = field(repr=False)
+    slack_app_token: str = field(repr=False)
+    github_token: str = field(repr=False)
+
+    def values(self) -> tuple[str, str, str]:
+        return (self.slack_bot_token, self.slack_app_token, self.github_token)
+
+
+def load_tokens(keyring_module: Any | None = None) -> Tokens:
+    if keyring_module is None:
+        import keyring
+
+        keyring_module = keyring
+
+    found: dict[str, str] = {}
+    for account in (SLACK_BOT_TOKEN, SLACK_APP_TOKEN, GITHUB_TOKEN):
+        value = keyring_module.get_password(KEYRING_SERVICE, account)
+        if not value:
+            raise SecretsError(
+                f"Missing keyring entry {account} in service {KEYRING_SERVICE}."
+            )
+        found[account] = value
+    return Tokens(
+        slack_bot_token=found[SLACK_BOT_TOKEN],
+        slack_app_token=found[SLACK_APP_TOKEN],
+        github_token=found[GITHUB_TOKEN],
+    )
+
+
+def redact(text: str, secrets: Iterable[str]) -> str:
+    result = text
+    for secret in secrets:
+        if secret:
+            result = result.replace(secret, "[REDACTED]")
+    return result
+
+
+def _redact_value(value: Any, secrets: tuple[str, ...]) -> Any:
+    if isinstance(value, str):
+        return redact(value, secrets)
+    if isinstance(value, tuple):
+        return tuple(_redact_value(item, secrets) for item in value)
+    if isinstance(value, list):
+        return [_redact_value(item, secrets) for item in value]
+    if isinstance(value, dict):
+        return {key: _redact_value(item, secrets) for key, item in value.items()}
+    return value
+
+
+class RedactingFilter(logging.Filter):
+    def __init__(self, tokens: Tokens) -> None:
+        super().__init__()
+        self.secrets = tuple(value for value in tokens.values() if value)
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.msg, str):
+            record.msg = redact(record.msg, self.secrets)
+        if record.args:
+            record.args = _redact_value(record.args, self.secrets)
+        for name in ("http_headers", "headers", "token"):
+            if hasattr(record, name):
+                setattr(
+                    record, name, _redact_value(getattr(record, name), self.secrets)
+                )
+        return True
