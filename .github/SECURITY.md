@@ -12,7 +12,7 @@ Use GitHub private vulnerability reporting: open the Security and quality tab an
 
 Include:
 
-- the affected component (paradex_cli, clients/tvc, quant/ibp, quant/rebalance_arb, quant/risk, or the repository tooling),
+- the affected component (paradex, clients/tvc, quant/ibp, quant/rebalance_arb, quant/risk, or the repository tooling),
 - the commit on main where you reproduced the issue,
 - the steps to reproduce it, and
 - the impact you expect.

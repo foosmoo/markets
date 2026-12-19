@@ -41,7 +41,7 @@ For each change:
    git checkout -b feat/<name> develop
    ```
 
-2. Commit with a conventional message, for example `feat(paradex_cli): added foo` or `fix(clients/tvc): resolved bar`.
+2. Commit with a conventional message, for example `feat(paradex): added foo` or `fix(clients/tvc): resolved bar`.
 3. Open a pull request into develop. A pull request and at least one approval from a CODEOWNER are required.
 4. Wait for the required checks to pass: tests, pre-commit lint, bandit (SAST), gitleaks (secrets), and pip-audit.
 5. A maintainer merges the pull request.

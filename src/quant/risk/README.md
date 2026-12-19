@@ -116,7 +116,7 @@ Four empirical findings from the calibration study shaped these mechanics:
 
 - **Secular drift asymmetry:** Mitigated today by raising `--exit-threshold` to 0.82–0.85 on low-volatility compounders; threshold-excess weights re-anchor automatically. Drift-adjusted auto-volatility bands remain a candidate for future research rather than an active build item.
 - **History depth and warm-up:** Mitigated by defaulting `--count` to 1000 bars and supporting deep-history sources (`tvc` and `yahoo`). Synthetic history backfilling is intentionally not planned, consistent with the repository rule against silent substitute data.
-- **Stateful reserve accounting and execution:** Intentionally out of scope so quant/risk stays a pure, read-only analysis package. Reserve-depletion rules (Remaining Reserve vs Initial Pool) are evaluated in the [Forward Capital Allocation Playbook](../../../docs/quant/risk/v507-forward-allocation.md), while live order execution stays isolated in src/paradex_cli/.
+- **Stateful reserve accounting and execution:** Intentionally out of scope so quant/risk stays a pure, read-only analysis package. Reserve-depletion rules (Remaining Reserve vs Initial Pool) are evaluated in the [Forward Capital Allocation Playbook](../../../docs/quant/risk/v507-forward-allocation.md), while live order execution stays isolated in src/paradex/.
 
 ## Related Docs
 

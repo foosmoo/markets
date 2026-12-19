@@ -8,7 +8,7 @@ Packages live under `src/` and their tests live under `tests/`. All tools follow
 
 | Area | Package | Status | Purpose | Docs |
 | --- | --- | --- | --- | --- |
-| Execution | src/paradex_cli/ | ![functional](docs/assets/badges/functional.svg) | Paradex REST client, key-free L1 deposit planner, and guarded limit-order CLI | [README](src/paradex_cli/README.md) · [Runbook](docs/runbooks/paradex-e2e.md) |
+| Execution | src/paradex/ | ![functional](docs/assets/badges/functional.svg) | Paradex REST client, key-free L1 deposit planner, and guarded limit-order CLI | [README](src/paradex/README.md) · [Runbook](docs/runbooks/paradex-e2e.md) |
 | Clients | src/clients/tvc/ | ![functional](docs/assets/badges/functional.svg) | Read-only client for the TradingView MCP server (OAuth 2.1, OS keyring tokens) | [README](src/clients/tvc/README.md) · [Runbook](docs/runbooks/tradingview-e2e.md) |
 | Clients | src/clients/slack_bot/ | ![building](docs/assets/badges/building.svg) | Read-only Slack Socket Mode bot for GitHub pull request and issue status | [README](src/clients/slack_bot/README.md) · [Spec](docs/specs/clients/slack_bot/status-commands.md) |
 | Quant | src/quant/ibp/ | ![ideation](docs/assets/badges/ideation.svg) | Binance BTCUSDT 5-minute session slicer (US, APAC, London, CME fixing) | [README](src/quant/ibp/README.md) · [Runbook](docs/runbooks/ibp-e2e.md) |
@@ -37,7 +37,7 @@ make coverage     # per-project line coverage
 make help         # list root targets
 ```
 
-Each package also defines its own Makefile targets (`test`, `coverage`, `run`, plus CLI wrappers for `paradex_cli`). Run `make -C src/<project> help` to list them.
+Each package also defines its own Makefile targets (`test`, `coverage`, `run`, plus CLI wrappers for `paradex`). Run `make -C src/<project> help` to list them.
 
 Install the git hooks once per clone:
 

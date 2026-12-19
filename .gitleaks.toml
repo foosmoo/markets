@@ -23,6 +23,7 @@ paths = [
 [[allowlists]]
 description = "credential field-name literals"
 paths = [
+  '''src/paradex/credentials\.py$''',
   '''src/paradex_cli/credentials\.py$''',
   '''paradex-cli/paradex_credentials\.py$''',
 ]

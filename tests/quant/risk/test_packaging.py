@@ -44,7 +44,7 @@ def test_module_and_script_entrypoints() -> None:
 def test_root_aggregates_risk() -> None:
     root = _make_print("test", HERE)
     assert (
-        "for project in paradex_cli clients/tvc clients/slack_bot quant/ibp "
+        "for project in paradex clients/tvc clients/slack_bot quant/ibp "
         "quant/rebalance_arb quant/risk" in root
     )
 
