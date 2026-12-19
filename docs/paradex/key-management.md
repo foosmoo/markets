@@ -1,18 +1,18 @@
 # Key management and security
 
-This guide explains what keys the paradex CLI uses, where they live, what the OS keyring protects, and how to limit blast radius with trade-only subkeys.
+This guide explains what keys this paradex module (the CLI in src/paradex/) uses, where they live, what the OS keyring protects, and how to limit blast radius with trade-only subkeys. Throughout this document, "this CLI" refers to the local tool in this repository, and "Paradex" refers to the exchange and web app at app.paradex.trade.
 
 ## Key types
 
-Three distinct keys matter when using Paradex. The CLI never holds the first one.
+Three distinct keys matter when using Paradex. This CLI never holds the first one.
 
-| Key | Role | Stored by paradex |
+| Key | Role | Stored by this CLI |
 | --- | --- | --- |
 | Ethereum (Layer 1, L1) wallet | Signs L1 deposits via browser wallet; owns wallet-derived account | Never |
 | Main Layer 2 (L2) signer | Full control: trades, withdrawals, transfers, and key management | OS keyring (optional after subkey setup) |
 | Trade-only subkey | Places, modifies, and cancels orders; cannot withdraw or manage keys | OS keyring |
 
-Paradex enforces subkey permissions server-side (can_withdraw is false).
+The Paradex exchange enforces subkey permissions server-side (can_withdraw is false).
 
 If you onboarded with an Ethereum wallet, you can reveal the main L2 signer again from the Wallet menu on app.paradex.trade while connected to that wallet. If you use a standalone StarkNet key created outside a wallet, keep an offline backup before deleting it locally.
 

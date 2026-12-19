@@ -32,7 +32,7 @@ make -C src/paradex cli ARGS="system --config"   # any invocation
 
 Run `make -C src/paradex help` (or `make help-commands` at the root) to list all package targets.
 
-Store L2 credentials once. The CLI prompts for the private key without echoing it, stores the secret in your **OS keyring** (under service markets.paradex), and writes public addresses to disk atomically with mode 0600:
+Store L2 credentials once. The CLI prompts for the private key without echoing it, stores the secret in your **OS keyring** (under service markets.paradex), and writes public addresses to disk atomically with mode 0600. See [key management and security](../../docs/paradex/key-management.md) for what the keyring protects and how to limit blast radius with trade-only subkeys before storing mainnet keys:
 
 ```bash
 .venv/bin/paradex auth set --address 0x<YOUR_L2_ADDRESS>   # or: python -m paradex auth set ...
