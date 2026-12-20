@@ -84,6 +84,8 @@ Run from the repository root because the bot creates git worktrees from the curr
 
 The bot reads the local OpenCode service file at `$XDG_STATE_HOME/opencode/service.json` to find the OpenCode service URL and credential. It does not store a new credential for OpenCode. Job progress lines are written to stdout with tokens redacted.
 
+For always-on use, install the systemd user unit at src/clients/slack_bot/deploy/markets-bot.service. The install, upgrade, log and recovery steps are in the [Slack bot service runbook](../../../docs/runbooks/slack-bot.md).
+
 ## Testing
 
 - `make -C src/clients/slack_bot test` runs offline fixture tests.
@@ -94,4 +96,5 @@ The bot reads the local OpenCode service file at `$XDG_STATE_HOME/opencode/servi
 
 - Phase 1 spec: [`docs/specs/clients/slack_bot/status-commands.md`](../../../docs/specs/clients/slack_bot/status-commands.md)
 - Phase 2 spec: [`docs/specs/clients/slack_bot/job-runner-build-triggers.md`](../../../docs/specs/clients/slack_bot/job-runner-build-triggers.md)
+- Service runbook: [`docs/runbooks/slack-bot.md`](../../../docs/runbooks/slack-bot.md)
 - Roadmap: [`docs/specs/common/slack-ops-roadmap.md`](../../../docs/specs/common/slack-ops-roadmap.md)
