@@ -10,5 +10,5 @@ if [ -n "${CREDENTIALS_DIRECTORY:-}" ]; then
   fi
 fi
 
-OPENCODE_BIN="${OPENCODE_BIN:-/home/foo/.opencode/bin/opencode}"
+OPENCODE_BIN="${OPENCODE_BIN:-$HOME/.opencode/bin/opencode}"
 exec "$OPENCODE_BIN" serve --service

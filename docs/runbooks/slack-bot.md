@@ -2,41 +2,68 @@
 
 Part of [the runbooks](README.md).
 
-Run the Slack bot and OpenCode as systemd system services on boxmine. The
-services start at boot without a user session, restart after failure and write
-logs to journald. Secrets come from systemd encrypted credentials.
+Run the Slack bot and OpenCode as systemd system services under an unprivileged
+Linux user account. The services start at boot without a user session, restart
+after failure and write logs to journald. Secrets come from systemd encrypted
+credentials.
 
-The unit files live in src/clients/slack_bot/deploy/:
+The deployment files live in src/clients/slack_bot/deploy/:
 
-- markets-bot.service
-- opencode.service
-- opencode-service.sh
-- gh-with-credentials.sh
+- markets-bot.service.in: systemd unit template for the bot.
+- opencode.service.in: systemd unit template for OpenCode.
+- service.example.toml: example deployment config.
+- install_units.py: renders the templates and installs the units.
+- opencode-service.sh: wrapper that exports credentials for OpenCode.
+- gh-with-credentials.sh: gh wrapper that reads the GitHub token at call time.
+
+## Configure
+
+Copy the example config and fill in the target host values:
+
+```bash
+install -d -m 0700 ~/.config/markets-bot
+install -m 0600 src/clients/slack_bot/deploy/service.example.toml ~/.config/markets-bot/service.toml
+```
+
+| Key | Example | Meaning |
+| --- | --- | --- |
+| user | your-user | Linux user that runs both services |
+| group | your-user | primary group for that user |
+| home | /home/your-user | home directory for that user |
+| repo_path | /home/your-user/devel/markets | absolute path to the repository clone |
+| opencode_bin | /home/your-user/.opencode/bin/opencode | absolute path to the OpenCode binary |
+| credential_dir | /etc/markets-bot | root-owned directory for encrypted credentials |
+
+All paths must be absolute. The user account must exist on the target host.
 
 ## Prerequisites
 
-- The repository is at /home/foo/devel/markets and make install has run there.
-- OpenCode is installed at /home/foo/.opencode/bin/opencode.
-- /home/foo/.config/markets-bot/config.toml exists for the bot.
-- The GitHub SSH key and ~/.ssh/config are configured for user foo.
+- The repository is cloned at repo_path and make install has run there.
+- OpenCode is installed at opencode_bin.
+- The bot config exists at /home/your-user/.config/markets-bot/config.toml.
+- The GitHub SSH key and ~/.ssh/config are configured for user.
 - The OpenRouter credential is stored in OpenCode.
-- systemd encrypted credentials exist under /etc/markets-bot.
+- systemd encrypted credentials exist under credential_dir.
+- The gh CLI is installed at /usr/bin/gh.
 
 ## Sync encrypted credentials
 
-Run this from the workstation repository root. It reads tokens from the
-workstation keyring and encrypts them directly on boxmine. The plaintext stays
-in memory.
+Run this from a workstation that holds the tokens in keyring service
+markets-slack-bot. It reads each token from the keyring and encrypts it directly
+on the target host. The plaintext stays in memory.
 
 ```bash
 set -euo pipefail
-cd /home/foo/devel/markets
+cd /home/your-user/devel/markets
 
-ssh boxmine 'sudo install -d -m 0700 -o root -g root /etc/markets-bot'
+HOST=your-host
+CREDENTIAL_DIR=/etc/markets-bot
+
+ssh "$HOST" "sudo install -d -m 0700 -o root -g root $CREDENTIAL_DIR"
 
 for name in slack-bot-token slack-app-token github-token; do
   .venv/bin/python - "$name" <<'PY' \
-    | ssh boxmine "sudo systemd-creds encrypt --name=$name - /etc/markets-bot/$name.cred"
+    | ssh "$HOST" "sudo systemd-creds encrypt --name=$name - $CREDENTIAL_DIR/$name.cred"
 import keyring, sys
 value = keyring.get_password("markets-slack-bot", sys.argv[1])
 if not value:
@@ -45,34 +72,47 @@ sys.stdout.write(value)
 PY
 done
 
-ssh boxmine 'sudo sh -c "chown root:root /etc/markets-bot/*.cred && chmod 0400 /etc/markets-bot/*.cred"'
+ssh "$HOST" "sudo sh -c 'chown root:root $CREDENTIAL_DIR/*.cred && chmod 0400 $CREDENTIAL_DIR/*.cred'"
+```
+
+If the tokens are not in a keyring, encrypt them directly on the target host
+from a secret manager or interactive input:
+
+```bash
+ssh "$HOST" 'sudo systemd-creds encrypt --name=slack-bot-token - /etc/markets-bot/slack-bot-token.cred'
 ```
 
 Create the fixed OpenCode service password once:
 
 ```bash
-ssh boxmine 'openssl rand -hex 24 | sudo systemd-creds encrypt --name=opencode-password - /etc/markets-bot/opencode-password.cred'
-ssh boxmine 'sudo sh -c "chown root:root /etc/markets-bot/opencode-password.cred && chmod 0400 /etc/markets-bot/opencode-password.cred"'
+ssh "$HOST" 'openssl rand -hex 24 | sudo systemd-creds encrypt --name=opencode-password - /etc/markets-bot/opencode-password.cred'
+ssh "$HOST" 'sudo sh -c "chown root:root /etc/markets-bot/opencode-password.cred && chmod 0400 /etc/markets-bot/opencode-password.cred"'
 ```
 
-Rotate one token by rotating it at the provider, updating the workstation
-keyring entry, repeating the single-name sync loop, restarting the affected
-unit and revoking the old token.
+Rotate one token by rotating it at the provider, updating the keyring entry,
+repeating the single-name sync loop, restarting the affected unit and revoking
+the old token.
 
 ## Install and enable
 
-Run on boxmine.
+Run on the target host. Pass the full config path because sudo resets HOME.
 
 ```bash
-sudo ln -sf /home/foo/devel/markets/src/clients/slack_bot/deploy/opencode.service /etc/systemd/system/opencode.service
-sudo ln -sf /home/foo/devel/markets/src/clients/slack_bot/deploy/markets-bot.service /etc/systemd/system/markets-bot.service
-sudo ln -sf /home/foo/devel/markets/src/clients/slack_bot/deploy/gh-with-credentials.sh /usr/local/bin/gh
+cd /home/your-user/devel/markets
+sudo .venv/bin/python src/clients/slack_bot/deploy/install_units.py \
+  --config /home/your-user/.config/markets-bot/service.toml --dry-run
+sudo .venv/bin/python src/clients/slack_bot/deploy/install_units.py \
+  --config /home/your-user/.config/markets-bot/service.toml
 sudo systemctl daemon-reload
 sudo systemctl enable --now opencode.service markets-bot.service
 ```
 
-The gh wrapper reads the GitHub token from the OpenCode service credential file
-so agent shell commands can create pull requests without a plaintext gh config.
+The installer writes markets-bot.service and opencode.service under
+/etc/systemd/system. It also links /usr/local/bin/gh to the repository
+gh-with-credentials.sh wrapper. That wrapper reads the GitHub token from
+/run/credentials/opencode.service/github-token at call time, so agent shell
+commands can use gh without a plaintext gh config. Pass --no-gh-wrapper to skip
+the symlink.
 
 No linger is required because these are system services, not user services.
 
@@ -123,10 +163,10 @@ sudo systemctl start opencode.service markets-bot.service
 
 ## Upgrade
 
-Run from the repository root on boxmine:
+Run from the repository root on the target host:
 
 ```bash
-cd /home/foo/devel/markets
+cd /home/your-user/devel/markets
 git switch develop
 git pull --ff-only origin develop
 make install
@@ -136,18 +176,23 @@ journalctl -u markets-bot.service -n 30 --no-pager
 
 Restart opencode.service only when the OpenCode CLI or its configuration
 changed. The SQLite job store at
-/home/foo/.local/state/markets-bot/jobs.sqlite3 survives restarts. Back it up
-before an upgrade when active jobs matter.
+/home/your-user/.local/state/markets-bot/jobs.sqlite3 survives restarts. Back it
+up before an upgrade when active jobs matter.
+
+Re-run install_units.py after changing service.toml, then run
+systemctl daemon-reload and restart the services.
 
 ## Uninstall
 
 ```bash
 sudo systemctl disable --now markets-bot.service opencode.service
-sudo rm /etc/systemd/system/markets-bot.service /etc/systemd/system/opencode.service
-sudo rm /usr/local/bin/gh
+sudo rm -f /etc/systemd/system/markets-bot.service /etc/systemd/system/opencode.service
+sudo rm -f /usr/local/bin/gh
 sudo systemctl daemon-reload
 sudo rm -rf /etc/markets-bot
 ```
+
+Use the configured credential_dir if it differs from /etc/markets-bot.
 
 ## Verification
 

@@ -6,7 +6,7 @@ Slack bot for the markets repo. It accepts `/markets` slash commands over Socket
 
 Package: `src/clients/slack_bot/`. Tests: `tests/clients/slack_bot/`.
 
-The bot runs on the local workstation in Socket Mode. Slack and GitHub tokens live in the OS keyring. Non-secret settings live in `$XDG_CONFIG_HOME/markets-bot/config.toml`, or `~/.config/markets-bot/config.toml` by default. Job state lives in SQLite under `$XDG_STATE_HOME/markets-bot/jobs.sqlite3`, or `~/.local/state/markets-bot/jobs.sqlite3`.
+The bot runs in Socket Mode as a systemd system service or from a local shell. Slack and GitHub tokens come from systemd encrypted credentials when `$CREDENTIALS_DIRECTORY` is set, and from the OS keyring otherwise. Non-secret settings live in `$XDG_CONFIG_HOME/markets-bot/config.toml`, or `~/.config/markets-bot/config.toml` by default. Job state lives in SQLite under `$XDG_STATE_HOME/markets-bot/jobs.sqlite3`, or `~/.local/state/markets-bot/jobs.sqlite3`.
 
 ```bash
 # from the repository root
@@ -62,7 +62,7 @@ Environment variables override repository and allowlist values:
 - `MARKETS_BOT_CHANNEL_IDS` (comma-separated)
 - `MARKETS_BOT_USER_IDS` (comma-separated)
 
-Tokens are read from keyring service `markets-slack-bot`:
+Tokens are read from the credential directory when `$CREDENTIALS_DIRECTORY` is set, or from keyring service `markets-slack-bot` otherwise. The credential names are:
 
 - `slack-bot-token`
 - `slack-app-token`
@@ -84,7 +84,7 @@ Run from the repository root because the bot creates git worktrees from the curr
 
 The bot reads the local OpenCode service file at `$XDG_STATE_HOME/opencode/service.json` to find the OpenCode service URL and credential. It does not store a new credential for OpenCode. Job progress lines are written to stdout with tokens redacted.
 
-For always-on use on boxmine, install the systemd system units at src/clients/slack_bot/deploy/markets-bot.service and opencode.service. Tokens come from systemd encrypted credentials under /etc/markets-bot. The credential sync, install, upgrade, log and recovery steps are in the [Slack bot service runbook](../../../docs/runbooks/slack-bot.md).
+For always-on use, render and install the systemd system units from src/clients/slack_bot/deploy/service.example.toml and install_units.py. Tokens come from systemd encrypted credentials. The config, credential sync, install, upgrade, log and recovery steps are in the [Slack bot service runbook](../../../docs/runbooks/slack-bot.md).
 
 ## Testing
 

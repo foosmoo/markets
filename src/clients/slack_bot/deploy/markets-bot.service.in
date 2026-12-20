@@ -8,15 +8,15 @@ StartLimitBurst=5
 
 [Service]
 Type=simple
-User=foo
-Group=foo
-WorkingDirectory=/home/foo/devel/markets
-Environment=HOME=/home/foo
+User={{user}}
+Group={{group}}
+WorkingDirectory={{repo_path}}
+Environment=HOME={{home}}
 Environment=PYTHONUNBUFFERED=1
-ExecStart=/home/foo/devel/markets/.venv/bin/markets-bot serve
-LoadCredentialEncrypted=slack-bot-token:/etc/markets-bot/slack-bot-token.cred
-LoadCredentialEncrypted=slack-app-token:/etc/markets-bot/slack-app-token.cred
-LoadCredentialEncrypted=github-token:/etc/markets-bot/github-token.cred
+ExecStart={{repo_path}}/.venv/bin/markets-bot serve
+LoadCredentialEncrypted=slack-bot-token:{{credential_dir}}/slack-bot-token.cred
+LoadCredentialEncrypted=slack-app-token:{{credential_dir}}/slack-app-token.cred
+LoadCredentialEncrypted=github-token:{{credential_dir}}/github-token.cred
 Restart=on-failure
 RestartSec=5
 TimeoutStopSec=20
