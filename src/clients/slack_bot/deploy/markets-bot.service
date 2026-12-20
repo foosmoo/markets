@@ -1,20 +1,25 @@
 [Unit]
 Description=Markets Slack bot and local build job runner
 Documentation=https://github.com/foosmoo/markets/blob/develop/docs/runbooks/slack-bot.md
-After=network-online.target
-Wants=network-online.target
+After=network-online.target opencode.service
+Wants=network-online.target opencode.service
 StartLimitIntervalSec=60
 StartLimitBurst=5
 
 [Service]
 Type=simple
-WorkingDirectory=%h/devel/markets
-ExecStart=%h/devel/markets/.venv/bin/markets-bot serve
+User=foo
+Group=foo
+WorkingDirectory=/home/foo/devel/markets
+Environment=HOME=/home/foo
 Environment=PYTHONUNBUFFERED=1
-Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=%t/bus
+ExecStart=/home/foo/devel/markets/.venv/bin/markets-bot serve
+LoadCredentialEncrypted=slack-bot-token:/etc/markets-bot/slack-bot-token.cred
+LoadCredentialEncrypted=slack-app-token:/etc/markets-bot/slack-app-token.cred
+LoadCredentialEncrypted=github-token:/etc/markets-bot/github-token.cred
 Restart=on-failure
 RestartSec=5
 TimeoutStopSec=20
 
 [Install]
-WantedBy=default.target
+WantedBy=multi-user.target

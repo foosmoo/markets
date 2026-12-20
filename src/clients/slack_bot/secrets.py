@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import logging
+import os
 from dataclasses import dataclass, field
-from typing import Any, Iterable
+from pathlib import Path
+from typing import Any, Iterable, Mapping
 
 KEYRING_SERVICE = "markets-slack-bot"
 SLACK_BOT_TOKEN = "slack-bot-token"
@@ -26,20 +28,38 @@ class Tokens:
         return (self.slack_bot_token, self.slack_app_token, self.github_token)
 
 
-def load_tokens(keyring_module: Any | None = None) -> Tokens:
-    if keyring_module is None:
-        import keyring
-
-        keyring_module = keyring
-
+def load_tokens(
+    keyring_module: Any | None = None,
+    env: Mapping[str, str] | None = None,
+) -> Tokens:
+    values = os.environ if env is None else env
     found: dict[str, str] = {}
-    for account in (SLACK_BOT_TOKEN, SLACK_APP_TOKEN, GITHUB_TOKEN):
-        value = keyring_module.get_password(KEYRING_SERVICE, account)
-        if not value:
-            raise SecretsError(
-                f"Missing keyring entry {account} in service {KEYRING_SERVICE}."
-            )
-        found[account] = value
+    credentials_dir = values.get("CREDENTIALS_DIRECTORY")
+    if credentials_dir:
+        directory = Path(credentials_dir)
+        for account in (SLACK_BOT_TOKEN, SLACK_APP_TOKEN, GITHUB_TOKEN):
+            path = directory / account
+            try:
+                value = path.read_text(encoding="utf-8").strip()
+            except OSError as exc:
+                raise SecretsError(
+                    f"Missing credential {account} in {directory}."
+                ) from exc
+            if not value:
+                raise SecretsError(f"Empty credential {account} in {directory}.")
+            found[account] = value
+    else:
+        if keyring_module is None:
+            import keyring
+
+            keyring_module = keyring
+        for account in (SLACK_BOT_TOKEN, SLACK_APP_TOKEN, GITHUB_TOKEN):
+            value = keyring_module.get_password(KEYRING_SERVICE, account)
+            if not value:
+                raise SecretsError(
+                    f"Missing keyring entry {account} in service {KEYRING_SERVICE}."
+                )
+            found[account] = value
     return Tokens(
         slack_bot_token=found[SLACK_BOT_TOKEN],
         slack_app_token=found[SLACK_APP_TOKEN],

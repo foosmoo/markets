@@ -1,0 +1,24 @@
+[Unit]
+Description=OpenCode background service for the markets bot
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=foo
+Group=foo
+WorkingDirectory=/home/foo/devel/markets
+Environment=HOME=/home/foo
+Environment=PATH=/home/foo/devel/markets/.venv/bin:/home/foo/.opencode/bin:/usr/local/bin:/usr/bin:/bin
+Environment=OPENCODE_SERVER_USERNAME=opencode
+LoadCredentialEncrypted=github-token:/etc/markets-bot/github-token.cred
+LoadCredentialEncrypted=opencode-password:/etc/markets-bot/opencode-password.cred
+ExecStart=/home/foo/devel/markets/src/clients/slack_bot/deploy/opencode-service.sh
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target

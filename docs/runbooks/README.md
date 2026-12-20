@@ -15,7 +15,7 @@ tools are meant to be used. They complement the automated layers:
 | tvc | [tradingview-e2e.md](tradingview-e2e.md) | approve the browser OAuth login (real account) |
 | ibp | [ibp-e2e.md](ibp-e2e.md) | none (covered by the live test) |
 | rebalance-arb | [rebalance-arb-e2e.md](rebalance-arb-e2e.md) | none (covered by the live test) |
-| slack_bot | [slack-bot.md](slack-bot.md) | unlock the OS keyring and verify the supervised service |
+| slack_bot | [slack-bot.md](slack-bot.md) | sync encrypted credentials and verify the boxmine services |
 
 Run the offline suite before any of these; a red offline suite is cheaper to fix
 than a manual run.

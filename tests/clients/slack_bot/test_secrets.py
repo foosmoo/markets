@@ -44,6 +44,28 @@ def test_tokens_come_from_keyring() -> None:
     assert "xoxb-only" not in str(exc.value)
 
 
+def test_tokens_come_from_credentials_directory(tmp_path) -> None:
+    for account, value in (
+        (SLACK_BOT_TOKEN, "xoxb-cred"),
+        (SLACK_APP_TOKEN, "xapp-cred"),
+        (GITHUB_TOKEN, "github_pat_cred"),
+    ):
+        (tmp_path / account).write_text(value + "\n")
+
+    fake = FakeKeyring()
+    tokens = load_tokens(fake, env={"CREDENTIALS_DIRECTORY": str(tmp_path)})
+
+    assert tokens.slack_bot_token == "xoxb-cred"
+    assert tokens.slack_app_token == "xapp-cred"
+    assert tokens.github_token == "github_pat_cred"
+    assert fake.calls == []
+
+    (tmp_path / GITHUB_TOKEN).unlink()
+    with pytest.raises(SecretsError, match="github-token"):
+        load_tokens(fake, env={"CREDENTIALS_DIRECTORY": str(tmp_path)})
+    assert fake.calls == []
+
+
 def test_logs_redact_tokens() -> None:
     tokens = Tokens(
         slack_bot_token="xoxb-secret-bot",

@@ -2,54 +2,92 @@
 
 Part of [the runbooks](README.md).
 
-Run the Slack bot as a systemd user service on the local workstation. The
-service starts at boot with user lingering enabled, restarts after failure and
-writes logs to journald.
+Run the Slack bot and OpenCode as systemd system services on boxmine. The
+services start at boot without a user session, restart after failure and write
+logs to journald. Secrets come from systemd encrypted credentials.
 
-The unit file lives at src/clients/slack_bot/deploy/markets-bot.service.
+The unit files live in src/clients/slack_bot/deploy/:
+
+- markets-bot.service
+- opencode.service
+- opencode-service.sh
 
 ## Prerequisites
 
-- The repository is at ~/devel/markets and make install has run there.
-- The markets-bot config file exists at ~/.config/markets-bot/config.toml.
-- The Slack and GitHub tokens exist in the OS keyring.
-- The OpenCode service file exists at ~/.local/state/opencode/service.json.
-- The user has an unlocked login keyring. If the host reboots without a desktop
-  login, the keyring may stay locked and the bot cannot read its tokens.
+- The repository is at /home/foo/devel/markets and make install has run there.
+- OpenCode is installed at /home/foo/.opencode/bin/opencode.
+- /home/foo/.config/markets-bot/config.toml exists for the bot.
+- The GitHub SSH key and ~/.ssh/config are configured for user foo.
+- The OpenRouter credential is stored in OpenCode.
+- systemd encrypted credentials exist under /etc/markets-bot.
+
+## Sync encrypted credentials
+
+Run this from the workstation repository root. It reads tokens from the
+workstation keyring and encrypts them directly on boxmine. The plaintext stays
+in memory.
+
+```bash
+set -euo pipefail
+cd /home/foo/devel/markets
+
+ssh boxmine 'sudo install -d -m 0700 -o root -g root /etc/markets-bot'
+
+for name in slack-bot-token slack-app-token github-token; do
+  .venv/bin/python - "$name" <<'PY' \
+    | ssh boxmine "sudo systemd-creds encrypt --name=$name - /etc/markets-bot/$name.cred"
+import keyring, sys
+value = keyring.get_password("markets-slack-bot", sys.argv[1])
+if not value:
+    raise SystemExit(f"missing keyring entry {sys.argv[1]}")
+sys.stdout.write(value)
+PY
+done
+
+ssh boxmine 'sudo sh -c "chown root:root /etc/markets-bot/*.cred && chmod 0400 /etc/markets-bot/*.cred"'
+```
+
+Create the fixed OpenCode service password once:
+
+```bash
+ssh boxmine 'openssl rand -hex 24 | sudo systemd-creds encrypt --name=opencode-password - /etc/markets-bot/opencode-password.cred'
+ssh boxmine 'sudo sh -c "chown root:root /etc/markets-bot/opencode-password.cred && chmod 0400 /etc/markets-bot/opencode-password.cred"'
+```
+
+Rotate one token by rotating it at the provider, updating the workstation
+keyring entry, repeating the single-name sync loop, restarting the affected
+unit and revoking the old token.
 
 ## Install and enable
 
-```bash
-mkdir -p ~/.config/systemd/user
-ln -sf ~/devel/markets/src/clients/slack_bot/deploy/markets-bot.service ~/.config/systemd/user/markets-bot.service
-systemctl --user daemon-reload
-loginctl enable-linger "$USER"
-systemctl --user enable --now markets-bot.service
-```
-
-Check that lingering is enabled:
+Run on boxmine.
 
 ```bash
-loginctl show-user "$USER" -p Linger
-# Linger=yes
+sudo ln -sf /home/foo/devel/markets/src/clients/slack_bot/deploy/opencode.service /etc/systemd/system/opencode.service
+sudo ln -sf /home/foo/devel/markets/src/clients/slack_bot/deploy/markets-bot.service /etc/systemd/system/markets-bot.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now opencode.service markets-bot.service
 ```
+
+No linger is required because these are system services, not user services.
 
 ## Status and logs
 
 ```bash
-systemctl --user status markets-bot.service --no-pager
-journalctl --user -u markets-bot.service -n 50 --no-pager
-journalctl --user -u markets-bot.service -f
+systemctl status opencode.service markets-bot.service --no-pager
+journalctl -u opencode.service -n 50 --no-pager
+journalctl -u markets-bot.service -n 50 --no-pager
+journalctl -u markets-bot.service -f
 ```
 
-The stdout job progress lines appear in the journal. Tokens are redacted.
+Job progress lines appear in the markets-bot journal. Tokens are redacted.
 
 ## Restart and recovery
 
-Restart after a config or code change:
+Restart the bot after a config or code change:
 
 ```bash
-systemctl --user restart markets-bot.service
+sudo systemctl restart markets-bot.service
 ```
 
 On start, the runner recovers queued, running and waiting jobs from the SQLite
@@ -57,67 +95,70 @@ job store. An active OpenCode session is reattached when the adapter reference
 is still valid. A missing or unknown session is marked orphaned and the Slack
 thread is updated.
 
-To check a job after a restart, run /markets job in #markets-bot and inspect the
-job thread.
+To check a job after restart, run /markets job in #markets-bot and inspect the
+job thread. Restarting opencode.service interrupts active OpenCode sessions.
 
 ## Failure recovery
 
-The unit uses Restart=on-failure with RestartSec=5. If the process exits with an
-error, systemd starts it again. Check the service and journal after a failure:
+Both units use Restart=on-failure with RestartSec=5. Check service state and
+logs after a failure:
 
 ```bash
-systemctl --user is-active markets-bot.service
-journalctl --user -u markets-bot.service -n 100 --no-pager
+systemctl is-active opencode.service markets-bot.service
+journalctl -u markets-bot.service -n 100 --no-pager
+journalctl -u opencode.service -n 100 --no-pager
 ```
 
 If repeated failures hit StartLimitBurst, fix the error and run:
 
 ```bash
-systemctl --user reset-failed markets-bot.service
-systemctl --user start markets-bot.service
+sudo systemctl reset-failed markets-bot.service opencode.service
+sudo systemctl start opencode.service markets-bot.service
 ```
 
 ## Upgrade
 
-Run the upgrade from the repository root:
+Run from the repository root on boxmine:
 
 ```bash
-cd ~/devel/markets
+cd /home/foo/devel/markets
 git switch develop
 git pull --ff-only origin develop
 make install
-systemctl --user restart markets-bot.service
-journalctl --user -u markets-bot.service -n 30 --no-pager
+sudo systemctl restart markets-bot.service
+journalctl -u markets-bot.service -n 30 --no-pager
 ```
 
-The SQLite job store at ~/.local/state/markets-bot/jobs.sqlite3 survives the
-restart. Back up that file before an upgrade when active jobs matter.
+Restart opencode.service only when the OpenCode CLI or its configuration
+changed. The SQLite job store at
+/home/foo/.local/state/markets-bot/jobs.sqlite3 survives restarts. Back it up
+before an upgrade when active jobs matter.
 
 ## Uninstall
 
 ```bash
-systemctl --user disable --now markets-bot.service
-rm ~/.config/systemd/user/markets-bot.service
-systemctl --user daemon-reload
-loginctl disable-linger "$USER"
+sudo systemctl disable --now markets-bot.service opencode.service
+sudo rm /etc/systemd/system/markets-bot.service /etc/systemd/system/opencode.service
+sudo systemctl daemon-reload
+sudo rm -rf /etc/markets-bot
 ```
 
 ## Verification
 
 ```bash
-systemctl --user is-enabled markets-bot.service
-systemctl --user is-active markets-bot.service
-loginctl show-user "$USER" -p Linger
+systemctl is-enabled markets-bot.service opencode.service
+systemctl is-active markets-bot.service opencode.service
+journalctl -u markets-bot.service -n 20 --no-pager
 ```
 
-Expected: enabled, active and Linger=yes.
+Expected: both enabled and active; the bot log shows the Slack Bolt app running.
 
 To test failure recovery, read the main PID and terminate it, then check that
 systemd restarts the service:
 
 ```bash
-systemctl --user show markets-bot.service -p MainPID
-kill -9 <MainPID>
-systemctl --user is-active markets-bot.service
-systemctl --user show markets-bot.service -p NRestarts
+systemctl show markets-bot.service -p MainPID
+sudo kill -9 <MainPID>
+systemctl is-active markets-bot.service
+systemctl show markets-bot.service -p NRestarts
 ```
