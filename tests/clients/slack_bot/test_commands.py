@@ -82,6 +82,7 @@ def test_help_and_unknown_command(config) -> None:
         assert "/markets prs" in reply.text
         assert "/markets pr <number>" in reply.text
         assert "/markets issues" in reply.text
+        assert "/markets health" in reply.text
         if text == "bogus":
             assert "unknown" in reply.text.lower()
 

@@ -6,7 +6,7 @@ Slack bot for the markets repo. It accepts `/markets` slash commands over Socket
 
 Package: `src/clients/slack_bot/`. Tests: `tests/clients/slack_bot/`.
 
-The bot runs on the local workstation in Socket Mode. Slack and GitHub tokens live in the OS keyring. Non-secret settings live in `$XDG_CONFIG_HOME/markets-bot/config.toml`, or `~/.config/markets-bot/config.toml` by default. Job state lives in SQLite under `$XDG_STATE_HOME/markets-bot/jobs.sqlite3`, or `~/.local/state/markets-bot/jobs.sqlite3`.
+The bot runs in Socket Mode as a systemd system service or from a local shell. Slack and GitHub tokens come from systemd encrypted credentials when `$CREDENTIALS_DIRECTORY` is set, and from the OS keyring otherwise. Non-secret settings live in `$XDG_CONFIG_HOME/markets-bot/config.toml`, or `~/.config/markets-bot/config.toml` by default. Job state lives in SQLite under `$XDG_STATE_HOME/markets-bot/jobs.sqlite3`, or `~/.local/state/markets-bot/jobs.sqlite3`.
 
 ```bash
 # from the repository root
@@ -21,6 +21,7 @@ Status commands:
 - `/markets prs` - open pull requests with author, branches, CI state, review state and age.
 - `/markets pr <number>` - one pull request with CI workflow detail and review state.
 - `/markets issues` - open issues with labels, assignees and age.
+- `/markets health` - service health for the bot, build worker, job store, OpenCode service and credentials. The reply is ephemeral and read-only.
 
 Build commands:
 
@@ -29,7 +30,7 @@ Build commands:
 - `/markets cancel <id>` - cancel a queued or running job.
 - `/markets` or `/markets help` - command help.
 
-Status replies appear in the channel. Help, usage errors, allowlist refusals, GitHub errors and confirmation cards appear only to the caller.
+Status replies appear in the channel. Health replies, help, usage errors, allowlist refusals, GitHub errors and confirmation cards appear only to the caller.
 
 ## Job flow
 
@@ -62,7 +63,7 @@ Environment variables override repository and allowlist values:
 - `MARKETS_BOT_CHANNEL_IDS` (comma-separated)
 - `MARKETS_BOT_USER_IDS` (comma-separated)
 
-Tokens are read from keyring service `markets-slack-bot`:
+Tokens are read from the credential directory when `$CREDENTIALS_DIRECTORY` is set, or from keyring service `markets-slack-bot` otherwise. The credential names are:
 
 - `slack-bot-token`
 - `slack-app-token`
@@ -84,6 +85,8 @@ Run from the repository root because the bot creates git worktrees from the curr
 
 The bot reads the local OpenCode service file at `$XDG_STATE_HOME/opencode/service.json` to find the OpenCode service URL and credential. It does not store a new credential for OpenCode. Job progress lines are written to stdout with tokens redacted.
 
+For always-on use, render and install the systemd system units from src/clients/slack_bot/deploy/service.example.toml and install_units.py. Tokens come from systemd encrypted credentials. The config, credential sync, install, upgrade, log and recovery steps are in the [Slack bot service runbook](../../../docs/runbooks/slack-bot.md).
+
 ## Testing
 
 - `make -C src/clients/slack_bot test` runs offline fixture tests.
@@ -94,4 +97,5 @@ The bot reads the local OpenCode service file at `$XDG_STATE_HOME/opencode/servi
 
 - Phase 1 spec: [`docs/specs/clients/slack_bot/status-commands.md`](../../../docs/specs/clients/slack_bot/status-commands.md)
 - Phase 2 spec: [`docs/specs/clients/slack_bot/job-runner-build-triggers.md`](../../../docs/specs/clients/slack_bot/job-runner-build-triggers.md)
+- Service runbook: [`docs/runbooks/slack-bot.md`](../../../docs/runbooks/slack-bot.md)
 - Roadmap: [`docs/specs/common/slack-ops-roadmap.md`](../../../docs/specs/common/slack-ops-roadmap.md)

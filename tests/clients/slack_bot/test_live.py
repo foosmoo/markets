@@ -101,6 +101,24 @@ def test_live_status_round_trip() -> None:
         assert deleted["ok"]
 
 
+def test_live_opencode_info_probe() -> None:
+    try:
+        service = discover_opencode_service()
+    except Exception as exc:
+        pytest.skip(f"local OpenCode service not available: {exc}")
+
+    harness = OpenCodeHarness(
+        base_url=service.url,
+        password=service.password,
+    )
+    try:
+        info = harness.info()
+    finally:
+        harness.close()
+
+    assert info.version
+
+
 def test_live_opencode_job_round_trip(tmp_path: Path) -> None:
     try:
         service = discover_opencode_service()
