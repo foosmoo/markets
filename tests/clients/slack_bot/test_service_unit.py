@@ -9,6 +9,7 @@ DEPLOY = ROOT / "src" / "clients" / "slack_bot" / "deploy"
 UNIT = DEPLOY / "markets-bot.service"
 OPENCODE_UNIT = DEPLOY / "opencode.service"
 OPENCODE_SCRIPT = DEPLOY / "opencode-service.sh"
+GH_SCRIPT = DEPLOY / "gh-with-credentials.sh"
 RUNBOOK = ROOT / "docs" / "runbooks" / "slack-bot.md"
 
 
@@ -88,3 +89,28 @@ def test_opencode_service_script_exports_credentials(tmp_path: Path) -> None:
 
     assert result.stdout.strip() == "gh-test-token|opencode-pass|serve --service"
     assert os.access(OPENCODE_SCRIPT, os.X_OK)
+
+
+def test_gh_wrapper_reads_credential_when_env_missing(tmp_path: Path) -> None:
+    credential = tmp_path / "github-token"
+    credential.write_text("gh-wrapper-token")
+    fake_gh = tmp_path / "gh"
+    fake_gh.write_text('#!/bin/sh\nprintf "%s|%s\\n" "${GH_TOKEN:-}" "$*"\n')
+    fake_gh.chmod(0o755)
+    env = {
+        **os.environ,
+        "GH_TOKEN": "",
+        "MARKETS_GH_CREDENTIAL_FILE": str(credential),
+        "MARKETS_REAL_GH": str(fake_gh),
+    }
+
+    result = subprocess.run(
+        [str(GH_SCRIPT), "auth", "status"],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+
+    assert result.stdout.strip() == "gh-wrapper-token|auth status"
+    assert os.access(GH_SCRIPT, os.X_OK)

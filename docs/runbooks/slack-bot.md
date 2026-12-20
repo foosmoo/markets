@@ -11,6 +11,7 @@ The unit files live in src/clients/slack_bot/deploy/:
 - markets-bot.service
 - opencode.service
 - opencode-service.sh
+- gh-with-credentials.sh
 
 ## Prerequisites
 
@@ -65,9 +66,13 @@ Run on boxmine.
 ```bash
 sudo ln -sf /home/foo/devel/markets/src/clients/slack_bot/deploy/opencode.service /etc/systemd/system/opencode.service
 sudo ln -sf /home/foo/devel/markets/src/clients/slack_bot/deploy/markets-bot.service /etc/systemd/system/markets-bot.service
+sudo ln -sf /home/foo/devel/markets/src/clients/slack_bot/deploy/gh-with-credentials.sh /usr/local/bin/gh
 sudo systemctl daemon-reload
 sudo systemctl enable --now opencode.service markets-bot.service
 ```
+
+The gh wrapper reads the GitHub token from the OpenCode service credential file
+so agent shell commands can create pull requests without a plaintext gh config.
 
 No linger is required because these are system services, not user services.
 
@@ -139,6 +144,7 @@ before an upgrade when active jobs matter.
 ```bash
 sudo systemctl disable --now markets-bot.service opencode.service
 sudo rm /etc/systemd/system/markets-bot.service /etc/systemd/system/opencode.service
+sudo rm /usr/local/bin/gh
 sudo systemctl daemon-reload
 sudo rm -rf /etc/markets-bot
 ```
