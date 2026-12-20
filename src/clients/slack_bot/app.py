@@ -10,6 +10,7 @@ from pathlib import Path
 from clients.slack_bot.commands import CommandHandler
 from clients.slack_bot.config import default_state_db_path, load_config
 from clients.slack_bot.github import GitHubClient
+from clients.slack_bot.health import HealthChecker, WorkerMonitor
 from clients.slack_bot.job_runner import (
     ACTION_CANCEL_BUILD,
     ACTION_CONFIRM_BUILD,
@@ -19,7 +20,11 @@ from clients.slack_bot.job_runner import (
 from clients.slack_bot.job_store import JobStore
 from clients.slack_bot.messaging import SlackMessenger
 from clients.slack_bot.opencode import OpenCodeHarness
-from clients.slack_bot.secrets import RedactingFilter, load_tokens
+from clients.slack_bot.secrets import (
+    RedactingFilter,
+    credential_presence,
+    load_tokens,
+)
 from clients.slack_bot.worktree import WorktreeManager
 
 
@@ -129,22 +134,34 @@ def serve() -> None:
     runner.recover()
 
     stop = threading.Event()
+    worker_monitor = WorkerMonitor()
 
     def worker_loop() -> None:
         while not stop.is_set():
             try:
                 runner.tick()
-            except Exception:
+            except Exception as exc:
                 logger.exception("Build worker tick failed")
+                worker_monitor.failure(exc)
+            else:
+                worker_monitor.tick()
             stop.wait(1.0)
 
+    worker_monitor.started()
     threading.Thread(
         target=worker_loop,
         name="markets-bot-worker",
         daemon=True,
     ).start()
 
-    handler = CommandHandler(config, github, jobs=runner)
+    health = HealthChecker(
+        config,
+        store,
+        opencode_probe=lambda: harness.info().version,
+        worker=worker_monitor,
+        credentials_probe=credential_presence,
+    )
+    handler = CommandHandler(config, github, jobs=runner, health=health)
     app = build_app(
         handler,
         tokens.slack_bot_token,

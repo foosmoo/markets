@@ -27,6 +27,11 @@ class OpenCodeService:
     password: str
 
 
+@dataclass(frozen=True)
+class OpenCodeInfo:
+    version: str | None = None
+
+
 def default_service_file() -> Path:
     base = os.environ.get("XDG_STATE_HOME")
     root = Path(base) if base else Path.home() / ".local" / "state"
@@ -111,6 +116,15 @@ class OpenCodeHarness:
             return response.json()
         except ValueError as exc:
             raise HarnessError("OpenCode returned an invalid response.") from exc
+
+    def info(self) -> OpenCodeInfo:
+        payload = self._request("GET", "/api/info")
+        if not isinstance(payload, dict):
+            raise HarnessError("OpenCode returned an invalid response.")
+        version = payload.get("version")
+        if version is not None and not isinstance(version, str):
+            version = str(version)
+        return OpenCodeInfo(version=version or None)
 
     def start(self, request: HarnessRequest) -> HarnessHandle:
         payload = {

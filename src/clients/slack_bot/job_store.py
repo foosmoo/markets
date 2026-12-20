@@ -217,6 +217,13 @@ class JobStore:
             ).fetchall()
             return [_row_to_job(row) for row in rows]
 
+    def state_counts(self) -> dict[str, int]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT state, COUNT(*) AS count FROM jobs GROUP BY state"
+            ).fetchall()
+            return {str(row["state"]): int(row["count"]) for row in rows}
+
     def get_active_job(self) -> Job | None:
         with self._connect() as conn:
             row = conn.execute(

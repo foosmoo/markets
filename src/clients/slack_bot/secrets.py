@@ -12,6 +12,7 @@ KEYRING_SERVICE = "markets-slack-bot"
 SLACK_BOT_TOKEN = "slack-bot-token"
 SLACK_APP_TOKEN = "slack-app-token"
 GITHUB_TOKEN = "github-token"
+CREDENTIAL_ACCOUNTS = (SLACK_BOT_TOKEN, SLACK_APP_TOKEN, GITHUB_TOKEN)
 
 
 class SecretsError(Exception):
@@ -37,7 +38,7 @@ def load_tokens(
     credentials_dir = values.get("CREDENTIALS_DIRECTORY")
     if credentials_dir:
         directory = Path(credentials_dir)
-        for account in (SLACK_BOT_TOKEN, SLACK_APP_TOKEN, GITHUB_TOKEN):
+        for account in CREDENTIAL_ACCOUNTS:
             path = directory / account
             try:
                 value = path.read_text(encoding="utf-8").strip()
@@ -53,7 +54,7 @@ def load_tokens(
             import keyring
 
             keyring_module = keyring
-        for account in (SLACK_BOT_TOKEN, SLACK_APP_TOKEN, GITHUB_TOKEN):
+        for account in CREDENTIAL_ACCOUNTS:
             value = keyring_module.get_password(KEYRING_SERVICE, account)
             if not value:
                 raise SecretsError(
@@ -65,6 +66,37 @@ def load_tokens(
         slack_app_token=found[SLACK_APP_TOKEN],
         github_token=found[GITHUB_TOKEN],
     )
+
+
+def credential_presence(
+    keyring_module: Any | None = None,
+    env: Mapping[str, str] | None = None,
+) -> dict[str, bool]:
+    values = os.environ if env is None else env
+    present = {account: False for account in CREDENTIAL_ACCOUNTS}
+    credentials_dir = values.get("CREDENTIALS_DIRECTORY")
+    if credentials_dir:
+        directory = Path(credentials_dir)
+        for account in CREDENTIAL_ACCOUNTS:
+            try:
+                value = (directory / account).read_text(encoding="utf-8").strip()
+            except OSError:
+                continue
+            present[account] = bool(value)
+        return present
+    if keyring_module is None:
+        try:
+            import keyring
+        except Exception:
+            return present
+        keyring_module = keyring
+    for account in CREDENTIAL_ACCOUNTS:
+        try:
+            value = keyring_module.get_password(KEYRING_SERVICE, account)
+        except Exception:
+            continue
+        present[account] = bool(value)
+    return present
 
 
 def redact(text: str, secrets: Iterable[str]) -> str:

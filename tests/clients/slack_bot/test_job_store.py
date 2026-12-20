@@ -147,6 +147,27 @@ def test_job_store_transitions_and_fifo(tmp_path: Path) -> None:
         store.mark_cancelled(third.id)
 
 
+def test_job_store_state_counts(tmp_path: Path) -> None:
+    store = JobStore(tmp_path / "jobs.sqlite3")
+    first = store.create_job(
+        repo="foosmoo/markets",
+        issue_number=1,
+        requester_id="U1",
+        channel_id="C1",
+        branch="feat/one",
+    )
+    store.create_job(
+        repo="foosmoo/markets",
+        issue_number=2,
+        requester_id="U1",
+        channel_id="C1",
+        branch="feat/two",
+    )
+    store.start_job(first.id, timeout_minutes=30)
+
+    assert store.state_counts() == {"queued": 1, "running": 1}
+
+
 def test_job_store_restart_reload(tmp_path: Path) -> None:
     path = tmp_path / "jobs.sqlite3"
     store, clock = make_store(tmp_path)

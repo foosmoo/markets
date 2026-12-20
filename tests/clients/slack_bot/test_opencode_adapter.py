@@ -222,6 +222,47 @@ def test_opencode_adapter_forms_and_permissions() -> None:
     assert json.loads(calls[1].content) == {"decision": "once"}
 
 
+def test_opencode_info_uses_get_without_session() -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if request.method == "GET" and request.url.path == "/api/info":
+            return httpx.Response(
+                200, json={"version": "2.6.6", "pid": 123, "urls": []}
+            )
+        return httpx.Response(404, json={"message": "Not Found"})
+
+    adapter = make_harness(handler)
+    info = adapter.info()
+
+    assert info.version == "2.6.6"
+    assert [(request.method, request.url.path) for request in requests] == [
+        ("GET", "/api/info")
+    ]
+    assert "secret-password" not in repr(info)
+
+
+def test_opencode_info_failures() -> None:
+    def unauthorized(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(401, json={"message": "Unauthorized"})
+
+    with pytest.raises(HarnessError, match="authentication"):
+        make_harness(unauthorized).info()
+
+    def timeout(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("timed out", request=request)
+
+    with pytest.raises(HarnessError, match="timed out"):
+        make_harness(timeout).info()
+
+    def invalid(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=["not", "a", "dict"])
+
+    with pytest.raises(HarnessError, match="invalid response"):
+        make_harness(invalid).info()
+
+
 def test_discover_opencode_service(tmp_path: Path) -> None:
     path = tmp_path / "service.json"
     path.write_text(

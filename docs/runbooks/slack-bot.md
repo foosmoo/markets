@@ -204,6 +204,10 @@ journalctl -u markets-bot.service -n 20 --no-pager
 
 Expected: both enabled and active; the bot log shows the Slack Bolt app running.
 
+Send `/markets health` in Slack. Expected: an ephemeral report with
+*Markets bot health: ok* and ok lines for Bot, Worker, Job store, OpenCode and
+Credentials. The check is read-only and does not create an OpenCode session.
+
 To test failure recovery, read the main PID and terminate it, then check that
 systemd restarts the service:
 

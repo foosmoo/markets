@@ -12,6 +12,7 @@ from clients.slack_bot.secrets import (
     RedactingFilter,
     SecretsError,
     Tokens,
+    credential_presence,
     load_tokens,
 )
 from tests.clients.slack_bot.fakes import FakeKeyring
@@ -64,6 +65,56 @@ def test_tokens_come_from_credentials_directory(tmp_path) -> None:
     with pytest.raises(SecretsError, match="github-token"):
         load_tokens(fake, env={"CREDENTIALS_DIRECTORY": str(tmp_path)})
     assert fake.calls == []
+
+
+def test_credential_presence_reports_only_booleans(tmp_path) -> None:
+    for account, value in (
+        (SLACK_BOT_TOKEN, "xoxb-secret"),
+        (SLACK_APP_TOKEN, "xapp-secret"),
+        (GITHUB_TOKEN, "github_pat_secret"),
+    ):
+        (tmp_path / account).write_text(value + "\n")
+
+    presence = credential_presence(env={"CREDENTIALS_DIRECTORY": str(tmp_path)})
+
+    assert presence == {
+        SLACK_BOT_TOKEN: True,
+        SLACK_APP_TOKEN: True,
+        GITHUB_TOKEN: True,
+    }
+    assert all(isinstance(value, bool) for value in presence.values())
+
+    (tmp_path / GITHUB_TOKEN).unlink()
+    missing = credential_presence(env={"CREDENTIALS_DIRECTORY": str(tmp_path)})
+    assert missing == {
+        SLACK_BOT_TOKEN: True,
+        SLACK_APP_TOKEN: True,
+        GITHUB_TOKEN: False,
+    }
+
+
+def test_credential_presence_keyring_and_failures() -> None:
+    fake = FakeKeyring(
+        values={
+            ("markets-slack-bot", SLACK_BOT_TOKEN): "xoxb-secret",
+            ("markets-slack-bot", SLACK_APP_TOKEN): "xapp-secret",
+        }
+    )
+    assert credential_presence(fake, env={}) == {
+        SLACK_BOT_TOKEN: True,
+        SLACK_APP_TOKEN: True,
+        GITHUB_TOKEN: False,
+    }
+
+    class BrokenKeyring:
+        def get_password(self, service: str, account: str) -> str | None:
+            raise RuntimeError("keyring locked")
+
+    assert credential_presence(BrokenKeyring(), env={}) == {
+        SLACK_BOT_TOKEN: False,
+        SLACK_APP_TOKEN: False,
+        GITHUB_TOKEN: False,
+    }
 
 
 def test_logs_redact_tokens() -> None:

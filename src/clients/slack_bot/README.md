@@ -21,6 +21,7 @@ Status commands:
 - `/markets prs` - open pull requests with author, branches, CI state, review state and age.
 - `/markets pr <number>` - one pull request with CI workflow detail and review state.
 - `/markets issues` - open issues with labels, assignees and age.
+- `/markets health` - service health for the bot, build worker, job store, OpenCode service and credentials. The reply is ephemeral and read-only.
 
 Build commands:
 
@@ -29,7 +30,7 @@ Build commands:
 - `/markets cancel <id>` - cancel a queued or running job.
 - `/markets` or `/markets help` - command help.
 
-Status replies appear in the channel. Help, usage errors, allowlist refusals, GitHub errors and confirmation cards appear only to the caller.
+Status replies appear in the channel. Health replies, help, usage errors, allowlist refusals, GitHub errors and confirmation cards appear only to the caller.
 
 ## Job flow
 

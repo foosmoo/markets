@@ -19,9 +19,10 @@ HELP_TEXT = """*Markets bot commands*
 `/markets issues` - open issues
 `/markets build <issue>` - start a build job
 `/markets job [id]` - job status
-`/markets cancel <id>` - cancel a job"""
+`/markets cancel <id>` - cancel a job
+`/markets health` - service health"""
 
-USAGE_TEXT = f"Usage: /markets prs | pr <number> | issues | build <issue> | job [id] | cancel <id>\n{HELP_TEXT}"
+USAGE_TEXT = f"Usage: /markets prs | pr <number> | issues | build <issue> | job [id] | cancel <id> | health\n{HELP_TEXT}"
 
 
 @dataclass(frozen=True)
@@ -45,11 +46,13 @@ class CommandHandler:
         config,
         github,
         jobs=None,
+        health=None,
         now=None,
     ) -> None:
         self.config = config
         self.github = github
         self.jobs = jobs
+        self.health = health
         self.now = now or (lambda: datetime.now(timezone.utc))
 
     def handle(self, text: str, *, channel_id: str, user_id: str) -> Reply:
@@ -78,6 +81,8 @@ class CommandHandler:
             return self._job(parts)
         if command == "cancel":
             return self._cancel(parts, channel_id=channel_id, user_id=user_id)
+        if command == "health":
+            return self._health(parts)
         return Reply(f"Unknown command. {USAGE_TEXT}", "ephemeral")
 
     def _ci(self, sha: str) -> tuple[str, tuple[CiEntry, ...]]:
@@ -163,3 +168,10 @@ class CommandHandler:
         if number is None:
             return Reply(USAGE_TEXT, "ephemeral")
         return self.jobs.cancel_job(number, channel_id=channel_id, user_id=user_id)
+
+    def _health(self, parts: list[str]) -> Reply:
+        if self.health is None:
+            return Reply("Health check is not configured.", "ephemeral")
+        if len(parts) != 1:
+            return Reply(USAGE_TEXT, "ephemeral")
+        return self.health.check()
