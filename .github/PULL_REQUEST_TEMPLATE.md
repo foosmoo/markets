@@ -16,7 +16,7 @@
 
 ## Hygiene
 
-<!-- Repository-wide criteria for every PR. Mark N/A with a reason where needed. -->
+<!-- Repository-wide criteria for this PR as a whole, not per acceptance criterion or for linked tracking issues. Mark N/A with a reason where needed. -->
 
 - [ ] Tests cover the change, or this is a docs-only change.
 - [ ] No unit test regression: existing tests pass without weakened assertions, skipped cases or deleted coverage.
