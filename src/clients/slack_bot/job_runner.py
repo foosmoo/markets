@@ -10,6 +10,11 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from clients.slack_bot.cleanup import (
+    CLEANUP_INTERVAL,
+    CleanupResult,
+    WorktreeCleaner,
+)
 from clients.slack_bot.commands import Reply
 from clients.slack_bot.formatting import escape_mrkdwn
 from clients.slack_bot.github import GitHubError, Issue
@@ -322,6 +327,7 @@ class JobRunner:
         self._form_state: dict[int, _FormProgress] = {}
         self._active_form_id: dict[int, str] = {}
         self._active_permission_id: dict[int, str] = {}
+        self._last_cleanup_at: datetime | None = None
 
     def _authorized(self, channel_id: str, user_id: str) -> bool:
         return channel_id in self.config.channel_ids and user_id in self.config.user_ids
@@ -771,8 +777,53 @@ class JobRunner:
             return
         self._orphan(job, "Harness session is unknown or missing.")
 
+    def cleanup_worktrees(self, now: datetime | None = None) -> Reply:
+        current = now or self.now()
+        self._last_cleanup_at = current
+        try:
+            result = self._cleanup_worktrees(current)
+        except Exception:
+            self.logger.exception("Worktree cleanup failed")
+            return Reply("Worktree cleanup failed.", "ephemeral")
+        return Reply(result.render(), "ephemeral")
+
+    def _cleanup_worktrees(self, now: datetime) -> CleanupResult:
+        cleaner = WorktreeCleaner(
+            self.store,
+            self.worktree,
+            retention_days=self.config.worktree_retention_days,
+        )
+        result = cleaner.cleanup(now)
+        for issue in result.failed:
+            self.logger.warning(
+                "Could not remove worktree for job #%s: %s",
+                issue.job_id,
+                issue.reason,
+            )
+        if result.removed or result.failed:
+            self.logger.info(
+                "Worktree cleanup removed %s, skipped %s, failed %s",
+                result.removed,
+                tuple(issue.job_id for issue in result.skipped),
+                tuple(issue.job_id for issue in result.failed),
+            )
+        return result
+
+    def _maybe_cleanup(self, now: datetime) -> None:
+        if (
+            self._last_cleanup_at is not None
+            and now - self._last_cleanup_at < CLEANUP_INTERVAL
+        ):
+            return
+        self._last_cleanup_at = now
+        try:
+            self._cleanup_worktrees(now)
+        except Exception:
+            self.logger.exception("Worktree cleanup sweep failed")
+
     def tick(self, now: datetime | None = None) -> None:
         current = now or self.now()
+        self._maybe_cleanup(current)
         active = self.store.get_active_job()
         if active is not None:
             self._tick_active(active, current)

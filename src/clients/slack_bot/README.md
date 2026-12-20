@@ -28,6 +28,7 @@ Build commands:
 - `/markets build <issue>` - confirm and queue a build for an open issue with the `ready` label.
 - `/markets job [id]` - show active, queued and recent jobs, or one job's detail.
 - `/markets cancel <id>` - cancel a queued or running job.
+- `/markets cleanup` - remove old failed, cancelled or orphaned worktrees.
 - `/markets` or `/markets help` - command help.
 
 Status replies appear in the channel. Health replies, help, usage errors, allowlist refusals, GitHub errors and confirmation cards appear only to the caller.
@@ -39,8 +40,19 @@ Status replies appear in the channel. Health replies, help, usage errors, allowl
 3. When the job starts, the bot fetches origin and creates branch `feat/issue-<number>-<slug>` from origin/develop plus a worktree under the bot state directory.
 4. The bot starts an OpenCode build session in the worktree, using the build-feature workflow instructions. It posts thread updates on state changes and a heartbeat every 10 minutes.
 5. When OpenCode asks a question through a form, the bot asks in the job thread and waits for the requester's reply. When OpenCode asks for permission, the bot posts Allow once, Allow always and Deny buttons.
-6. On harness success, the bot looks up an open pull request for the job branch, stores the PR link and removes the successful worktree. Failed or cancelled worktrees stay for inspection.
+6. On harness success, the bot looks up an open pull request for the job branch, stores the PR link and removes the successful worktree. Failed, cancelled and orphaned worktrees stay for inspection.
 7. Job timeout defaults to 30 minutes. Timeout cancels the harness and marks the job failed.
+
+## Worktree cleanup
+
+Set `worktree_retention_days` in the config to change the default of 7 days.
+An allowlisted user can run `/markets cleanup` to remove worktrees for failed,
+cancelled or orphaned jobs finished at least the retention period ago. The
+worker runs the same cleanup on startup and hourly.
+
+Cleanup removes only worktree directories tied to eligible job records. It
+keeps job records, local and remote branches, error diagnostics and Slack
+history. Active, queued, succeeded, recent and unmanaged worktrees are skipped.
 
 ## Configuration
 
@@ -54,6 +66,7 @@ user_ids = ["U..."]
 # Optional:
 job_timeout_minutes = 30
 heartbeat_minutes = 10
+worktree_retention_days = 7
 state_db = "/path/to/jobs.sqlite3"
 ```
 
