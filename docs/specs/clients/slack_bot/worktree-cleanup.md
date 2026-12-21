@@ -46,7 +46,7 @@ theirs on disk for inspection.
 
 | ID | Criterion (Given/When/Then) | Source | Test | Status |
 | --- | --- | --- | --- | --- |
-| cleanup-1 | Given failed, cancelled and orphaned jobs with worktrees and finished times at or beyond the retention period, when cleanup runs, then those worktrees are removed and the job records and local branches remain. | B1, B7, X | `test_cleanup_removes_eligible_worktrees_and_keeps_branches` | pass |
+| cleanup-1 | Given failed, cancelled and orphaned jobs with worktrees and finished times at or beyond the retention period, when cleanup runs, then those worktrees are removed and the job records and local branches remain. | B1, B7, X | `test_cleanup_removes_eligible_worktrees_and_keeps_branches`, `test_live_cleanup_round_trip` | pass |
 | cleanup-2 | Given active, queued, succeeded, recent or unmanaged worktrees, when cleanup runs, then none of those worktrees are removed. | B1, B3, X | `test_cleanup_skips_active_recent_and_succeeded_jobs` | pass |
 | cleanup-3 | Given an eligible job whose worktree is missing or whose removal fails, when cleanup runs, then the result reports skipped or failed jobs and other eligible worktrees are still removed. | B3, PRJ-degraded | `test_cleanup_reports_missing_and_failed_removals` | pass |
 | cleanup-4 | Given an allowlisted user, when they send `/markets cleanup`, then the bot returns an ephemeral summary with removed, skipped and failed job ids. Unauthorized users are refused, and extra arguments return usage. | B1, B6, X | `test_cleanup_command_authorization_and_reply` | pass |
@@ -64,9 +64,11 @@ theirs on disk for inspection.
 - Extended tests: `tests/clients/slack_bot/test_config.py` covers
   `worktree_retention_days`. `tests/clients/slack_bot/test_commands.py` covers
   help and usage text.
-- Manual/network-gated: none. This change is local git, SQLite and Slack text.
-  Verify the command on boxmine after merge with a temporary old failed job if
-  desired.
+- Manual/network-gated: `MARKETS_E2E=1` `test_live_cleanup_round_trip` uses a
+  temporary real git repository and SQLite job store to run `/markets cleanup`
+  through the command handler and confirm the worktree directory is removed
+  while the failed job record and local branch remain. No network or Slack
+  token is required.
 
 ## Risks and deferred work
 
@@ -80,7 +82,7 @@ theirs on disk for inspection.
 
 | ID | Evidence | Result |
 | --- | --- | --- |
-| cleanup-1 | `test_cleanup_removes_eligible_worktrees_and_keeps_branches` passed with real git worktrees and branches. | pass |
+| cleanup-1 | `test_cleanup_removes_eligible_worktrees_and_keeps_branches` passed with real git worktrees and branches. `test_live_cleanup_round_trip` passed with `MARKETS_E2E=1` on boxmine. | pass |
 | cleanup-2 | `test_cleanup_skips_active_recent_and_succeeded_jobs` passed. | pass |
 | cleanup-3 | `test_cleanup_reports_missing_and_failed_removals` passed. | pass |
 | cleanup-4 | `test_cleanup_command_authorization_and_reply` passed. | pass |

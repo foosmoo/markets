@@ -104,7 +104,7 @@ For always-on use, render and install the systemd system units from src/clients/
 
 - `make -C src/clients/slack_bot test` runs offline fixture tests.
 - `make -C src/clients/slack_bot coverage` reports line coverage.
-- `make -C src/clients/slack_bot e2e` runs the opt-in live checks against Slack, GitHub and the local OpenCode service. It posts and deletes one Slack test message and uses a temporary scratch git repository for a session start, status and cancel check.
+- `make -C src/clients/slack_bot e2e` runs the opt-in live checks against Slack, GitHub, the local OpenCode service and real git worktrees. It posts and deletes one Slack test message, checks a session start, status and cancel, and verifies one real cleanup removes an expired failed worktree.
 
 ## Related docs
 
