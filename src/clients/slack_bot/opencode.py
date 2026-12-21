@@ -213,6 +213,9 @@ class OpenCodeHarness:
             params={"resume": "false"},
         )
 
+    def delete(self, handle: HarnessHandle) -> None:
+        self._request("DELETE", f"/api/session/{handle.external_ref}")
+
     def answer_form(
         self, handle: HarnessHandle, form_id: str, answer: dict[str, Any]
     ) -> None:

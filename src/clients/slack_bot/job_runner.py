@@ -792,6 +792,7 @@ class JobRunner:
             self.store,
             self.worktree,
             retention_days=self.config.worktree_retention_days,
+            harness=self.harness,
         )
         result = cleaner.cleanup(now)
         for issue in result.failed:

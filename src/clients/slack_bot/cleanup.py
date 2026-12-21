@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from clients.slack_bot.formatting import escape_mrkdwn
+from clients.slack_bot.harness import HarnessHandle, HarnessNotFound
 from clients.slack_bot.job_store import ACTIVE_STATES
 from clients.slack_bot.worktree import WorktreeError
 
@@ -49,12 +50,20 @@ class CleanupResult:
 
 
 class WorktreeCleaner:
-    def __init__(self, store, worktree, *, retention_days: int) -> None:
+    def __init__(
+        self,
+        store,
+        worktree,
+        *,
+        retention_days: int,
+        harness=None,
+    ) -> None:
         if retention_days <= 0:
             raise ValueError("retention_days must be positive")
         self.store = store
         self.worktree = worktree
         self.retention_days = retention_days
+        self.harness = harness
 
     def cleanup(self, now: datetime) -> CleanupResult:
         jobs = self.store.list_jobs()
@@ -63,6 +72,11 @@ class WorktreeCleaner:
             for job in jobs
             if job.worktree_path
             and (job.state == "queued" or job.state in ACTIVE_STATES)
+        }
+        protected_branches = {
+            job.branch
+            for job in jobs
+            if job.state == "queued" or job.state in ACTIVE_STATES
         }
         threshold = now - timedelta(days=self.retention_days)
         removed: list[int] = []
@@ -82,17 +96,59 @@ class WorktreeCleaner:
                     CleanupIssue(job.id, "active job uses this worktree path")
                 )
                 continue
-            if not target.exists():
-                skipped.append(CleanupIssue(job.id, "worktree missing"))
-                continue
-            try:
-                self.worktree.remove(target)
-            except WorktreeError as exc:
-                failed.append(CleanupIssue(job.id, str(exc)))
-            except Exception as exc:
-                failed.append(CleanupIssue(job.id, type(exc).__name__))
-            else:
+            failures: list[str] = []
+            action_taken = False
+            worktree_exists = target.exists()
+            worktree_removed = False
+            if worktree_exists:
+                try:
+                    self.worktree.remove(target)
+                except WorktreeError as exc:
+                    failures.append(str(exc))
+                except Exception as exc:
+                    failures.append(type(exc).__name__)
+                else:
+                    worktree_removed = True
+                    action_taken = True
+            if not worktree_exists or worktree_removed:
+                if job.branch in protected_branches:
+                    failures.append("active job uses this branch")
+                else:
+                    try:
+                        if self.worktree.delete_branch(job.branch):
+                            action_taken = True
+                    except WorktreeError as exc:
+                        failures.append(str(exc))
+                    except Exception as exc:
+                        failures.append(type(exc).__name__)
+                try:
+                    record = self.store.get_harness(job.id)
+                except Exception as exc:
+                    failures.append(type(exc).__name__)
+                else:
+                    if record is not None and record.external_ref:
+                        if self.harness is None:
+                            failures.append("harness not configured")
+                        else:
+                            handle = HarnessHandle(
+                                external_ref=record.external_ref,
+                                metadata=dict(record.metadata),
+                            )
+                            try:
+                                self.harness.delete(handle)
+                            except HarnessNotFound:
+                                pass
+                            except Exception as exc:
+                                reason = str(exc) or type(exc).__name__
+                                failures.append(f"session delete failed: {reason}")
+                            else:
+                                action_taken = True
+            if failures:
+                failed.append(CleanupIssue(job.id, "; ".join(failures)))
+            elif action_taken:
                 removed.append(job.id)
+            else:
+                skipped.append(CleanupIssue(job.id, "worktree missing"))
 
         return CleanupResult(
             removed=tuple(removed),

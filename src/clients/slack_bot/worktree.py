@@ -85,3 +85,9 @@ class WorktreeManager:
     def remove(self, path: Path | str) -> None:
         target = Path(path)
         self._git("worktree", "remove", "--force", str(target))
+
+    def delete_branch(self, branch: str) -> bool:
+        if not self._branch_exists(branch):
+            return False
+        self._git("branch", "-D", branch)
+        return True

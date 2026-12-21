@@ -41,6 +41,16 @@ def _run_git(path: Path, *args: str) -> None:
     )
 
 
+def _branch_exists(path: Path, branch: str) -> bool:
+    result = subprocess.run(
+        ["git", "show-ref", "--verify", "--quiet", f"refs/heads/{branch}"],
+        cwd=path,
+        capture_output=True,
+        text=True,
+    )
+    return result.returncode == 0
+
+
 def _make_repo(tmp_path: Path) -> Path:
     remote = tmp_path / "origin.git"
     subprocess.run(
@@ -147,14 +157,17 @@ def test_live_cleanup_round_trip(tmp_path: Path) -> None:
     )
     path = manager.create(job_id=job.id, branch=job.branch, base_ref="develop")
     store.set_worktree(job.id, str(path))
+    store.set_harness(job.id, adapter="fake", external_ref="ses_live_cleanup")
     store.mark_failed(job.id, "simulated failure")
+    _run_git(repo, "push", "origin", job.branch)
     clock[0] = now
     github = FakeGitHub()
+    harness = FakeHarness()
     runner = JobRunner(
         config,
         store,
         github,
-        FakeHarness(),
+        harness,
         FakeMessenger(),
         manager,
         now=lambda: clock[0],
@@ -171,7 +184,9 @@ def test_live_cleanup_round_trip(tmp_path: Path) -> None:
     persisted = store.get_job(job.id)
     assert persisted.state == "failed"
     assert persisted.error == "simulated failure"
-    _run_git(repo, "show-ref", "--verify", f"refs/heads/{job.branch}")
+    assert not _branch_exists(repo, job.branch)
+    assert _branch_exists(tmp_path / "origin.git", job.branch)
+    assert [item.external_ref for item in harness.deleted] == ["ses_live_cleanup"]
 
 
 def test_live_opencode_job_round_trip(tmp_path: Path) -> None:

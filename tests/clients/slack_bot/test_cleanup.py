@@ -8,9 +8,10 @@ import pytest
 
 from clients.slack_bot.cleanup import WorktreeCleaner
 from clients.slack_bot.commands import CommandHandler
+from clients.slack_bot.harness import HarnessError
 from clients.slack_bot.job_store import JobStore
 from clients.slack_bot.worktree import WorktreeError, WorktreeManager, branch_name
-from tests.clients.slack_bot.fakes import Clock, FakeGitHub
+from tests.clients.slack_bot.fakes import Clock, FakeGitHub, FakeHarness
 from tests.clients.slack_bot.job_helpers import confirm_build, setup_env
 
 NOW = datetime(2026, 12, 21, 10, 30, tzinfo=timezone.utc)
@@ -27,6 +28,16 @@ def run_git(path: Path, *args: str) -> subprocess.CompletedProcess[str]:
         text=True,
         check=True,
     )
+
+
+def branch_exists(path: Path, branch: str) -> bool:
+    result = subprocess.run(
+        ["git", "show-ref", "--verify", "--quiet", f"refs/heads/{branch}"],
+        cwd=path,
+        capture_output=True,
+        text=True,
+    )
+    return result.returncode == 0
 
 
 def make_repo(tmp_path: Path) -> Path:
@@ -90,12 +101,15 @@ def create_job(
     return store.get_job(job.id), path
 
 
-def test_cleanup_removes_eligible_worktrees_and_keeps_branches(tmp_path: Path) -> None:
+def test_cleanup_removes_eligible_worktrees_branches_and_sessions(
+    tmp_path: Path,
+) -> None:
     repo = make_repo(tmp_path)
     worktrees = tmp_path / "worktrees"
     manager = WorktreeManager(repo_root=repo, worktrees_root=worktrees)
     clock = Clock(NOW)
     store = JobStore(tmp_path / "jobs.sqlite3", now=clock)
+    harness = FakeHarness()
 
     jobs = []
     for issue_number, state in (
@@ -111,22 +125,36 @@ def test_cleanup_removes_eligible_worktrees_and_keeps_branches(tmp_path: Path) -
             state=state,
             finished_at=OLD,
         )
+        store.set_harness(
+            job.id,
+            adapter="fake",
+            external_ref=f"ses_{issue_number}",
+            metadata={"issue": issue_number},
+        )
         jobs.append((job, path))
-    run_git(repo, "push", "origin", jobs[0][0].branch)
+    remote_branch = jobs[0][0].branch
+    run_git(repo, "push", "origin", remote_branch)
 
-    result = WorktreeCleaner(store, manager, retention_days=7).cleanup(NOW)
+    result = WorktreeCleaner(store, manager, retention_days=7, harness=harness).cleanup(
+        NOW
+    )
 
     assert result.removed == tuple(job.id for job, _ in jobs)
     assert result.skipped == ()
     assert result.failed == ()
     for job, path in jobs:
         assert not path.exists()
+        assert not branch_exists(repo, job.branch)
         assert store.get_job(job.id).state == job.state
         assert store.get_job(job.id).error == job.error
-        run_git(repo, "show-ref", "--verify", f"refs/heads/{job.branch}")
-    remote_branch = jobs[0][0].branch
+        assert store.get_harness(job.id) is not None
     remote = tmp_path / "origin.git"
-    run_git(remote, "show-ref", "--verify", f"refs/heads/{remote_branch}")
+    assert branch_exists(remote, remote_branch)
+    assert sorted(item.external_ref for item in harness.deleted) == [
+        "ses_101",
+        "ses_102",
+        "ses_103",
+    ]
 
 
 def test_cleanup_skips_active_recent_and_succeeded_jobs(tmp_path: Path) -> None:
@@ -208,6 +236,7 @@ def test_cleanup_reports_missing_and_failed_removals(tmp_path: Path) -> None:
     root = tmp_path / "worktrees"
     root.mkdir()
     removed: list[Path] = []
+    branch_failure = branch_name(304, "missing or fail")
 
     class SelectiveWorktree:
         def remove(self, path: Path | str) -> None:
@@ -217,8 +246,18 @@ def test_cleanup_reports_missing_and_failed_removals(tmp_path: Path) -> None:
             removed.append(target)
             target.rmdir()
 
+        def delete_branch(self, branch: str) -> bool:
+            if branch == branch_failure:
+                raise WorktreeError("git branch -D failed: locked")
+            return False
+
     jobs = []
-    for issue_number, name in ((301, "job-1"), (302, "job-2"), (303, "job-3")):
+    for issue_number, name in (
+        (301, "job-1"),
+        (302, "job-2"),
+        (303, "job-3"),
+        (304, "job-4"),
+    ):
         clock.value = OLD
         job = store.create_job(
             repo="foosmoo/markets",
@@ -238,7 +277,7 @@ def test_cleanup_reports_missing_and_failed_removals(tmp_path: Path) -> None:
     result = WorktreeCleaner(store, SelectiveWorktree(), retention_days=7).cleanup(NOW)
 
     assert result.removed == (jobs[0].id,)
-    assert removed == [root / "job-1"]
+    assert removed == [root / "job-1", root / "job-4"]
     assert any(
         issue.job_id == jobs[2].id and "missing" in issue.reason
         for issue in result.skipped
@@ -246,23 +285,66 @@ def test_cleanup_reports_missing_and_failed_removals(tmp_path: Path) -> None:
     assert any(
         issue.job_id == jobs[1].id and "boom" in issue.reason for issue in result.failed
     )
+    assert any(
+        issue.job_id == jobs[3].id and "locked" in issue.reason
+        for issue in result.failed
+    )
     assert "Failed:" in result.render()
     assert f"#{jobs[1].id}" in result.render()
 
 
-def test_cleanup_command_authorization_and_reply(tmp_path: Path) -> None:
+def test_cleanup_session_delete_failure_keeps_retrying(tmp_path: Path) -> None:
     env = setup_env(tmp_path)
     path = env.worktree.root / "job-1"
     path.mkdir(parents=True)
+    branch = branch_name(42, "session failure")
+    env.worktree.branches.add(branch)
     env.clock.value = OLD
     job = env.store.create_job(
         repo="foosmoo/markets",
         issue_number=42,
         requester_id="U1",
         channel_id="C1",
-        branch=branch_name(42, "cleanup"),
+        branch=branch,
     )
     env.store.set_worktree(job.id, str(path))
+    env.store.set_harness(job.id, adapter="fake", external_ref="ses_1")
+    env.store.mark_failed(job.id, "tests failed")
+    env.clock.value = NOW
+    env.harness.delete_error = HarnessError("OpenCode unavailable")
+
+    first = env.runner.cleanup_worktrees(NOW)
+    assert "Failed:" in first.text
+    assert f"#{job.id}" in first.text
+    assert "session delete failed" in first.text
+    assert [item.external_ref for item in env.harness.deleted] == ["ses_1"]
+    assert env.worktree.removed == [path]
+    assert env.worktree.deleted_branches == [branch]
+    path.rmdir()
+
+    env.harness.delete_error = None
+    second = env.runner.cleanup_worktrees(NOW)
+    assert f"Removed: #{job.id}" in second.text
+    assert "Failed: none" in second.text
+    assert [item.external_ref for item in env.harness.deleted] == ["ses_1", "ses_1"]
+
+
+def test_cleanup_command_authorization_and_reply(tmp_path: Path) -> None:
+    env = setup_env(tmp_path)
+    path = env.worktree.root / "job-1"
+    path.mkdir(parents=True)
+    branch = branch_name(42, "cleanup")
+    env.worktree.branches.add(branch)
+    env.clock.value = OLD
+    job = env.store.create_job(
+        repo="foosmoo/markets",
+        issue_number=42,
+        requester_id="U1",
+        channel_id="C1",
+        branch=branch,
+    )
+    env.store.set_worktree(job.id, str(path))
+    env.store.set_harness(job.id, adapter="fake", external_ref="ses_42")
     env.store.mark_failed(job.id, "tests failed")
     env.clock.value = NOW
     handler = CommandHandler(env.config, FakeGitHub(), jobs=env.runner, now=env.clock)
@@ -284,6 +366,8 @@ def test_cleanup_command_authorization_and_reply(tmp_path: Path) -> None:
     assert "Skipped: none" in reply.text
     assert "Failed: none" in reply.text
     assert env.worktree.removed == [path]
+    assert env.worktree.deleted_branches == [branch]
+    assert [item.external_ref for item in env.harness.deleted] == ["ses_42"]
 
     env.runner.tick(NOW + timedelta(minutes=30))
     assert env.worktree.removed == [path]

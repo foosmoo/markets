@@ -154,11 +154,11 @@ failed, cancelled or orphaned jobs finished at least the retention period ago.
 The worker also runs the same cleanup on startup and hourly. The command
 returns an ephemeral summary with removed, skipped and failed job ids.
 
-Cleanup removes only worktree directories tied to eligible job records. It
-keeps job records, local and remote branches, error diagnostics and Slack
-history. Active, queued, succeeded, recent and unmanaged worktrees are skipped.
-A failed removal is logged in the markets-bot journal and cleanup continues for
-other eligible jobs.
+Cleanup removes the worktree directory, the local git branch and the recorded
+OpenCode session for each eligible job. It keeps job records, remote branches,
+error diagnostics and Slack history. Active, queued, succeeded, recent and
+unmanaged worktrees are skipped. A failed removal is logged in the markets-bot
+journal and cleanup continues for other eligible jobs.
 
 ## Failure recovery
 
