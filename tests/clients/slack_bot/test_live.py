@@ -1,14 +1,15 @@
-"""Opt-in live test for the Slack bot.
+"""Opt-in live tests for the Slack bot.
 
-Requires MARKETS_E2E=1, the local config file and keyring tokens. It checks
-Slack credentials, reads live GitHub status and posts then deletes one test
-message in the configured channel.
+Requires MARKETS_E2E=1. The Slack status test also needs the local config file
+and keyring tokens. The OpenCode tests need the local OpenCode service. The
+cleanup test uses real git worktrees and SQLite in a temporary directory.
 """
 
 from __future__ import annotations
 
 import subprocess
 import time
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import httpx
@@ -16,12 +17,15 @@ import pytest
 from slack_sdk import WebClient
 
 from clients.slack_bot.commands import CommandHandler
-from clients.slack_bot.config import load_config
+from clients.slack_bot.config import BotConfig, load_config
 from clients.slack_bot.github import GitHubClient
 from clients.slack_bot.harness import HarnessRequest
+from clients.slack_bot.job_runner import JobRunner
+from clients.slack_bot.job_store import JobStore
 from clients.slack_bot.opencode import OpenCodeHarness, discover_opencode_service
 from clients.slack_bot.secrets import load_tokens
 from clients.slack_bot.worktree import WorktreeManager, branch_name
+from tests.clients.slack_bot.fakes import FakeGitHub, FakeHarness, FakeMessenger
 from tests.e2e_gate import LIVE
 
 pytestmark = LIVE
@@ -35,6 +39,16 @@ def _run_git(path: Path, *args: str) -> None:
         text=True,
         check=True,
     )
+
+
+def _branch_exists(path: Path, branch: str) -> bool:
+    result = subprocess.run(
+        ["git", "show-ref", "--verify", "--quiet", f"refs/heads/{branch}"],
+        cwd=path,
+        capture_output=True,
+        text=True,
+    )
+    return result.returncode == 0
 
 
 def _make_repo(tmp_path: Path) -> Path:
@@ -117,6 +131,62 @@ def test_live_opencode_info_probe() -> None:
         harness.close()
 
     assert info.version
+
+
+def test_live_cleanup_round_trip(tmp_path: Path) -> None:
+    now = datetime.now(timezone.utc)
+    old = now - timedelta(days=8)
+    clock = [old]
+    repo = _make_repo(tmp_path)
+    worktrees = tmp_path / "worktrees"
+    manager = WorktreeManager(repo_root=repo, worktrees_root=worktrees)
+    db_path = tmp_path / "jobs.sqlite3"
+    store = JobStore(db_path, now=lambda: clock[0])
+    config = BotConfig(
+        repo="foosmoo/markets",
+        channel_ids=frozenset({"C1"}),
+        user_ids=frozenset({"U1"}),
+        state_db=db_path,
+    )
+    job = store.create_job(
+        repo=config.repo,
+        issue_number=88,
+        requester_id="U1",
+        channel_id="C1",
+        branch=branch_name(88, "live cleanup smoke"),
+    )
+    path = manager.create(job_id=job.id, branch=job.branch, base_ref="develop")
+    store.set_worktree(job.id, str(path))
+    store.set_harness(job.id, adapter="fake", external_ref="ses_live_cleanup")
+    store.mark_failed(job.id, "simulated failure")
+    _run_git(repo, "push", "origin", job.branch)
+    clock[0] = now
+    github = FakeGitHub()
+    harness = FakeHarness()
+    runner = JobRunner(
+        config,
+        store,
+        github,
+        harness,
+        FakeMessenger(),
+        manager,
+        now=lambda: clock[0],
+    )
+    handler = CommandHandler(config, github, jobs=runner, now=lambda: clock[0])
+
+    assert path.exists()
+    reply = handler.handle("cleanup", channel_id="C1", user_id="U1")
+
+    assert reply.response_type == "ephemeral"
+    assert f"Removed: #{job.id}" in reply.text
+    assert not path.exists()
+    assert path not in manager.list_worktrees()
+    persisted = store.get_job(job.id)
+    assert persisted.state == "failed"
+    assert persisted.error == "simulated failure"
+    assert not _branch_exists(repo, job.branch)
+    assert _branch_exists(tmp_path / "origin.git", job.branch)
+    assert [item.external_ref for item in harness.deleted] == ["ses_live_cleanup"]
 
 
 def test_live_opencode_job_round_trip(tmp_path: Path) -> None:

@@ -20,9 +20,10 @@ HELP_TEXT = """*Markets bot commands*
 `/markets build <issue>` - start a build job
 `/markets job [id]` - job status
 `/markets cancel <id>` - cancel a job
+`/markets cleanup` - remove old failed, cancelled or orphaned worktrees
 `/markets health` - service health"""
 
-USAGE_TEXT = f"Usage: /markets prs | pr <number> | issues | build <issue> | job [id] | cancel <id> | health\n{HELP_TEXT}"
+USAGE_TEXT = f"Usage: /markets prs | pr <number> | issues | build <issue> | job [id] | cancel <id> | cleanup | health\n{HELP_TEXT}"
 
 
 @dataclass(frozen=True)
@@ -81,6 +82,8 @@ class CommandHandler:
             return self._job(parts)
         if command == "cancel":
             return self._cancel(parts, channel_id=channel_id, user_id=user_id)
+        if command == "cleanup":
+            return self._cleanup(parts)
         if command == "health":
             return self._health(parts)
         return Reply(f"Unknown command. {USAGE_TEXT}", "ephemeral")
@@ -168,6 +171,13 @@ class CommandHandler:
         if number is None:
             return Reply(USAGE_TEXT, "ephemeral")
         return self.jobs.cancel_job(number, channel_id=channel_id, user_id=user_id)
+
+    def _cleanup(self, parts: list[str]) -> Reply:
+        if self.jobs is None:
+            return Reply("Build jobs are not configured.", "ephemeral")
+        if len(parts) != 1:
+            return Reply(USAGE_TEXT, "ephemeral")
+        return self.jobs.cleanup_worktrees()
 
     def _health(self, parts: list[str]) -> Reply:
         if self.health is None:

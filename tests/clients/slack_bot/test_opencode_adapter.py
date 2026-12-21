@@ -199,6 +199,28 @@ def test_opencode_adapter_cancel_and_failures() -> None:
         make_harness(missing).status(handle())
 
 
+def test_opencode_adapter_delete_session() -> None:
+    calls: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        if request.method == "DELETE" and request.url.path == "/api/session/ses_1":
+            return httpx.Response(204)
+        return httpx.Response(404, json={"message": "Not Found"})
+
+    make_harness(handler).delete(handle())
+
+    assert [(request.method, request.url.path) for request in calls] == [
+        ("DELETE", "/api/session/ses_1")
+    ]
+
+    def missing(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(404, json={"message": "Session not found"})
+
+    with pytest.raises(HarnessNotFound):
+        make_harness(missing).delete(handle())
+
+
 def test_opencode_adapter_forms_and_permissions() -> None:
     calls: list[httpx.Request] = []
 

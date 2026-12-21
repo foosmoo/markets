@@ -21,6 +21,7 @@ class BotConfig:
     config_path: Path | None = None
     job_timeout_minutes: int = 30
     heartbeat_minutes: int = 10
+    worktree_retention_days: int = 7
     state_db: Path | None = None
 
 
@@ -106,6 +107,9 @@ def load_config(
     heartbeat_minutes = _positive_int(
         data.get("heartbeat_minutes", 10), "heartbeat_minutes"
     )
+    worktree_retention_days = _positive_int(
+        data.get("worktree_retention_days", 7), "worktree_retention_days"
+    )
     if "state_db" in data:
         state_db = _parse_state_db(data["state_db"], "state_db")
     else:
@@ -128,5 +132,6 @@ def load_config(
         config_path=config_path,
         job_timeout_minutes=job_timeout_minutes,
         heartbeat_minutes=heartbeat_minutes,
+        worktree_retention_days=worktree_retention_days,
         state_db=state_db,
     )

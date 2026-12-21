@@ -143,6 +143,23 @@ thread is updated.
 To check a job after restart, run /markets job in #markets-bot and inspect the
 job thread. Restarting opencode.service interrupts active OpenCode sessions.
 
+## Worktree cleanup
+
+Successful jobs remove their worktrees. Failed, cancelled and orphaned
+worktrees stay on disk for inspection. Set `worktree_retention_days` in
+config.toml to change the default retention of 7 days.
+
+An allowlisted user can run `/markets cleanup` in Slack to remove worktrees for
+failed, cancelled or orphaned jobs finished at least the retention period ago.
+The worker also runs the same cleanup on startup and hourly. The command
+returns an ephemeral summary with removed, skipped and failed job ids.
+
+Cleanup removes the worktree directory, the local git branch and the recorded
+OpenCode session for each eligible job. It keeps job records, remote branches,
+error diagnostics and Slack history. Active, queued, succeeded, recent and
+unmanaged worktrees are skipped. A failed removal is logged in the markets-bot
+journal and cleanup continues for other eligible jobs.
+
 ## Failure recovery
 
 Both units use Restart=on-failure with RestartSec=5. Check service state and

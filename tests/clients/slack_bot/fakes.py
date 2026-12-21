@@ -105,10 +105,12 @@ class FakeHarness:
     start_error: Exception | None = None
     status_error: Exception | None = None
     cancel_error: Exception | None = None
+    delete_error: Exception | None = None
     answer_error: Exception | None = None
     permission_error: Exception | None = None
     started: list[HarnessRequest] = field(default_factory=list)
     cancelled: list[HarnessHandle] = field(default_factory=list)
+    deleted: list[HarnessHandle] = field(default_factory=list)
     form_answers: list[tuple[HarnessHandle, str, dict[str, Any]]] = field(
         default_factory=list
     )
@@ -138,6 +140,11 @@ class FakeHarness:
         if self.cancel_error:
             raise self.cancel_error
 
+    def delete(self, handle: HarnessHandle) -> None:
+        self.deleted.append(handle)
+        if self.delete_error:
+            raise self.delete_error
+
     def answer_form(
         self, handle: HarnessHandle, form_id: str, answer: dict[str, Any]
     ) -> None:
@@ -157,19 +164,32 @@ class FakeHarness:
 class FakeWorktree:
     root: Path = Path("/tmp/markets-bot-worktrees")
     error: Exception | None = None
+    branch_error: Exception | None = None
     created: list[tuple[int, str, str]] = field(default_factory=list)
     removed: list[Path] = field(default_factory=list)
+    branches: set[str] = field(default_factory=set)
+    deleted_branches: list[str] = field(default_factory=list)
 
     def create(self, job_id: int, branch: str, base_ref: str = "develop") -> Path:
         self.created.append((job_id, branch, base_ref))
         if self.error:
             raise self.error
+        self.branches.add(branch)
         path = self.root / f"job-{job_id}"
         path.mkdir(parents=True, exist_ok=True)
         return path
 
     def remove(self, path: Path | str) -> None:
         self.removed.append(Path(path))
+
+    def delete_branch(self, branch: str) -> bool:
+        self.deleted_branches.append(branch)
+        if self.branch_error:
+            raise self.branch_error
+        if branch not in self.branches:
+            return False
+        self.branches.remove(branch)
+        return True
 
 
 @dataclass
