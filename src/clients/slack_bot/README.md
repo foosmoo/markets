@@ -23,6 +23,10 @@ Status commands:
 - `/markets issues` - open issues with labels, assignees and age.
 - `/markets health` - service health for the bot, build worker, job store, OpenCode service and credentials. The reply is ephemeral and read-only.
 
+Issue commands:
+
+- `/markets new-issue <title> [| <body>]` - show a confirmation card and create an issue. The bot posts a Slack thread anchor, puts its permalink and a hidden request marker in the issue body, stores the Slack mapping in SQLite and replies with the issue link.
+
 Build commands:
 
 - `/markets build <issue>` - confirm and queue a build for an open issue with the `ready` label.
@@ -76,6 +80,8 @@ Environment variables override repository and allowlist values:
 - `MARKETS_BOT_REPO`
 - `MARKETS_BOT_CHANNEL_IDS` (comma-separated)
 - `MARKETS_BOT_USER_IDS` (comma-separated)
+
+Issue creation writes to GitHub, so the fine-grained token needs Issues read and write in addition to its status and pull request permissions.
 
 Tokens are read from the credential directory when `$CREDENTIALS_DIRECTORY` is set, or from keyring service `markets-slack-bot` otherwise. The credential names are:
 

@@ -33,3 +33,33 @@ class SlackMessenger:
         if not response.get("ok"):
             raise SlackError(f"Slack message failed: {response.get('error')}")
         return str(response.get("ts") or "")
+
+    def update(
+        self,
+        channel_id: str,
+        ts: str,
+        text: str,
+        *,
+        blocks: tuple[dict[str, Any], ...] | list[dict[str, Any]] | None = None,
+    ) -> None:
+        kwargs: dict[str, Any] = {"channel": channel_id, "ts": ts, "text": text}
+        if blocks:
+            kwargs["blocks"] = list(blocks)
+        try:
+            response = self.client.chat_update(**kwargs)
+        except Exception as exc:
+            raise SlackError(f"Slack message update failed: {exc}") from exc
+        if not response.get("ok"):
+            raise SlackError(f"Slack message update failed: {response.get('error')}")
+
+    def permalink(self, channel_id: str, ts: str) -> str:
+        try:
+            response = self.client.chat_getPermalink(channel=channel_id, message_ts=ts)
+        except Exception as exc:
+            raise SlackError(f"Slack permalink failed: {exc}") from exc
+        if not response.get("ok"):
+            raise SlackError(f"Slack permalink failed: {response.get('error')}")
+        permalink = response.get("permalink")
+        if not isinstance(permalink, str) or not permalink:
+            raise SlackError("Slack permalink failed: missing permalink")
+        return permalink

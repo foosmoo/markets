@@ -11,6 +11,12 @@ from clients.slack_bot.commands import CommandHandler
 from clients.slack_bot.config import default_state_db_path, load_config
 from clients.slack_bot.github import GitHubClient
 from clients.slack_bot.health import HealthChecker, WorkerMonitor
+from clients.slack_bot.issue_intake import (
+    ACTION_ISSUE_CANCEL,
+    ACTION_ISSUE_CONFIRM,
+    IssueIntakeService,
+)
+from clients.slack_bot.issue_store import IssueStore
 from clients.slack_bot.job_runner import (
     ACTION_CANCEL_BUILD,
     ACTION_CONFIRM_BUILD,
@@ -28,7 +34,13 @@ from clients.slack_bot.secrets import (
 from clients.slack_bot.worktree import WorktreeManager
 
 
-def build_app(handler, bot_token: str, app_factory=None, job_service=None):
+def build_app(
+    handler,
+    bot_token: str,
+    app_factory=None,
+    job_service=None,
+    issue_service=None,
+):
     if app_factory is None:
         from slack_bolt import App
 
@@ -42,6 +54,7 @@ def build_app(handler, bot_token: str, app_factory=None, job_service=None):
             command.get("text", ""),
             channel_id=command.get("channel_id", ""),
             user_id=command.get("user_id", ""),
+            trigger_id=str(command.get("trigger_id") or ""),
         )
         kwargs = {"text": reply.text, "response_type": reply.response_type}
         if reply.blocks:
@@ -86,6 +99,27 @@ def build_app(handler, bot_token: str, app_factory=None, job_service=None):
                     str(channel_id), str(thread_ts), str(user_id), str(text)
                 )
 
+    if issue_service is not None:
+
+        def make_issue_action_handler(action_id: str):
+            def handle_action(ack, body, action, respond):
+                ack()
+                reply = issue_service.handle_action(
+                    action_id,
+                    str(action.get("value") or ""),
+                    channel_id=str((body.get("channel") or {}).get("id") or ""),
+                    user_id=str((body.get("user") or {}).get("id") or ""),
+                )
+                kwargs = {"text": reply.text, "response_type": reply.response_type}
+                if reply.blocks:
+                    kwargs["blocks"] = list(reply.blocks)
+                respond(**kwargs)
+
+            return handle_action
+
+        for action_id in (ACTION_ISSUE_CONFIRM, ACTION_ISSUE_CANCEL):
+            app.action(action_id)(make_issue_action_handler(action_id))
+
     return app
 
 
@@ -119,6 +153,12 @@ def serve() -> None:
     from slack_sdk import WebClient
 
     messenger = SlackMessenger(WebClient(token=tokens.slack_bot_token))
+    issue_service = IssueIntakeService(
+        config,
+        IssueStore(state_db),
+        github,
+        messenger,
+    )
     worktree = WorktreeManager(
         repo_root=Path.cwd(),
         worktrees_root=Path(state_db).parent / "worktrees",
@@ -161,11 +201,18 @@ def serve() -> None:
         worker=worker_monitor,
         credentials_probe=credential_presence,
     )
-    handler = CommandHandler(config, github, jobs=runner, health=health)
+    handler = CommandHandler(
+        config,
+        github,
+        jobs=runner,
+        health=health,
+        issue_intake=issue_service,
+    )
     app = build_app(
         handler,
         tokens.slack_bot_token,
         job_service=runner,
+        issue_service=issue_service,
     )
 
     from slack_bolt.adapter.socket_mode import SocketModeHandler

@@ -41,6 +41,10 @@ class FakeGitHub:
     pr_lookup_error: Exception | None = None
     ci_errors: dict[str, Exception] = field(default_factory=dict)
     review_errors: dict[int, Exception] = field(default_factory=dict)
+    create_issue_error: Exception | None = None
+    create_issue_save_then_error: Exception | None = None
+    find_issue_error: Exception | None = None
+    next_issue_number: int = 100
     calls: list[tuple[str, Any]] = field(default_factory=list)
 
     def list_open_pulls(self) -> list[Pull]:
@@ -76,6 +80,37 @@ class FakeGitHub:
             if issue.number == number:
                 return issue
         raise GitHubError.not_found(f"Issue #{number} not found.")
+
+    def create_issue(self, title: str, body: str) -> Issue:
+        self.calls.append(("create_issue", {"title": title, "body": body}))
+        if self.create_issue_error:
+            raise self.create_issue_error
+        number = self.next_issue_number
+        self.next_issue_number += 1
+        issue = Issue(
+            number=number,
+            title=title,
+            html_url=f"https://github.com/foosmoo/markets/issues/{number}",
+            labels=(),
+            assignees=(),
+            created_at=datetime(2026, 12, 21, 10, 30, tzinfo=timezone.utc),
+            body=body,
+            state="open",
+        )
+        self.issues.append(issue)
+        self.issue_details[number] = issue
+        if self.create_issue_save_then_error:
+            raise self.create_issue_save_then_error
+        return issue
+
+    def find_issue_by_marker(self, marker: str) -> Issue | None:
+        self.calls.append(("find_issue_by_marker", marker))
+        if self.find_issue_error:
+            raise self.find_issue_error
+        for issue in sorted(self.issues, key=lambda item: item.number, reverse=True):
+            if marker in issue.body:
+                return issue
+        return None
 
     def find_open_pr_for_branch(self, branch: str) -> str | None:
         self.calls.append(("find_open_pr_for_branch", branch))
@@ -195,6 +230,11 @@ class FakeWorktree:
 @dataclass
 class FakeMessenger:
     messages: list[dict[str, Any]] = field(default_factory=list)
+    updates: list[dict[str, Any]] = field(default_factory=list)
+    permalink_calls: list[tuple[str, str]] = field(default_factory=list)
+    post_error: Exception | None = None
+    update_error: Exception | None = None
+    permalink_error: Exception | None = None
     next_ts: int = 0
 
     def post(
@@ -205,6 +245,8 @@ class FakeMessenger:
         thread_ts: str | None = None,
         blocks: tuple[dict[str, Any], ...] | list[dict[str, Any]] | None = None,
     ) -> str:
+        if self.post_error:
+            raise self.post_error
         self.next_ts += 1
         ts = f"1700.{self.next_ts:04d}"
         self.messages.append(
@@ -217,6 +259,31 @@ class FakeMessenger:
             }
         )
         return ts
+
+    def update(
+        self,
+        channel_id: str,
+        ts: str,
+        text: str,
+        *,
+        blocks: tuple[dict[str, Any], ...] | list[dict[str, Any]] | None = None,
+    ) -> None:
+        if self.update_error:
+            raise self.update_error
+        self.updates.append(
+            {
+                "channel_id": channel_id,
+                "ts": ts,
+                "text": text,
+                "blocks": list(blocks) if blocks else None,
+            }
+        )
+
+    def permalink(self, channel_id: str, ts: str) -> str:
+        if self.permalink_error:
+            raise self.permalink_error
+        self.permalink_calls.append((channel_id, ts))
+        return f"https://slack.test/archives/{channel_id}/p{ts.replace('.', '')}"
 
 
 class Clock:
