@@ -25,7 +25,10 @@ jobs:
       - name: Install pip-audit
         run: python -m pip install pip-audit
       - name: Audit requirements.txt
-        # ecdsa is a transitive dependency of paradex-py (via its eth stack).
-        # PYSEC-2026-1325 has no fixed release, so it is ignored by exact ID
-        # rather than disabling the audit. Remove the ignore once a fix ships.
-        run: pip-audit -r requirements.txt --ignore-vuln PYSEC-2026-1325
+        # Ignore only CVEs with no fixed release, by exact ID. Remove each
+        # ignore once the vendor ships a fixed release.
+        # - ecdsa is a transitive dependency of paradex-py (via its eth stack).
+        #   PYSEC-2026-1325 has no fixed release.
+        # - pillow is a transitive dependency of matplotlib.
+        #   CVE-2026-137940 has no fixed release (pillow 13.0.0).
+        run: pip-audit -r requirements.txt --ignore-vuln PYSEC-2026-1325 --ignore-vuln CVE-2026-137940
