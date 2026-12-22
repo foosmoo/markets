@@ -64,7 +64,7 @@ removed once a fixed release ships.
 
 | ID | Evidence | Result |
 | --- | --- | --- |
-| audit-1 | Local `pip-audit -r requirements.txt --ignore-vuln PYSEC-2026-1325 --ignore-vuln CVE-2026-137940` reported "No known vulnerabilities found, 3 ignored". Actions run on the PR is pending. | pass (local) |
+| audit-1 | Local `pip-audit -r requirements.txt --ignore-vuln PYSEC-2026-1325 --ignore-vuln CVE-2026-137940` reported "No known vulnerabilities found, 3 ignored". Actions run 51160018621 on PR #100 passed. | pass |
 | audit-2 | Workflow review confirms exact IDs and comments name the package, source, and removal condition for both ignores. | pass |
 | suite-1 | `env -u CREDENTIALS_DIRECTORY make test` passed: paradex 382, tvc 90, slack_bot 84, ibp 13, rebalance_arb 29, risk 57. | pass |
 
