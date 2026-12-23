@@ -44,6 +44,15 @@ FUNDING_DATA_COLUMNS: tuple[str, ...] = (
     "INDEX",
     "PERIOD (H)",
 )
+TRADE_COLUMNS: tuple[str, ...] = (
+    "TIME",
+    "ID",
+    "MARKET",
+    "SIDE",
+    "PRICE",
+    "SIZE",
+    "TYPE",
+)
 
 
 def _cli() -> Any:
@@ -398,6 +407,51 @@ def cmd_funding_data(ctx: Context, args: argparse.Namespace) -> Output:
     )
 
 
+def cmd_trades(ctx: Context, args: argparse.Namespace) -> Output:
+    if args.limit <= 0:
+        raise ValueError("--limit must be a positive integer")
+    if args.days is not None and args.days <= 0:
+        raise ValueError("--days must be positive")
+    if args.start is not None and args.days is not None:
+        raise ValueError("--start and --days cannot be used together")
+
+    now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+    params: dict[str, Any] = {"market": args.market}
+    end_at = parse_time(args.end, now_ms) if args.end is not None else None
+    if args.start is not None:
+        start_at = parse_time(args.start, now_ms)
+        if end_at is not None and start_at >= end_at:
+            raise ValueError("--start must be earlier than --end")
+        params["start_at"] = start_at
+    elif args.days is not None:
+        anchor_end = end_at if end_at is not None else now_ms
+        params["start_at"] = anchor_end - int(args.days * 86_400_000)
+        end_at = anchor_end
+    if end_at is not None:
+        params["end_at"] = end_at
+
+    client = _cli().make_public_client(ctx.env, ctx.timeout)
+    results = _paginate(_api(client).fetch_trades, params, args.limit)
+    rows = [
+        (
+            fmt_ts(row.get("created_at")),
+            row.get("id", "-"),
+            row.get("market", args.market),
+            row.get("side", "-"),
+            fmt_num(row.get("price")),
+            fmt_num(row.get("size"), 6),
+            row.get("trade_type", "-"),
+        )
+        for row in results
+    ]
+    return Output(
+        data={"results": results},
+        headers=TRADE_COLUMNS,
+        rows=tuple(rows),
+        right=(4, 5),
+    )
+
+
 def register_market_parsers(
     subparsers: argparse._SubParsersAction,
     *,
@@ -423,6 +477,24 @@ def register_market_parsers(
         default=50,
     )
     funding_data.set_defaults(func=cmd_funding_data)
+
+    trades = subparsers.add_parser(
+        "trades",
+        help="show recent public trades for a market",
+    )
+    trades.add_argument("market", help="market symbol, e.g. BTC-USD-PERP")
+    add_time_range_arguments(trades)
+    trades.add_argument(
+        "--days",
+        type=float,
+        help="optional lookback in days when --start is omitted",
+    )
+    add_limit_argument(
+        trades,
+        "number of trades to fetch (default: %(default)s)",
+        default=50,
+    )
+    trades.set_defaults(func=cmd_trades)
 
 
 def cmd_system(ctx: Context, args: argparse.Namespace) -> Output:
@@ -456,6 +528,7 @@ __all__ = [
     "FUNDING_DATA_COLUMNS",
     "KLINE_COLUMNS",
     "RESOLUTIONS",
+    "TRADE_COLUMNS",
     "cmd_bbo",
     "cmd_funding_data",
     "cmd_klines",
@@ -465,5 +538,6 @@ __all__ = [
     "cmd_orderbook",
     "cmd_summary",
     "cmd_system",
+    "cmd_trades",
     "register_market_parsers",
 ]

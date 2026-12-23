@@ -40,7 +40,7 @@ endef
 
 .PHONY: help help-commands test coverage coverage-html e2e run cli auth auth-check auth-set auth-migrate \
         subkeys subkey-list subkey-show subkey-create subkey-rename subkey-cidrs subkey-revoke subkey-use \
-        markets summary bbo orderbook klines funding-data system \
+        markets summary bbo orderbook klines funding-data trades system \
         account balances positions orders fills funding transfers options option \
         order-plan order-place order-modify order-show order-cancel order-cancel-all \
         deposit-check deposit-plan deposit-page deposit-status deposit-watch
@@ -74,6 +74,7 @@ help:
 	@echo "  orderbook MARKET=SYM [DEPTH=N]"
 	@echo "  klines MARKET=SYM [RESOLUTION=60] [DAYS=7]"
 	@echo "  funding-data MARKET=SYM [DAYS=7] [LIMIT=N]"
+	@echo "  trades MARKET=SYM [DAYS=N] [LIMIT=N]"
 	@echo "  system [CONFIG=1]"
 	@echo "  account | balances"
 	@echo "  positions [MARKET=SYM] [ALL=1] | orders [MARKET=SYM] [HISTORY=1] [CLIENT_ID=...] [STATUS=...]"
@@ -177,6 +178,10 @@ klines:
 funding-data:
 	@test -n "$(MARKET)" || { echo 'usage: make funding-data MARKET=SYM [DAYS=7] [LIMIT=N]'; exit 1; }
 	$(call run,$(CLI) funding-data $(MARKET)$(if $(DAYS), --days $(DAYS))$(if $(LIMIT), --limit $(LIMIT)))
+
+trades:
+	@test -n "$(MARKET)" || { echo 'usage: make trades MARKET=SYM [DAYS=N] [LIMIT=N]'; exit 1; }
+	$(call run,$(CLI) trades $(MARKET)$(if $(DAYS), --days $(DAYS))$(if $(LIMIT), --limit $(LIMIT)))
 
 system:
 	$(call run,$(CLI) system$(if $(CONFIG), --config))

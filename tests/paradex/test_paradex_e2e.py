@@ -63,6 +63,28 @@ def test_funding_data_on_testnet(capsys):
     assert len(payload["results"]) <= 5
 
 
+def test_trades_on_testnet(capsys):
+    """tr-5: live read-only public trades query against Paradex testnet."""
+    assert (
+        cli.main(
+            [
+                "--env",
+                "testnet",
+                "--json",
+                "trades",
+                MARKET,
+                "--limit",
+                "5",
+            ]
+        )
+        == 0
+    )
+    payload = json.loads(capsys.readouterr().out)
+    assert "results" in payload
+    assert isinstance(payload["results"], list)
+    assert len(payload["results"]) <= 5
+
+
 def test_place_and_cancel_a_resting_order_on_testnet():
     """e2e-1: a real resting order is placed, found, cancelled, and confirmed gone."""
     api = _live_api()

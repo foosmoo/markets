@@ -69,6 +69,7 @@ from paradex.cmd_markets import (
     cmd_orderbook,
     cmd_summary,
     cmd_system,
+    cmd_trades as cmd_trades,
     register_market_parsers,
 )
 from paradex.cmd_orders import (
