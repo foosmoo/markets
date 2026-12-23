@@ -129,6 +129,15 @@ def test_make_funding_data_wrapper():
     assert "funding-data" in make_echo("help-commands")
 
 
+def test_make_trades_wrapper():
+    """tr-4: trades Make target echoes the CLI invocation and flags."""
+    printed = make_echo("trades", MARKET="BTC-USD-PERP", DAYS="2", LIMIT="25")
+    assert "trades BTC-USD-PERP" in printed
+    assert "--days 2" in printed
+    assert "--limit 25" in printed
+    assert "trades" in make_echo("help-commands")
+
+
 def test_root_aggregates_the_project_targets():
     """The root Makefile delegates rather than including the project file."""
     printed = make_echo("test", project=HERE)
