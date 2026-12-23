@@ -377,6 +377,7 @@ def test_auth_keys_docs_have_no_em_dashes():
     for rel in (
         "docs/specs/paradex/auth-keys.md",
         "docs/paradex/key-management.md",
+        "docs/runbooks/paradex-e2e.md",
         "src/paradex/README.md",
     ):
         text = (ROOT / rel).read_text(encoding="utf-8")

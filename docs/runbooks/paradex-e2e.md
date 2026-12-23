@@ -77,6 +77,8 @@ make -C src/paradex summary MARKET=BTC-USD-PERP
 make -C src/paradex bbo MARKET=BTC-USD-PERP
 make -C src/paradex orderbook MARKET=BTC-USD-PERP DEPTH=5
 make -C src/paradex klines MARKET=BTC-USD-PERP RESOLUTION=60 DAYS=1
+make -C src/paradex funding-data MARKET=BTC-USD-PERP DAYS=1 LIMIT=5
+make -C src/paradex trades MARKET=BTC-USD-PERP LIMIT=5
 make -C src/paradex options UNDERLYING=BTC MAX_DTE=30 LIMIT=5
 make -C src/paradex option SYMBOL=BTC-USD-26DEC26-100000-C
 make -C src/paradex account
@@ -123,6 +125,8 @@ Create and verify a scoped **subkey** (a trade-only Starknet L2 key without with
 make -C src/paradex subkey-create NAME=testnet-cli PRESERVE_SIGNER=1
 make -C src/paradex auth-check
 make -C src/paradex subkeys
+make -C src/paradex auth-keys
+make -C src/paradex auth-keys WITH_REVOKED=1
 make -C src/paradex subkey-show PUBKEY=0xSUBKEY_PUBKEY
 make -C src/paradex subkey-rename PUBKEY=0xSUBKEY_PUBKEY NAME=testnet-trading
 make -C src/paradex subkey-use MAIN=1
@@ -130,6 +134,8 @@ make -C src/paradex subkey-use PUBKEY=0xSUBKEY_PUBKEY
 ```
 
 Substitute the `public_key` printed by `subkey-create` into `PUBKEY=0x...`. Pass `PRESERVE_SIGNER=1` here because `auth subkey create` activates the subkey and scrubs the main key by default, whereas server-side subkey updates and Section 8 require the main signer. Outside this runbook, run `.venv/bin/paradex --env testnet auth clear signer` once you no longer need the main signer in the OS keyring.
+
+`auth-keys` audits both Starknet subkeys and REST API tokens or long-lived JWTs (metadata only, never printing raw token secrets) and works even when the active local key is a trade-only subkey. Revoking a REST token removes it server-side from `GET account/tokens` immediately, whereas `WITH_REVOKED=1` retains revoked subkeys and surfaces any unrevoked expired tokens.
 
 ## 6. Order Lifecycle and Ledger Checks
 
@@ -190,12 +196,12 @@ Run the opt-in live tests for `paradex` (this avoids touching other monorepo ser
 ```bash
 make -C src/paradex e2e
 make -C src/paradex orders
-make -C src/paradex subkeys
+make -C src/paradex auth-keys
 # Optional: revoke the runbook subkey when finished (reverts local active key to main).
 make -C src/paradex subkey-revoke PUBKEY=0xSUBKEY_PUBKEY
 ```
 
-`make -C src/paradex e2e` executes the 9 testnet live checks (public market data, account, bridge preflight, resting order place/cancel, subkey lifecycle, `POST_ONLY` partial `order modify` with `client_id` and history, and notional sizing).
+`make -C src/paradex e2e` executes the 12 default testnet live checks (public system, markets, options, historical `funding-data`, recent `trades`, account, bridge preflight, `auth keys` audit, resting order place/cancel, subkey lifecycle, `POST_ONLY` partial `order modify` with `client_id` and history, and notional sizing; a 13th IOC fill check remains opt-in).
 
 ## Recovery Notes
 
