@@ -35,6 +35,7 @@ from paradex.cmd_auth import (
     cmd_auth_status,
 )
 from paradex.cmd_subkeys import (
+    cmd_auth_keys as cmd_auth_keys,
     cmd_auth_subkey_cidrs as cmd_auth_subkey_cidrs,
     cmd_auth_subkey_create as cmd_auth_subkey_create,
     cmd_auth_subkey_list as cmd_auth_subkey_list,

@@ -57,6 +57,7 @@ def test_extracted_modules_import_independently():
         "cmd_auth_subkey_cidrs",
         "cmd_auth_subkey_revoke",
         "cmd_auth_subkey_use",
+        "cmd_auth_keys",
     ):
         assert hasattr(cmd_subkeys, attr)
     for attr in (
@@ -157,6 +158,7 @@ def test_cli_facade_reexports_all_command_and_helper_symbols():
         "cmd_auth_subkey_cidrs",
         "cmd_auth_subkey_revoke",
         "cmd_auth_subkey_use",
+        "cmd_auth_keys",
         "cmd_markets",
         "cmd_summary",
         "cmd_bbo",

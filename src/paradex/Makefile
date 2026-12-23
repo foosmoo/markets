@@ -38,7 +38,7 @@ define run
 	@$(1)
 endef
 
-.PHONY: help help-commands test coverage coverage-html e2e run cli auth auth-check auth-set auth-migrate \
+.PHONY: help help-commands test coverage coverage-html e2e run cli auth auth-check auth-set auth-migrate auth-keys \
         subkeys subkey-list subkey-show subkey-create subkey-rename subkey-cidrs subkey-revoke subkey-use \
         markets summary bbo orderbook klines funding-data trades system \
         account balances positions orders fills funding transfers options option \
@@ -61,6 +61,7 @@ help:
 	@echo "  auth | auth-check                              credentials, optionally verified"
 	@echo "  auth-set L2=0x... [L1=0x...] [SUBKEY=1] [CHECK=1]"
 	@echo "  auth-migrate [DRY_RUN=1]                       upgrade a v1 or v2 store to OS keyring (v3)"
+	@echo "  auth-keys [KIND=all|subkey|jwt|api_key] [WITH_REVOKED=1]  audit subkeys and API tokens"
 	@echo "  subkeys [WITH_REVOKED=1]                       list registered subkeys"
 	@echo "  subkey-show PUBKEY=0x...                       show one subkey"
 	@echo "  subkey-create NAME=label [CIDR=...] [NO_USE=1] [PRESERVE_SIGNER=1] [ALLOW_MAINNET=1]"
@@ -127,6 +128,9 @@ auth-set:
 
 auth-migrate:
 	$(call run,$(CLI) auth migrate$(if $(DRY_RUN), --dry-run))
+
+auth-keys:
+	$(call run,$(CLI) auth keys$(if $(KIND), --kind $(KIND))$(if $(WITH_REVOKED), --with-revoked))
 
 subkeys:
 	$(call run,$(CLI) auth subkey list$(if $(WITH_REVOKED), --with-revoked))

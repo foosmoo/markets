@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import argparse
+from datetime import datetime, timezone
 from typing import Any, Callable
+
+import httpx
 
 from paradex.client import key_kind
 from paradex.cmd_auth import _load_credential
@@ -27,11 +30,37 @@ from paradex.formatting import (
     _api,
     fmt_ts,
     format_key_values,
+    format_table,
 )
 from paradex.subkeys import (
     build_create_subkey_payload,
     generate_subkey_pair,
     validate_cidrs,
+)
+
+
+AUTH_KEY_KINDS: tuple[str, ...] = ("all", "subkey", "jwt", "api_key")
+SUBKEY_AUDIT_FIELDS: tuple[str, ...] = (
+    "account_id",
+    "allowed_cidrs",
+    "created_at",
+    "id",
+    "name",
+    "public_key",
+    "revoked_at",
+    "state",
+    "updated_at",
+)
+TOKEN_AUDIT_FIELDS: tuple[str, ...] = (
+    "allowed_cidrs",
+    "created_at",
+    "expiry_at",
+    "kind",
+    "last_updated_at",
+    "lookup_id",
+    "name",
+    "revoked_at",
+    "token_id",
 )
 
 
@@ -41,21 +70,30 @@ def _cli() -> Any:
     return cli
 
 
-def _fmt_subkey_ts(value: Any) -> str:
+def _now_ms() -> int:
+    return int(datetime.now(timezone.utc).timestamp() * 1000)
+
+
+def _ts_to_ms(value: Any) -> int | None:
     if value in (None, "", 0, "0"):
-        return "-"
+        return None
     try:
         raw = int(value)
     except TypeError, ValueError:
-        return str(value)
+        return None
     if raw <= 0:
-        return "-"
+        return None
     if raw >= 10**15:
-        ms = raw // 1_000_000
-    elif raw >= 10**11:
-        ms = raw
-    else:
-        ms = raw * 1_000
+        return raw // 1_000_000
+    if raw >= 10**11:
+        return raw
+    return raw * 1_000
+
+
+def _fmt_subkey_ts(value: Any) -> str:
+    ms = _ts_to_ms(value)
+    if ms is None:
+        return "-" if value in (None, "", 0, "0") else str(value)
     return fmt_ts(ms)
 
 
@@ -296,12 +334,184 @@ def cmd_auth_subkey_use(ctx: Context, args: argparse.Namespace) -> Output:
     )
 
 
+def _token_status(item: dict[str, Any], now_ms: int) -> str:
+    revoked_ms = _ts_to_ms(item.get("revoked_at"))
+    if revoked_ms is not None and revoked_ms > 0:
+        return "revoked"
+    expiry_ms = _ts_to_ms(item.get("expiry_at"))
+    if expiry_ms is not None and expiry_ms <= now_ms:
+        return "expired"
+    return "active"
+
+
+def _subkey_is_revoked(item: dict[str, Any]) -> bool:
+    revoked_ms = _ts_to_ms(item.get("revoked_at"))
+    if revoked_ms is not None and revoked_ms > 0:
+        return True
+    return str(item.get("state") or "").strip().lower() == "revoked"
+
+
+def cmd_auth_keys(ctx: Context, args: argparse.Namespace) -> Output:
+    credential = _load_credential(ctx)
+    client = _cli().make_authenticated_client(ctx.env, credential, ctx.timeout)
+    api = _api(client)
+    kind = getattr(args, "kind", "all") or "all"
+    with_revoked = bool(getattr(args, "with_revoked", False))
+    local_active = credential.subkey_public_key
+    now_ms = _now_ms()
+
+    errors: dict[str, str] = {}
+    subkeys_out: list[dict[str, Any]] | None = None
+    tokens_out: list[dict[str, Any]] | None = None
+
+    lines = [
+        f"environment    {ctx.env}   (kind={kind}, with_revoked={'yes' if with_revoked else 'no'})"
+    ]
+
+    if kind in ("all", "subkey"):
+        lines.append("")
+        lines.append("Subkeys:")
+        try:
+            subkey_params = {"with_revoked": "true"} if with_revoked else None
+            raw_subkeys = list(
+                (api.fetch_subkeys(subkey_params) or {}).get("results") or []
+            )
+            projected_subkeys: list[dict[str, Any]] = []
+            subkey_rows: list[tuple[Any, ...]] = []
+            for item in raw_subkeys:
+                if not with_revoked and _subkey_is_revoked(item):
+                    continue
+                entry = {k: item[k] for k in SUBKEY_AUDIT_FIELDS if k in item}
+                pk_norm = _safe_canonical_pk(entry.get("public_key"))
+                is_active_local = bool(local_active and pk_norm == local_active)
+                entry["active_local"] = is_active_local
+                projected_subkeys.append(entry)
+                cidrs = entry.get("allowed_cidrs") or []
+                subkey_rows.append(
+                    (
+                        entry.get("name", "-"),
+                        entry.get("public_key", "-"),
+                        entry.get("state", "-"),
+                        "yes" if is_active_local else "-",
+                        ", ".join(cidrs) if cidrs else "-",
+                        _fmt_subkey_ts(entry.get("created_at")),
+                        _fmt_subkey_ts(entry.get("revoked_at")),
+                    )
+                )
+            subkeys_out = projected_subkeys
+            if subkey_rows:
+                lines.append(
+                    format_table(
+                        (
+                            "NAME",
+                            "PUBLIC KEY",
+                            "STATE",
+                            "ACTIVE",
+                            "ALLOWED CIDRS",
+                            "CREATED",
+                            "REVOKED",
+                        ),
+                        subkey_rows,
+                    )
+                )
+            else:
+                lines.append("  (none)")
+        except (CredentialError, ValueError, httpx.HTTPError, OSError) as exc:
+            errors["subkeys"] = str(exc)
+            lines.append(f"  ERROR: {exc}")
+
+    if kind in ("all", "jwt", "api_key"):
+        lines.append("")
+        lines.append("API Tokens / JWTs:")
+        try:
+            token_params = {"kind": kind} if kind in ("jwt", "api_key") else None
+            raw_tokens = list(
+                (api.fetch_tokens(token_params) or {}).get("results") or []
+            )
+            projected_tokens: list[dict[str, Any]] = []
+            token_rows: list[tuple[Any, ...]] = []
+            for item in raw_tokens:
+                status = _token_status(item, now_ms)
+                if not with_revoked and status != "active":
+                    continue
+                entry = {k: item[k] for k in TOKEN_AUDIT_FIELDS if k in item}
+                entry["status"] = status
+                projected_tokens.append(entry)
+                cidrs = entry.get("allowed_cidrs") or []
+                identifier = entry.get("lookup_id") or entry.get("token_id") or "-"
+                token_rows.append(
+                    (
+                        entry.get("name", "-"),
+                        entry.get("kind", "-"),
+                        identifier,
+                        status,
+                        ", ".join(cidrs) if cidrs else "-",
+                        _fmt_subkey_ts(entry.get("created_at")),
+                        _fmt_subkey_ts(entry.get("expiry_at")),
+                        _fmt_subkey_ts(entry.get("revoked_at")),
+                    )
+                )
+            tokens_out = projected_tokens
+            if token_rows:
+                lines.append(
+                    format_table(
+                        (
+                            "NAME",
+                            "KIND",
+                            "ID",
+                            "STATUS",
+                            "ALLOWED CIDRS",
+                            "CREATED",
+                            "EXPIRES",
+                            "REVOKED",
+                        ),
+                        token_rows,
+                    )
+                )
+            else:
+                lines.append("  (none)")
+        except (CredentialError, ValueError, httpx.HTTPError, OSError) as exc:
+            errors["tokens"] = str(exc)
+            lines.append(f"  ERROR: {exc}")
+
+    return Output(
+        data={
+            "environment": ctx.env,
+            "kind": kind,
+            "with_revoked": with_revoked,
+            "subkey_public_key": local_active,
+            "subkeys": subkeys_out,
+            "tokens": tokens_out,
+            "errors": errors,
+        },
+        message="\n".join(lines),
+        exit_code=1 if errors else 0,
+    )
+
+
 def register_subkey_parsers(
     auth_sub: argparse._SubParsersAction,
     *,
     add_write_arguments: Callable[[argparse.ArgumentParser], None],
 ) -> None:
-    """Register `auth subkey ...` subcommands onto the auth parser."""
+    """Register `auth subkey ...` and `auth keys` subcommands onto the auth parser."""
+    auth_keys = auth_sub.add_parser(
+        "keys",
+        help="audit registered subkeys and REST API tokens / JWTs (metadata only)",
+    )
+    auth_keys.add_argument(
+        "--kind",
+        choices=AUTH_KEY_KINDS,
+        default="all",
+        help="credential kind to audit (default: %(default)s)",
+    )
+    auth_keys.add_argument(
+        "--with-revoked",
+        action="store_true",
+        help="include revoked subkeys and revoked or expired API tokens",
+    )
+    auth_keys.set_defaults(func=cmd_auth_keys)
+
     subkey = auth_sub.add_parser(
         "subkey", help="manage trade-scoped Paradex subkeys (keyring-backed)"
     )
@@ -397,6 +607,8 @@ def register_subkey_parsers(
 
 
 __all__ = [
+    "AUTH_KEY_KINDS",
+    "cmd_auth_keys",
     "cmd_auth_subkey_cidrs",
     "cmd_auth_subkey_create",
     "cmd_auth_subkey_list",
