@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 from datetime import datetime, timezone
-from typing import Any, Sequence
+from typing import Any, Callable, Sequence
 
 from paradex.client import market_book_target
 from paradex.credentials import DEFAULT_ENV
@@ -13,6 +13,7 @@ from paradex.formatting import (
     Output,
     _api,
     _filter_csv,
+    _paginate,
     _sort_by,
     fmt_num,
     fmt_pct,
@@ -34,6 +35,15 @@ from paradex.options import (
 
 RESOLUTIONS: tuple[int, ...] = (1, 3, 5, 15, 30, 60)
 KLINE_COLUMNS: tuple[str, ...] = ("TIME", "OPEN", "HIGH", "LOW", "CLOSE", "VOLUME")
+FUNDING_DATA_COLUMNS: tuple[str, ...] = (
+    "TIME",
+    "MARKET",
+    "RATE",
+    "RATE 8H",
+    "PREMIUM",
+    "INDEX",
+    "PERIOD (H)",
+)
 
 
 def _cli() -> Any:
@@ -350,6 +360,71 @@ def cmd_klines(ctx: Context, args: argparse.Namespace) -> Output:
     )
 
 
+def cmd_funding_data(ctx: Context, args: argparse.Namespace) -> Output:
+    if args.limit <= 0:
+        raise ValueError("--limit must be a positive integer")
+    if args.days <= 0:
+        raise ValueError("--days must be positive")
+    now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+    end_at = parse_time(args.end, now_ms)
+    start_at = parse_time(args.start, end_at - int(args.days * 86_400_000))
+    if start_at >= end_at:
+        raise ValueError("--start must be earlier than --end")
+
+    client = _cli().make_public_client(ctx.env, ctx.timeout)
+    params: dict[str, Any] = {
+        "market": args.market,
+        "start_at": start_at,
+        "end_at": end_at,
+    }
+    results = _paginate(_api(client).fetch_funding_data, params, args.limit)
+    rows = [
+        (
+            fmt_ts(row.get("created_at")),
+            row.get("market", args.market),
+            fmt_pct(row.get("funding_rate"), 4),
+            fmt_pct(row.get("funding_rate_8h"), 4),
+            fmt_num(row.get("funding_premium"), 6),
+            fmt_num(row.get("funding_index"), 4),
+            fmt_num(row.get("funding_period_hours"), 2),
+        )
+        for row in results
+    ]
+    return Output(
+        data={"results": results},
+        headers=FUNDING_DATA_COLUMNS,
+        rows=tuple(rows),
+        right=(2, 3, 4, 5, 6),
+    )
+
+
+def register_market_parsers(
+    subparsers: argparse._SubParsersAction,
+    *,
+    add_limit_argument: Callable[..., None],
+    add_time_range_arguments: Callable[[argparse.ArgumentParser], None],
+) -> None:
+    """Register public market-data parsers added after the initial CLI split."""
+    funding_data = subparsers.add_parser(
+        "funding-data",
+        help="show historical public funding rates for a market",
+    )
+    funding_data.add_argument("market", help="market symbol, e.g. BTC-USD-PERP")
+    add_time_range_arguments(funding_data)
+    funding_data.add_argument(
+        "--days",
+        type=float,
+        default=7,
+        help="lookback when --start is omitted (default: %(default)s)",
+    )
+    add_limit_argument(
+        funding_data,
+        "number of funding rate rows to fetch (default: %(default)s)",
+        default=50,
+    )
+    funding_data.set_defaults(func=cmd_funding_data)
+
+
 def cmd_system(ctx: Context, args: argparse.Namespace) -> Output:
     client = _cli().make_public_client(ctx.env, ctx.timeout)
     state = _api(client).fetch_system_state()
@@ -378,9 +453,11 @@ def cmd_system(ctx: Context, args: argparse.Namespace) -> Output:
 
 
 __all__ = [
+    "FUNDING_DATA_COLUMNS",
     "KLINE_COLUMNS",
     "RESOLUTIONS",
     "cmd_bbo",
+    "cmd_funding_data",
     "cmd_klines",
     "cmd_markets",
     "cmd_options_list",
@@ -388,4 +465,5 @@ __all__ = [
     "cmd_orderbook",
     "cmd_summary",
     "cmd_system",
+    "register_market_parsers",
 ]

@@ -120,6 +120,15 @@ def test_make_subkey_wrappers_echo_commands_and_guard_flags():
     assert "deposit check --asset eth" in make_echo("deposit-check", ASSET="eth")
 
 
+def test_make_funding_data_wrapper():
+    """fd-4: funding-data Make target echoes the CLI invocation and flags."""
+    printed = make_echo("funding-data", MARKET="BTC-USD-PERP", DAYS="3", LIMIT="25")
+    assert "funding-data BTC-USD-PERP" in printed
+    assert "--days 3" in printed
+    assert "--limit 25" in printed
+    assert "funding-data" in make_echo("help-commands")
+
+
 def test_root_aggregates_the_project_targets():
     """The root Makefile delegates rather than including the project file."""
     printed = make_echo("test", project=HERE)

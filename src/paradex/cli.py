@@ -61,6 +61,7 @@ from paradex.cmd_deposit import (
 from paradex.cmd_markets import (
     RESOLUTIONS,
     cmd_bbo,
+    cmd_funding_data as cmd_funding_data,
     cmd_klines,
     cmd_markets,
     cmd_options_list,
@@ -68,6 +69,7 @@ from paradex.cmd_markets import (
     cmd_orderbook,
     cmd_summary,
     cmd_system,
+    register_market_parsers,
 )
 from paradex.cmd_orders import (
     cmd_account,
@@ -511,6 +513,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="lookback when --start is omitted (default: %(default)s)",
     )
     klines.set_defaults(func=cmd_klines)
+
+    register_market_parsers(
+        subparsers,
+        add_limit_argument=_add_limit_argument,
+        add_time_range_arguments=_add_time_range_arguments,
+    )
 
     account = subparsers.add_parser(
         "account", help="show the account summary (requires credentials)"

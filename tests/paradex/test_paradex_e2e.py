@@ -39,6 +39,30 @@ def _live_api():
     return client.api_client
 
 
+def test_funding_data_on_testnet(capsys):
+    """fd-5: live read-only public funding-data query against Paradex testnet."""
+    assert (
+        cli.main(
+            [
+                "--env",
+                "testnet",
+                "--json",
+                "funding-data",
+                MARKET,
+                "--days",
+                "1",
+                "--limit",
+                "5",
+            ]
+        )
+        == 0
+    )
+    payload = json.loads(capsys.readouterr().out)
+    assert "results" in payload
+    assert isinstance(payload["results"], list)
+    assert len(payload["results"]) <= 5
+
+
 def test_place_and_cancel_a_resting_order_on_testnet():
     """e2e-1: a real resting order is placed, found, cancelled, and confirmed gone."""
     api = _live_api()
