@@ -108,6 +108,7 @@ Writes refuse to run against mainnet unless `--allow-mainnet` is passed. Testnet
 | `bbo MARKET` | Show best bid and offer |
 | `orderbook MARKET [--depth N]` | Show an order-book snapshot |
 | `klines MARKET [--resolution 1,3,5,15,30,60] [--start ...] [--end ...] [--days N]` | Show OHLCV candles (ISO 8601 or unix milliseconds) |
+| `funding-data MARKET [--start ...] [--end ...] [--days N] [--limit N]` | Show public historical funding rates (default 7 days, limit 50) |
 | `account` | Show margin, collateral, and account value |
 | `balances` | List token balances |
 | `positions [--market M] [--all]` | List open positions (include closed with `--all`) |
