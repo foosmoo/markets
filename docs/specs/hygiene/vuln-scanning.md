@@ -18,7 +18,8 @@ full history.
 **In scope**
 
 - `.github/workflows/audit.yml`: pip-audit on PRs, pushes to `develop`/`main`,
-  and a daily schedule; keeps the `ecdsa` / `PYSEC-2026-1325` ignore.
+  and a daily schedule; ignores the no-fix `ecdsa` / `PYSEC-2026-1325` and
+  `pillow` / `CVE-2026-137940` findings by exact ID.
 - `.github/workflows/ci.yml`: add `bandit` (SAST, medium+) and `gitleaks`
   (secrets, full history) jobs.
 - `pyproject.toml`: `[tool.bandit]`.
@@ -47,7 +48,7 @@ full history.
 | --- | --- | --- | --- | --- |
 | audit-1 | Given a PR/push, `pip-audit -r requirements.txt` runs and fails on a fixable vuln | X | Actions run | pending |
 | audit-2 | Given the daily schedule, the audit runs without a commit | X | Actions run | pending |
-| audit-3 | Given `PYSEC-2026-1325`, the audit does not fail on it | X | local `pip-audit` | pending |
+| audit-3 | Given `PYSEC-2026-1325` and `CVE-2026-137940` (no fixed releases), the audit does not fail on them | X | local `pip-audit` | pending |
 | bandit-1 | Given the repo, `bandit -c pyproject.toml -r src -ll` passes (no medium/high) | X | local + Actions | pending |
 | gitleaks-1 | Given the repo and its history, `gitleaks git` reports no findings | X | local + Actions | pending |
 | gitleaks-2 | Given a real secret in a commit, gitleaks fails the job | X | allowlist check | pending |
@@ -77,7 +78,7 @@ full history.
 | --- | --- | --- |
 | audit-1 | Local `pip-audit -r requirements.txt` clean; Actions run on this PR | pass (local) / pending run |
 | audit-2 | Daily `schedule` configured in `audit.yml` | pending first run |
-| audit-3 | `pip-audit ... --ignore-vuln PYSEC-2026-1325` → "No known vulnerabilities found, 2 ignored" | pass |
+| audit-3 | `pip-audit -r requirements.txt --ignore-vuln PYSEC-2026-1325 --ignore-vuln CVE-2026-137940` → "No known vulnerabilities found" | pass |
 | bandit-1 | `bandit -c pyproject.toml -r src -ll` → 0 medium / 0 high | pass |
 | gitleaks-1 | `gitleaks dir` and `gitleaks git` → "no leaks found" | pass |
 | gitleaks-2 | Allowlists scoped to `test_.*\.py` and quoted field-name literals; the rest of tree/history is still scanned | pass |
@@ -93,4 +94,5 @@ full history.
   `requirements.txt` transitively ("resolution aborted after too many
   iterations"). Without `--no-resolve` it silently reports nothing; with it, it
   only sees direct deps. pip-audit resolves via pip and correctly flags the
-  transitive `ecdsa`.
+  transitive `ecdsa` and `pillow`. Both no-fix findings are ignored by exact ID;
+  see `pip-audit-no-fix-ignores.md`.
