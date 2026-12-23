@@ -129,6 +129,43 @@ def test_place_and_cancel_a_resting_order_on_testnet():
     assert order_id not in open_ids
 
 
+def test_auth_keys_on_testnet(tmp_path, capsys):
+    """ak-5: live read-only auth keys audit against Paradex testnet."""
+    real_path = creds.default_credentials_path()
+    tmp_creds = tmp_path / "credentials.json"
+    shutil.copy2(real_path, tmp_creds)
+
+    # Ensure we authenticate with the stored main signer when available so both
+    # subkeys and account/tokens endpoints are exercised cleanly on testnet.
+    try:
+        creds.use_subkey(tmp_creds, "testnet", use_main=True)
+    except creds.CredentialError:
+        pass
+
+    exit_code = cli.main(
+        [
+            "--env",
+            "testnet",
+            "--credentials",
+            str(tmp_creds),
+            "--json",
+            "auth",
+            "keys",
+        ]
+    )
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["environment"] == "testnet"
+    assert isinstance(payload["errors"], dict)
+    if exit_code == 0:
+        assert isinstance(payload["subkeys"], list)
+        assert isinstance(payload["tokens"], list)
+    else:
+        # If the stored testnet key is a trade-only subkey and account/tokens
+        # rejects subkeys, partial failure must still return subkeys cleanly.
+        assert isinstance(payload["subkeys"], list)
+        assert "tokens" in payload["errors"]
+
+
 def test_subkey_lifecycle_on_testnet(tmp_path, capsys):
     """e2e-1: create, inspect, authenticate via ParadexSubkey, and revoke a testnet subkey."""
     real_path = creds.default_credentials_path()

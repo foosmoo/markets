@@ -91,6 +91,11 @@ def test_make_subkey_wrappers_echo_commands_and_guard_flags():
         assert target in printed
 
     assert "auth subkey list --with-revoked" in make_echo("subkeys", WITH_REVOKED="1")
+    assert "auth keys" in make_echo("auth-keys")
+    assert "auth keys --kind jwt --with-revoked" in make_echo(
+        "auth-keys", KIND="jwt", WITH_REVOKED="1"
+    )
+    assert "auth-keys" in printed
 
     with_guard = make_echo(
         "subkey-create",

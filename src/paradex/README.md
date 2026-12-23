@@ -96,6 +96,7 @@ Writes refuse to run against mainnet unless `--allow-mainnet` is passed. Testnet
 | `auth status [--check]` | Show stored addresses, active key type, masked key, storage backend, and file mode |
 | `auth clear (signer [--force] \| env \| all)` | Remove only the main signer, one environment, or the credential file and all keyring secrets |
 | `auth migrate [--dry-run]` | Upgrade a version 1 or version 2 file to version 3 and OS keyring storage |
+| `auth keys [--kind all\|subkey\|jwt\|api_key] [--with-revoked]` | Audit registered subkeys and REST API tokens or JWTs (metadata only) |
 | `auth subkey list [--with-revoked]` | List registered subkeys and mark the locally active key |
 | `auth subkey show PUBKEY` | Show status, timestamps, and IP allowlist for one subkey |
 | `auth subkey create --name N [--cidr C] [--no-use] [--preserve-signer] [--allow-mainnet]` | Generate, register, activate a trade-only subkey, and scrub the main signer by default |

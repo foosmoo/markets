@@ -108,6 +108,13 @@ Check active key type and whether the main signer is stored (prints masked keys 
 .venv/bin/paradex --env mainnet auth status
 ```
 
+Audit all remote credentials registered on your Paradex account (both Starknet subkeys and REST API tokens or long-lived JWTs, printing metadata, expiry, status, and IP allowlists without raw secrets):
+
+```bash
+.venv/bin/paradex --env testnet auth keys
+.venv/bin/paradex --env mainnet auth keys --with-revoked
+```
+
 Inspect entries with OS tools when needed:
 
 - Linux (Secret Service): install libsecret-tools and run `secret-tool search --all service markets.paradex` (warning: older versions print the secret field too). Use `secret-tool clear service markets.paradex username "testnet:0x<YOUR_L2_ADDRESS>"` to delete one entry. The seahorse GUI provides visual inspection.
