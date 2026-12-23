@@ -12,8 +12,10 @@ class StubHandler:
     def __init__(self) -> None:
         self.calls = []
 
-    def handle(self, text: str, *, channel_id: str, user_id: str) -> Reply:
-        self.calls.append((text, channel_id, user_id))
+    def handle(
+        self, text: str, *, channel_id: str, user_id: str, trigger_id: str = ""
+    ) -> Reply:
+        self.calls.append((text, channel_id, user_id, trigger_id))
         return Reply("ok", "ephemeral")
 
 
@@ -39,13 +41,18 @@ def test_app_wiring() -> None:
     events = []
     callback(
         ack=lambda: events.append("ack"),
-        command={"text": "prs", "channel_id": "C1", "user_id": "U1"},
+        command={
+            "text": "prs",
+            "channel_id": "C1",
+            "user_id": "U1",
+            "trigger_id": "T1",
+        },
         respond=lambda **kwargs: events.append(("respond", kwargs)),
     )
 
     assert events[0] == "ack"
     assert events[1] == ("respond", {"text": "ok", "response_type": "ephemeral"})
-    assert handler.calls == [("prs", "C1", "U1")]
+    assert handler.calls == [("prs", "C1", "U1", "T1")]
 
 
 class FakeActionApp:
@@ -103,20 +110,40 @@ class StubJobService:
         self.messages.append((channel_id, thread_ts, user_id, text))
 
 
+class StubIssueService:
+    def __init__(self) -> None:
+        self.actions = []
+
+    def handle_action(
+        self,
+        action_id: str,
+        value: str,
+        *,
+        channel_id: str,
+        user_id: str,
+    ) -> Reply:
+        self.actions.append((action_id, value, channel_id, user_id))
+        return Reply("issue action ok", "ephemeral")
+
+
 def test_app_action_and_message_wiring() -> None:
     handler = StubHandler()
     jobs = StubJobService()
+    issues = StubIssueService()
     app = build_app(
         handler,
         "xoxb-test",
         app_factory=FakeActionApp,
         job_service=jobs,
+        issue_service=issues,
     )
 
     for action_id in (
         "markets_confirm_build",
         "markets_cancel_build",
         "markets_permission_decision",
+        "markets_issue_confirm",
+        "markets_issue_cancel",
     ):
         assert action_id in app.actions
 
@@ -133,6 +160,14 @@ def test_app_action_and_message_wiring() -> None:
         {"text": "action ok", "response_type": "ephemeral"},
     )
     assert jobs.actions == [("markets_confirm_build", "confirmation-1", "C1", "U1")]
+
+    app.actions["markets_issue_confirm"](
+        ack=lambda: events.append("ack"),
+        body={"user": {"id": "U1"}, "channel": {"id": "C1"}},
+        action={"value": "request-1"},
+        respond=lambda **kwargs: events.append(("respond", kwargs)),
+    )
+    assert issues.actions == [("markets_issue_confirm", "request-1", "C1", "U1")]
 
     app.events["message"](
         {

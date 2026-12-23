@@ -14,7 +14,7 @@ features:
   slash_commands:
     - command: /markets
       description: Manage markets repo status and build jobs.
-      usage_hint: "[prs | pr <number> | issues | build <issue> | job [id] | cancel <id>]"
+      usage_hint: "[prs | pr <number> | issues | new-issue <title> | build <issue> | job [id] | cancel <id> | cleanup | health]"
       should_escape: false
 
 oauth_config:

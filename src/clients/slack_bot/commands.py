@@ -17,13 +17,14 @@ HELP_TEXT = """*Markets bot commands*
 `/markets prs` - open pull requests
 `/markets pr <number>` - pull request status
 `/markets issues` - open issues
+`/markets new-issue <title> [| <body>]` - create an issue
 `/markets build <issue>` - start a build job
 `/markets job [id]` - job status
 `/markets cancel <id>` - cancel a job
 `/markets cleanup` - remove old failed, cancelled or orphaned worktrees
 `/markets health` - service health"""
 
-USAGE_TEXT = f"Usage: /markets prs | pr <number> | issues | build <issue> | job [id] | cancel <id> | cleanup | health\n{HELP_TEXT}"
+USAGE_TEXT = f"Usage: /markets prs | pr <number> | issues | new-issue <title> [| <body>] | build <issue> | job [id] | cancel <id> | cleanup | health\n{HELP_TEXT}"
 
 
 @dataclass(frozen=True)
@@ -48,15 +49,24 @@ class CommandHandler:
         github,
         jobs=None,
         health=None,
+        issue_intake=None,
         now=None,
     ) -> None:
         self.config = config
         self.github = github
         self.jobs = jobs
         self.health = health
+        self.issue_intake = issue_intake
         self.now = now or (lambda: datetime.now(timezone.utc))
 
-    def handle(self, text: str, *, channel_id: str, user_id: str) -> Reply:
+    def handle(
+        self,
+        text: str,
+        *,
+        channel_id: str,
+        user_id: str,
+        trigger_id: str = "",
+    ) -> Reply:
         if (
             channel_id not in self.config.channel_ids
             or user_id not in self.config.user_ids
@@ -65,7 +75,8 @@ class CommandHandler:
                 "Not authorized to use this command in this channel.", "ephemeral"
             )
 
-        parts = text.strip().split()
+        stripped = text.strip()
+        parts = stripped.split()
         if not parts or parts[0].lower() == "help":
             return Reply(HELP_TEXT, "ephemeral")
 
@@ -76,6 +87,16 @@ class CommandHandler:
             return self._pr(parts)
         if command == "issues":
             return self._issues(parts)
+        if command == "new-issue":
+            if self.issue_intake is None:
+                return Reply("Issue creation is not configured.", "ephemeral")
+            payload = stripped[len(parts[0]) :].strip()
+            return self.issue_intake.request_creation(
+                payload,
+                channel_id=channel_id,
+                user_id=user_id,
+                trigger_id=trigger_id,
+            )
         if command == "build":
             return self._build(parts, channel_id=channel_id, user_id=user_id)
         if command == "job":

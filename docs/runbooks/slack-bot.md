@@ -43,6 +43,8 @@ All paths must be absolute. The user account must exist on the target host.
 - The bot config exists at /home/your-user/.config/markets-bot/config.toml.
 - The GitHub SSH key and ~/.ssh/config are configured for user.
 - The OpenRouter credential is stored in OpenCode.
+- The fine-grained GitHub token has Issues read and write, plus Contents and
+  Pull requests read and write, Actions read and Commit statuses read.
 - systemd encrypted credentials exist under credential_dir.
 - The gh CLI is installed at /usr/bin/gh.
 

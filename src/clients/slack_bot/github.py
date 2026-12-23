@@ -1,4 +1,4 @@
-"""Read-only GitHub client and status reducers."""
+"""GitHub REST client and status reducers."""
 
 from __future__ import annotations
 
@@ -234,14 +234,17 @@ class GitHubClient:
             return True
         return "rate limit" in response.text.lower()
 
-    def _get_json(
+    def _request_json(
         self,
+        method: str,
         path: str,
+        *,
         params: dict[str, Any] | None = None,
+        json_body: dict[str, Any] | None = None,
         not_found_message: str | None = None,
     ) -> Any:
         try:
-            response = self._client.get(path, params=params)
+            response = self._client.request(method, path, params=params, json=json_body)
         except httpx.TimeoutException as exc:
             raise GitHubError("GitHub unavailable (timed out).") from exc
         except httpx.HTTPError as exc:
@@ -262,11 +265,25 @@ class GitHubClient:
             raise GitHubError(f"GitHub unavailable (HTTP {status}).")
         if status >= 400:
             raise GitHubError(f"GitHub request failed (HTTP {status}).")
-
+        if status == 204 or not response.content:
+            return None
         try:
             return response.json()
         except ValueError as exc:
             raise GitHubError("GitHub returned an invalid response.") from exc
+
+    def _get_json(
+        self,
+        path: str,
+        params: dict[str, Any] | None = None,
+        not_found_message: str | None = None,
+    ) -> Any:
+        return self._request_json(
+            "GET",
+            path,
+            params=params,
+            not_found_message=not_found_message,
+        )
 
     def list_open_pulls(self) -> list[Pull]:
         data = self._get_json(
@@ -300,6 +317,34 @@ class GitHubClient:
             not_found_message=f"Issue #{number} not found.",
         )
         return _parse_issue(data)
+
+    def create_issue(self, title: str, body: str) -> Issue:
+        data = self._request_json(
+            "POST",
+            f"/repos/{self.repo}/issues",
+            json_body={"title": title, "body": body},
+        )
+        if not isinstance(data, dict):
+            raise GitHubError("GitHub returned an invalid response.")
+        return _parse_issue(data)
+
+    def find_issue_by_marker(self, marker: str) -> Issue | None:
+        page = 1
+        while True:
+            data = self._get_json(
+                f"/repos/{self.repo}/issues",
+                params={"state": "all", "per_page": 100, "page": page},
+            )
+            if not isinstance(data, list):
+                raise GitHubError("GitHub returned an invalid response.")
+            for item in data:
+                if not isinstance(item, dict) or "pull_request" in item:
+                    continue
+                if marker in str(item.get("body") or ""):
+                    return _parse_issue(item)
+            if len(data) < 100:
+                return None
+            page += 1
 
     def find_open_pr_for_branch(self, branch: str) -> str | None:
         owner = self.repo.split("/", 1)[0]
