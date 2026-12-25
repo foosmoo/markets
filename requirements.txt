@@ -1,4 +1,4 @@
-paradex-py==0.11.1
+paradex-py==0.12.0
 httpx==0.27.2
 pytest==9.2.0
 pytest-cov==7.1.0
@@ -10,12 +10,12 @@ quickjs==1.19.4
 # tradingview (MCP client for the TradingView server). mcp pulls a large tree
 # (httpx2, starlette, uvicorn, jsonschema, pyjwt, opentelemetry-api);
 # keyring stores the OAuth tokens in the OS keyring, never in plaintext.
-mcp==2.3.0
+mcp==2.4.0
 keyring==25.7.0
 
 # slack_bot (Socket Mode Slack bot). Slack Bolt and its SDK pinned exact.
 slack_bolt==1.31.2
-slack_sdk==3.52.0
+slack_sdk==3.53.0
 # Plotting for `tradingview.risk_metric` (offset/cycle overlay). Imported
 # lazily, so the analysis runs without it; only `--plot` needs it.
 matplotlib==3.11.2
@@ -23,7 +23,7 @@ matplotlib==3.11.2
 # rebalance-arb
 pandas==3.1.2
 numpy==2.5.5
-yfinance==1.8.0
+yfinance==1.9.0
 lxml==6.2.1
 exchange_calendars==4.13.4
 requests==2.34.2
