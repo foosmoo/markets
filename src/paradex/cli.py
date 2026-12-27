@@ -59,6 +59,15 @@ from paradex.cmd_deposit import (
     render_plan as render_plan,
     verify_hashes as verify_hashes,
 )
+from paradex.cmd_funds import (
+    cmd_paraclear_deposit_plan as cmd_paraclear_deposit_plan,
+    cmd_paraclear_deposit_submit as cmd_paraclear_deposit_submit,
+    cmd_transfer_plan as cmd_transfer_plan,
+    cmd_transfer_submit as cmd_transfer_submit,
+    cmd_withdraw_plan as cmd_withdraw_plan,
+    cmd_withdraw_submit as cmd_withdraw_submit,
+    register_fund_parsers,
+)
 from paradex.cmd_markets import (
     RESOLUTIONS,
     cmd_bbo,
@@ -727,6 +736,8 @@ def build_parser() -> argparse.ArgumentParser:
         default=10,
     )
     deposit_watch.set_defaults(func=cmd_deposit_watch)
+
+    register_fund_parsers(subparsers, add_write_arguments=_add_write_arguments)
 
     _propagate_global_options(parser)
     return parser

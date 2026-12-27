@@ -403,7 +403,9 @@ def load_credential(path: Path, env: str) -> Credential:
     )
 
 
-def load_main_credential(path: Path, env: str) -> Credential:
+def load_main_credential(
+    path: Path, env: str, *, purpose: str = "subkey management"
+) -> Credential:
     """Load the main-signer credential for *env* regardless of active subkey."""
     env = normalise_env(env)
     _, l2_address, entry = _require_entry(path, env)
@@ -411,7 +413,7 @@ def load_main_credential(path: Path, env: str) -> Credential:
     if not private_key:
         raise CredentialError(
             f"main account private key is not in OS keyring ({KEYRING_SERVICE}) for {env!r} ({l2_address}); "
-            f"subkey management requires the main account key. "
+            f"{purpose} requires the main L2 signer. "
             f"Restore it with `paradex --env {env} auth set --address {l2_address}`."
         )
     return Credential(
@@ -457,9 +459,20 @@ def save_credential(
 
     new_account = keyring_account(env, credential.l2_address)
     old_account = keyring_account(env, old_l2) if old_l2 else None
-    kept_subkeys = old_subkeys if old_account == new_account else []
+    same_account = old_account == new_account
+    kept_subkeys = old_subkeys if same_account else []
+    kept_active: str | None = None
+    if not force and same_account and isinstance(existing, dict):
+        raw_active = existing.get("subkey_public_key")
+        if raw_active is not None:
+            prior_active = canonical_hex(raw_active, "subkey_public_key")
+            if _keyring_get_account(keyring_subkey_account(env, prior_active)):
+                kept_active = prior_active
     document["environments"][env] = _build_entry(
-        credential.l2_address, l1_address=l1_address, subkeys=kept_subkeys
+        credential.l2_address,
+        l1_address=l1_address,
+        subkey_public_key=kept_active,
+        subkeys=kept_subkeys,
     )
 
     try:

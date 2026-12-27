@@ -34,7 +34,7 @@ Runtime state stayed unchanged during the rename. Credentials remain under the m
 | Pre-trade checks | Tick, size, BBO spread, SDK XM/PM margin, mode-aware fee | None | SDK margin delta, fee, slippage |
 | Subkeys | Full lifecycle, rename, keyring, scrub main | API CRUD, EVM SIWE support | Local keygen (plaintext JSON) and audit |
 | L1 deposits | Plan, check, signing page, status, watch | None | None |
-| L2 fund moves | None | Deposit to Paraclear, withdraw, transfer | None |
+| L2 fund moves | Guarded USDC withdraw, transfer, paraclear-deposit | Deposit to Paraclear, withdraw, transfer | None |
 | Contract admin | None | Guardians, signer, escape, invoke signing | None |
 | Extra surfaces | Make wrappers, quickjs page tests | Vault sub-operator signing | Vaults, block trades, HTTP OAuth, OTel |
 
@@ -46,8 +46,9 @@ These capabilities are either missing from both upstream repos or do not meet th
 
 - Key-free L1 deposit toolchain: builds unsigned approve and deposit transactions, probes bridge health, serves a local browser-wallet signing page, checks L1 confirmations and message nonces, and watches L2 credit. Routes deposits through Paraclear depositWithMessage and handles pruned receipts explicitly.
 - OS keyring credentials: stores L2 private keys in the OS keyring with zero plaintext keys on disk. Fails loudly when no keyring is available. Includes version migration, local active-key switching, and main-signer scrubbing.
-- Mainnet safety guardrails: rejects the legacy prod name in favor of mainnet, defaults Make wrappers to testnet, and blocks all nine write commands on mainnet unless the user passes the explicit allow-mainnet flag.
+- Mainnet safety guardrails: rejects the legacy prod name in favor of mainnet, defaults Make wrappers to testnet, and blocks all twelve write commands on mainnet unless the user passes the explicit allow-mainnet flag.
 - Guarded limit-order lifecycle: enforces limit-only orders, floors USD notional budgets to contract increments, snaps mark prices to ticks, warns on POST_ONLY crossings, and warns when signing with a main key.
+- Guarded L2 USDC fund moves: supports `withdraw`, `transfer`, and `paraclear-deposit` with read-only `plan` fee estimation, main-signer enforcement, USDC symbol lookup, Cairo 0 and Cairo 1 single-signer detection, `--allow-mainnet` write guards, and post-submit `auth clear signer` reminders.
 - Atomic order modify: fetches an open order, inherits omitted fields, previews changes with dry-run, and signs a SNIP-12 ModifyOrder payload.
 - Interactive and pro switching: toggles token usage and routes BBO, orderbook, and order preview quotes to interactive or standard endpoints explicitly.
 - Purpose-built options CLI: filters 11,000+ option contracts by underlying, type, expiry, DTE, and strike range without writing query expressions.
@@ -79,6 +80,6 @@ Remaining product gaps in our paradex package are tracked in GitHub issues.
 
 Open backlog items are tracked as GitHub issues against this repository rather than duplicated here. Because issue labeling conventions are still settling, browse the open issues for paradex directly:
 
-- Evaluation of L2 fund moves (withdraw and transfer): [issue #79](https://github.com/foosmoo/markets/issues/79)
+- Stage-2 Ethereum L1 bridge withdrawal claim execution: [issue #84](https://github.com/foosmoo/markets/issues/84)
 
 Future updates should re-check upstream versions before assuming any gap remains open.

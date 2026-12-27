@@ -11,18 +11,23 @@ credentials and never leave the process.
 
 from __future__ import annotations
 
+import base64
+import gzip
 import http.server
 import json
 import threading
 from dataclasses import dataclass, field
+from typing import Any
 from urllib.parse import urlparse
 
 import httpx
 from keyring.backends import fail as _fail_backend
+from starknet_py.hash.selector import get_selector_from_name
 
 from paradex import client as pc
 from paradex.credentials import Credential
 from paradex_py import ParadexL2, ParadexSubkey
+from paradex_py.account.utils import private_to_stark_key
 from paradex_py.api.api_client import ParadexApiClient
 from paradex_py.api.models import BridgedToken, SystemConfig
 
@@ -87,11 +92,11 @@ RAW_CONFIG: dict = {
     "starknet_fullnode_rpc_base_url": "http://rpc.invalid",
     "starknet_chain_id": STARKNET_CHAIN_ID,
     "block_explorer_url": "http://explorer.invalid",
-    "paraclear_address": "0x1111111111111111111111111111111111111111111111111111111111111111",
+    "paraclear_address": "0x0111111111111111111111111111111111111111111111111111111111111111",
     "paraclear_decimals": 8,
-    "paraclear_account_proxy_hash": "0x2222222222222222222222222222222222222222222222222222222222222222",
-    "paraclear_account_hash": "0x3333333333333333333333333333333333333333333333333333333333333333",
-    "oracle_address": "0x4444444444444444444444444444444444444444444444444444444444444444",
+    "paraclear_account_proxy_hash": "0x0222222222222222222222222222222222222222222222222222222222222222",
+    "paraclear_account_hash": "0x0333333333333333333333333333333333333333333333333333333333333333",
+    "oracle_address": "0x0444444444444444444444444444444444444444444444444444444444444444",
     "bridged_tokens": [
         {
             "name": "USD Coin",
@@ -99,8 +104,8 @@ RAW_CONFIG: dict = {
             "decimals": 6,
             "l1_token_address": "0x5555555555555555555555555555555555555555",
             "l1_bridge_address": "0x6666666666666666666666666666666666666666",
-            "l2_token_address": "0x7777777777777777777777777777777777777777777777777777777777777777",
-            "l2_bridge_address": "0x8888888888888888888888888888888888888888888888888888888888888888",
+            "l2_token_address": "0x0777777777777777777777777777777777777777777777777777777777777777",
+            "l2_bridge_address": "0x0688888888888888888888888888888888888888888888888888888888888888",
         }
     ],
     "l1_core_contract_address": "0x9999999999999999999999999999999999999999",
@@ -466,13 +471,16 @@ class FakeParadex:
 
 
 class FakeServer:
-    """``FakeParadex``'s routes over a loopback HTTP server, for subprocesses."""
+    """``FakeParadex``'s routes over a loopback HTTP server, for subprocesses and RPC."""
 
     def __init__(
-        self, overrides: dict[tuple[str, str], tuple[int, dict]] | None = None
+        self,
+        overrides: dict[tuple[str, str], tuple[int, dict]] | None = None,
+        starknet_rpc: FakeStarknetRpc | None = None,
     ) -> None:
         self.requests: list[tuple[str, str]] = []
         self.overrides = overrides or {}
+        self.starknet_rpc = starknet_rpc or FakeStarknetRpc()
         self._httpd: http.server.ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
 
@@ -480,10 +488,47 @@ class FakeServer:
         outer = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
+            def _send_json(self, status: int, payload: Any) -> None:
+                body = json.dumps(payload).encode()
+                self.send_response(status)
+                self.send_header("content-type", "application/json")
+                self.send_header("content-length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def _send_raw(self, status: int, content_type: str, body: bytes) -> None:
+                self.send_response(status)
+                self.send_header("content-type", content_type)
+                self.send_header("content-length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def _read_body(self) -> bytes:
+                length = int(self.headers.get("Content-Length") or "0")
+                return self.rfile.read(length) if length > 0 else b""
+
             def _respond(self, method: str) -> None:
                 path = relative_path(urlparse(self.path).path)
                 outer.requests.append((method, path))
-                canned = outer.overrides.get((method, path)) or resolve(method, path)
+                if method == "POST" and (path == "rpc" or path.startswith("rpc/")):
+                    raw_body = self._read_body()
+                    rpc_payload = json.loads(raw_body.decode()) if raw_body else {}
+                    hdrs = {k.lower(): v for k, v in self.headers.items()}
+                    status, resp = outer.starknet_rpc.handle(rpc_payload, hdrs)
+                    if isinstance(resp, bytes):
+                        self._send_raw(status, "text/html", resp)
+                    else:
+                        self._send_json(status, resp)
+                    return
+
+                canned = outer.overrides.get((method, path))
+                if canned is None and method == "GET" and path == "system/config":
+                    cfg = dict(RAW_CONFIG)
+                    cfg["starknet_fullnode_rpc_url"] = f"{outer.url}/rpc"
+                    cfg["starknet_fullnode_rpc_base_url"] = outer.url
+                    canned = (200, cfg)
+                if canned is None:
+                    canned = resolve(method, path)
                 status, payload = (
                     canned
                     if canned
@@ -496,12 +541,10 @@ class FakeServer:
                         },
                     )
                 )
-                body = json.dumps(payload).encode()
-                self.send_response(status)
-                self.send_header("content-type", "application/json")
-                self.send_header("content-length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
+                if isinstance(payload, bytes):
+                    self._send_raw(status, "text/html", payload)
+                else:
+                    self._send_json(status, payload)
 
             def do_GET(self) -> None:  # noqa: N802 - http.server API
                 self._respond("GET")
@@ -683,3 +726,643 @@ def l1_receipt(nonce: int, block: int) -> dict:
         "blockNumber": hex(block),
         "logs": [{"topics": [TOPIC_LOG_MESSAGE_TO_L2], "data": data}],
     }
+
+
+# --- Starknet JSON-RPC double ----------------------------------------------
+
+_EMPTY_ENTRYPOINTS = {"CONSTRUCTOR": [], "EXTERNAL": [], "L1_HANDLER": []}
+_EMPTY_CAIRO0_PROGRAM = base64.b64encode(gzip.compress(b"{}")).decode()
+
+
+def _sierra_class(abi: list[dict[str, Any]]) -> dict[str, Any]:
+    non_funcs = [item for item in abi if item.get("type") != "function"]
+    funcs = [item for item in abi if item.get("type") == "function"]
+    v2_abi = list(non_funcs)
+    if funcs:
+        v2_abi.append({"type": "interface", "name": "IFake", "items": funcs})
+        v2_abi.append({"type": "impl", "name": "FakeImpl", "interface_name": "IFake"})
+    return {
+        "sierra_program": ["0x1"],
+        "contract_class_version": "0.1.0",
+        "entry_points_by_type": _EMPTY_ENTRYPOINTS,
+        "abi": json.dumps(v2_abi),
+    }
+
+
+def _deprecated_class(abi: list[dict[str, Any]]) -> dict[str, Any]:
+    return {
+        "program": _EMPTY_CAIRO0_PROGRAM,
+        "entry_points_by_type": _EMPTY_ENTRYPOINTS,
+        "abi": abi,
+    }
+
+
+_U256_STRUCT = {
+    "type": "struct",
+    "name": "core::integer::u256",
+    "members": [
+        {"name": "low", "type": "core::integer::u128"},
+        {"name": "high", "type": "core::integer::u128"},
+    ],
+}
+_ETH_ADDR_STRUCT = {
+    "type": "struct",
+    "name": "core::starknet::eth_address::EthAddress",
+    "members": [{"name": "address", "type": "core::felt252"}],
+}
+_ARGENT_VERSION_STRUCT = {
+    "type": "struct",
+    "name": "argent::account::Version",
+    "members": [
+        {"name": "major", "type": "core::integer::u8"},
+        {"name": "minor", "type": "core::integer::u8"},
+        {"name": "patch", "type": "core::integer::u8"},
+    ],
+}
+_SIGNER_TYPE_ENUM = {
+    "type": "enum",
+    "name": "argent::signer::signer_signature::SignerType",
+    "variants": [
+        {"name": "Starknet", "type": "()"},
+        {"name": "Secp256k1", "type": "()"},
+        {"name": "Secp256r1", "type": "()"},
+        {"name": "Eip191", "type": "()"},
+        {"name": "Webauthn", "type": "()"},
+    ],
+}
+
+_CAIRO1_MULTIOWNER_ABI = [
+    _ARGENT_VERSION_STRUCT,
+    _SIGNER_TYPE_ENUM,
+    {
+        "type": "function",
+        "name": "get_version",
+        "inputs": [],
+        "outputs": [{"type": "argent::account::Version"}],
+        "state_mutability": "view",
+    },
+    {
+        "type": "function",
+        "name": "get_owner_type",
+        "inputs": [],
+        "outputs": [{"type": "argent::signer::signer_signature::SignerType"}],
+        "state_mutability": "view",
+    },
+    {
+        "type": "function",
+        "name": "get_owner",
+        "inputs": [],
+        "outputs": [{"type": "core::felt252"}],
+        "state_mutability": "view",
+    },
+    {
+        "type": "function",
+        "name": "get_guardian",
+        "inputs": [],
+        "outputs": [{"type": "core::felt252"}],
+        "state_mutability": "view",
+    },
+    {
+        "type": "function",
+        "name": "get_guardians_guids",
+        "inputs": [],
+        "outputs": [{"type": "core::array::Array::<core::felt252>"}],
+        "state_mutability": "view",
+    },
+    {
+        "type": "function",
+        "name": "change_guardians",
+        "inputs": [
+            {
+                "name": "guardian_guids_to_remove",
+                "type": "core::array::Array::<core::felt252>",
+            },
+        ],
+        "outputs": [],
+        "state_mutability": "external",
+    },
+    {
+        "type": "function",
+        "name": "__execute__",
+        "inputs": [],
+        "outputs": [],
+        "state_mutability": "external",
+    },
+]
+
+_CAIRO1_SINGLE_ABI = [
+    _ARGENT_VERSION_STRUCT,
+    _SIGNER_TYPE_ENUM,
+    {
+        "type": "function",
+        "name": "get_version",
+        "inputs": [],
+        "outputs": [{"type": "argent::account::Version"}],
+        "state_mutability": "view",
+    },
+    {
+        "type": "function",
+        "name": "get_owner_type",
+        "inputs": [],
+        "outputs": [{"type": "argent::signer::signer_signature::SignerType"}],
+        "state_mutability": "view",
+    },
+    {
+        "type": "function",
+        "name": "get_owner",
+        "inputs": [],
+        "outputs": [{"type": "core::felt252"}],
+        "state_mutability": "view",
+    },
+    {
+        "type": "function",
+        "name": "get_guardian",
+        "inputs": [],
+        "outputs": [{"type": "core::felt252"}],
+        "state_mutability": "view",
+    },
+    {
+        "type": "function",
+        "name": "get_guardian_backup",
+        "inputs": [],
+        "outputs": [{"type": "core::felt252"}],
+        "state_mutability": "view",
+    },
+    {
+        "type": "function",
+        "name": "__execute__",
+        "inputs": [],
+        "outputs": [],
+        "state_mutability": "external",
+    },
+]
+
+_CAIRO0_ACCOUNT_ABI = [
+    {
+        "type": "function",
+        "name": "getSigner",
+        "stateMutability": "view",
+        "inputs": [],
+        "outputs": [{"name": "signer", "type": "felt"}],
+    },
+    {
+        "type": "function",
+        "name": "getGuardian",
+        "stateMutability": "view",
+        "inputs": [],
+        "outputs": [{"name": "guardian", "type": "felt"}],
+    },
+    {
+        "type": "function",
+        "name": "getGuardianBackup",
+        "stateMutability": "view",
+        "inputs": [],
+        "outputs": [{"name": "guardianBackup", "type": "felt"}],
+    },
+    {"type": "function", "name": "__execute__", "inputs": [], "outputs": []},
+]
+
+_CAIRO0_PROXY_ABI = [
+    {
+        "type": "function",
+        "name": "implementation",
+        "stateMutability": "view",
+        "inputs": [],
+        "outputs": [{"name": "implementation", "type": "felt"}],
+    },
+]
+
+_UNSUPPORTED_ABI = [
+    {
+        "type": "function",
+        "name": "unrelated_entry",
+        "inputs": [],
+        "outputs": [],
+        "state_mutability": "view",
+    }
+]
+
+_PARACLEAR_ABI = [
+    {
+        "type": "function",
+        "name": "get_token_asset_balance",
+        "inputs": [
+            {
+                "name": "account",
+                "type": "core::starknet::contract_address::ContractAddress",
+            },
+            {
+                "name": "token_address",
+                "type": "core::starknet::contract_address::ContractAddress",
+            },
+        ],
+        "outputs": [{"type": "core::felt252"}],
+        "state_mutability": "view",
+    },
+    {
+        "type": "function",
+        "name": "withdraw",
+        "inputs": [
+            {
+                "name": "token_address",
+                "type": "core::starknet::contract_address::ContractAddress",
+            },
+            {"name": "amount", "type": "core::felt252"},
+        ],
+        "outputs": [],
+        "state_mutability": "external",
+    },
+    {
+        "type": "function",
+        "name": "transfer",
+        "inputs": [
+            {
+                "name": "recipient",
+                "type": "core::starknet::contract_address::ContractAddress",
+            },
+            {
+                "name": "token_address",
+                "type": "core::starknet::contract_address::ContractAddress",
+            },
+            {"name": "amount", "type": "core::felt252"},
+        ],
+        "outputs": [],
+        "state_mutability": "external",
+    },
+    {
+        "type": "function",
+        "name": "deposit",
+        "inputs": [
+            {
+                "name": "token_address",
+                "type": "core::starknet::contract_address::ContractAddress",
+            },
+            {"name": "amount", "type": "core::felt252"},
+        ],
+        "outputs": [],
+        "state_mutability": "external",
+    },
+]
+
+_USDC_CAIRO1_ABI = [
+    _U256_STRUCT,
+    {
+        "type": "function",
+        "name": "balance_of",
+        "inputs": [
+            {
+                "name": "account",
+                "type": "core::starknet::contract_address::ContractAddress",
+            }
+        ],
+        "outputs": [{"type": "core::integer::u256"}],
+        "state_mutability": "view",
+    },
+    {
+        "type": "function",
+        "name": "increase_allowance",
+        "inputs": [
+            {
+                "name": "spender",
+                "type": "core::starknet::contract_address::ContractAddress",
+            },
+            {"name": "added_value", "type": "core::integer::u256"},
+        ],
+        "outputs": [],
+        "state_mutability": "external",
+    },
+]
+
+_USDC_CAIRO0_ABI = [
+    {
+        "type": "struct",
+        "name": "Uint256",
+        "size": 2,
+        "members": [
+            {"name": "low", "offset": 0, "type": "felt"},
+            {"name": "high", "offset": 1, "type": "felt"},
+        ],
+    },
+    {
+        "type": "function",
+        "name": "balanceOf",
+        "stateMutability": "view",
+        "inputs": [{"name": "account", "type": "felt"}],
+        "outputs": [{"name": "balance", "type": "Uint256"}],
+    },
+    {
+        "type": "function",
+        "name": "increaseAllowance",
+        "inputs": [
+            {"name": "spender", "type": "felt"},
+            {"name": "addedValue", "type": "Uint256"},
+        ],
+        "outputs": [],
+    },
+]
+
+_BRIDGE_ABI = [
+    _U256_STRUCT,
+    _ETH_ADDR_STRUCT,
+    {
+        "type": "function",
+        "name": "get_version",
+        "inputs": [],
+        "outputs": [{"type": "core::felt252"}],
+        "state_mutability": "view",
+    },
+    {
+        "type": "function",
+        "name": "initiate_token_withdraw",
+        "inputs": [
+            {"name": "l1_token", "type": "core::starknet::eth_address::EthAddress"},
+            {
+                "name": "l1_recipient",
+                "type": "core::starknet::eth_address::EthAddress",
+            },
+            {"name": "amount", "type": "core::integer::u256"},
+        ],
+        "outputs": [],
+        "state_mutability": "external",
+    },
+    {
+        "type": "function",
+        "name": "initiate_withdraw",
+        "inputs": [
+            {
+                "name": "l1_recipient",
+                "type": "core::starknet::eth_address::EthAddress",
+            },
+            {"name": "amount", "type": "core::integer::u256"},
+        ],
+        "outputs": [],
+        "state_mutability": "external",
+    },
+]
+
+
+@dataclass
+class FakeStarknetRpc:
+    """In-memory Starknet JSON-RPC double supporting Cairo 0, Cairo 1, and fund calls."""
+
+    account_address: str = THROWAWAY_L2_ADDRESS
+    paraclear_address: str = RAW_CONFIG["paraclear_address"]
+    usdc_address: str = RAW_CONFIG["bridged_tokens"][0]["l2_token_address"]
+    bridge_address: str = RAW_CONFIG["bridged_tokens"][0]["l2_bridge_address"]
+    account_family: str = "cairo1_multiowner"
+    account_use_proxy: bool = False
+    owner_type_variant: int = 0
+    owner_pubkey: int = field(
+        default_factory=lambda: private_to_stark_key(int(THROWAWAY_L2_KEY, 16))
+    )
+    guardian: int = 0
+    guardian_backup: int = 0
+    guardian_guids: list[int] = field(default_factory=list)
+    paraclear_balance: int = 1000 * 10**8
+    wallet_usdc_balance: int = 1000 * 10**6
+    bridge_version: int = 2
+    usdc_cairo0: bool = False
+    proxy_method_not_allowed: bool = True
+    nonce: int = 1
+    tx_hash: str = "0xabc123"
+    status_queue: list[dict[str, Any]] = field(default_factory=list)
+    overrides: dict[str, Any] = field(default_factory=dict)
+    calls: list[dict[str, Any]] = field(default_factory=list)
+    contract_calls: list[tuple[int, int, list[int]]] = field(default_factory=list)
+    estimate_fee_requests: list[dict[str, Any]] = field(default_factory=list)
+    invoke_requests: list[dict[str, Any]] = field(default_factory=list)
+    fee_estimate: dict[str, str] = field(
+        default_factory=lambda: {
+            "l1_gas_consumed": hex(1000),
+            "l1_gas_price": hex(1_500_000_000),
+            "l2_gas_consumed": hex(15_000_000),
+            "l2_gas_price": hex(37_500),
+            "l1_data_gas_consumed": hex(672),
+            "l1_data_gas_price": hex(150_000),
+            "overall_fee": hex(2_062_600_800_000),
+            "unit": "FRI",
+        }
+    )
+
+    def _class_for_address(self, addr: int) -> dict[str, Any]:
+        if addr == int(self.paraclear_address, 16):
+            return _sierra_class(_PARACLEAR_ABI)
+        if addr == int(self.usdc_address, 16):
+            return (
+                _deprecated_class(_USDC_CAIRO0_ABI)
+                if self.usdc_cairo0
+                else _sierra_class(_USDC_CAIRO1_ABI)
+            )
+        if addr == int(self.bridge_address, 16):
+            return _sierra_class(_BRIDGE_ABI)
+        if addr == int(self.account_address, 16):
+            if self.account_family == "cairo0":
+                if self.account_use_proxy:
+                    return _deprecated_class(_CAIRO0_PROXY_ABI)
+                return _deprecated_class(_CAIRO0_ACCOUNT_ABI)
+            if self.account_family == "cairo1":
+                return _sierra_class(_CAIRO1_SINGLE_ABI)
+            if self.account_family == "unsupported":
+                return _sierra_class(_UNSUPPORTED_ABI)
+            return _sierra_class(_CAIRO1_MULTIOWNER_ABI)
+        return _sierra_class(_UNSUPPORTED_ABI)
+
+    def _class_hash_for_address(self, addr: int) -> int:
+        if addr == int(self.paraclear_address, 16):
+            return 0xBEEF01
+        if addr == int(self.usdc_address, 16):
+            return 0xBEEF02
+        if addr == int(self.bridge_address, 16):
+            return 0xBEEF03
+        if addr == int(self.account_address, 16):
+            if self.account_family == "cairo0" and self.account_use_proxy:
+                return 0xCAFE01
+            return 0xBEEF04
+        return 0xBEEF99
+
+    def _call_contract(
+        self, addr: int, selector: int, calldata: list[int]
+    ) -> list[str] | None:
+        self.contract_calls.append((addr, selector, calldata))
+        sel = get_selector_from_name
+        if addr == int(self.account_address, 16):
+            if selector == sel("implementation"):
+                if self.account_family == "cairo0" and self.account_use_proxy:
+                    return [hex(0xCAFE02)]
+                return None
+            if selector == sel("get_version"):
+                minor = 5 if self.account_family == "cairo1_multiowner" else 4
+                return ["0x0", hex(minor), "0x0"]
+            if selector == sel("get_owner_type"):
+                return [hex(self.owner_type_variant)]
+            if selector in (sel("get_owner"), sel("getSigner")):
+                return [hex(self.owner_pubkey)]
+            if selector in (sel("get_guardian"), sel("getGuardian")):
+                return [hex(self.guardian)]
+            if selector in (sel("get_guardian_backup"), sel("getGuardianBackup")):
+                return [hex(self.guardian_backup)]
+            if selector == sel("get_guardians_guids"):
+                return [
+                    hex(len(self.guardian_guids)),
+                    *[hex(g) for g in self.guardian_guids],
+                ]
+        if addr == int(self.paraclear_address, 16):
+            if selector == sel("get_token_asset_balance"):
+                return [hex(self.paraclear_balance)]
+        if addr == int(self.usdc_address, 16):
+            if selector in (sel("balance_of"), sel("balanceOf")):
+                low = self.wallet_usdc_balance & ((1 << 128) - 1)
+                high = self.wallet_usdc_balance >> 128
+                return [hex(low), hex(high)]
+        if addr == int(self.bridge_address, 16):
+            if selector == sel("get_version"):
+                return [hex(self.bridge_version)]
+        return None
+
+    def handle(
+        self, payload: dict[str, Any], headers: dict[str, str] | None = None
+    ) -> tuple[int, dict[str, Any] | bytes]:
+        method = str(payload.get("method", ""))
+        params = payload.get("params")
+        req_id = payload.get("id", 0)
+        hdrs = dict(headers or {})
+        self.calls.append({"method": method, "params": params, "headers": hdrs})
+
+        if method in self.overrides:
+            override = self.overrides[method]
+            if callable(override):
+                return override(payload, hdrs)
+            if isinstance(override, tuple):
+                return override
+            return 200, {"jsonrpc": "2.0", "id": req_id, "error": override}
+
+        if method == "starknet_specVersion":
+            return 200, {"jsonrpc": "2.0", "id": req_id, "result": "0.8.1"}
+        if method == "starknet_getStorageAt":
+            if self.proxy_method_not_allowed:
+                return 200, {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "error": {"code": -32000, "message": "method not allowed"},
+                }
+            return 200, {"jsonrpc": "2.0", "id": req_id, "result": "0x0"}
+        if method == "starknet_getClassHashAt":
+            addr = int(params["contract_address"], 16)
+            return 200, {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": hex(self._class_hash_for_address(addr)),
+            }
+        if method == "starknet_getClass":
+            cls_hash = int(params["class_hash"], 16)
+            if cls_hash == 0xCAFE02:
+                return 200, {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "result": _deprecated_class(_CAIRO0_ACCOUNT_ABI),
+                }
+            if cls_hash == 0xCAFE01:
+                return 200, {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "result": _deprecated_class(_CAIRO0_PROXY_ABI),
+                }
+            for candidate_hex in (
+                self.paraclear_address,
+                self.usdc_address,
+                self.bridge_address,
+                self.account_address,
+            ):
+                candidate = int(candidate_hex, 16)
+                if self._class_hash_for_address(candidate) == cls_hash:
+                    return 200, {
+                        "jsonrpc": "2.0",
+                        "id": req_id,
+                        "result": self._class_for_address(candidate),
+                    }
+            return 200, {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "error": {"code": 28, "message": "Class hash not found"},
+            }
+        if method == "starknet_getClassAt":
+            addr = int(params["contract_address"], 16)
+            return 200, {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": self._class_for_address(addr),
+            }
+        if method == "starknet_call":
+            req = params["request"]
+            addr = int(req["contract_address"], 16)
+            selector = int(req["entry_point_selector"], 16)
+            calldata = [int(x, 16) for x in req.get("calldata") or []]
+            if (
+                addr == int(self.account_address, 16)
+                and selector == get_selector_from_name("implementation")
+                and not (self.account_family == "cairo0" and self.account_use_proxy)
+                and self.proxy_method_not_allowed
+            ):
+                return 200, {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "error": {"code": -32000, "message": "method not allowed"},
+                }
+            res = self._call_contract(addr, selector, calldata)
+            if res is None:
+                return 200, {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "error": {
+                        "code": 40,
+                        "message": f"Entry point {hex(selector)} not found in contract",
+                    },
+                }
+            return 200, {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": res,
+            }
+        if method == "starknet_getNonce":
+            return 200, {"jsonrpc": "2.0", "id": req_id, "result": hex(self.nonce)}
+        if method == "starknet_estimateFee":
+            self.estimate_fee_requests.append(params)
+            return 200, {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": [dict(self.fee_estimate)],
+            }
+        if method == "starknet_addInvokeTransaction":
+            self.invoke_requests.append(params)
+            return 200, {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": {"transaction_hash": self.tx_hash},
+            }
+        if method == "starknet_getTransactionStatus":
+            if self.status_queue:
+                nxt = self.status_queue.pop(0)
+                if "error" in nxt:
+                    return 200, {
+                        "jsonrpc": "2.0",
+                        "id": req_id,
+                        "error": nxt["error"],
+                    }
+                return 200, {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "result": nxt["result"],
+                }
+            return 200, {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": {
+                    "finality_status": "ACCEPTED_ON_L2",
+                    "execution_status": "SUCCEEDED",
+                },
+            }
+        return 200, {
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "error": {"code": -32601, "message": f"Method not found: {method}"},
+        }

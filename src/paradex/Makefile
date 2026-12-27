@@ -43,7 +43,9 @@ endef
         markets summary bbo orderbook klines funding-data trades system \
         account balances positions orders fills funding transfers options option \
         order-plan order-place order-modify order-show order-cancel order-cancel-all \
-        deposit-check deposit-plan deposit-page deposit-status deposit-watch
+        deposit-check deposit-plan deposit-page deposit-status deposit-watch \
+        withdraw-plan withdraw-submit transfer-plan transfer-submit \
+        paraclear-deposit-plan paraclear-deposit-submit
 
 help:
 	@echo "Paradex package targets. Run from the repository root:"
@@ -93,6 +95,12 @@ help:
 	@echo "  deposit-page AMOUNT=N [ASSET=eth] [ALLOWANCE=N] [PORT=N] [NO_OPEN=1] [ALLOW_MAINNET=1]"
 	@echo "  deposit-status [L1=0x...] [LIMIT=N]"
 	@echo "  deposit-watch [WATCH_TIMEOUT=S] [INTERVAL=S] [LIMIT=N]"
+	@echo "  withdraw-plan L1=0x... AMOUNT=N"
+	@echo "  withdraw-submit L1=0x... AMOUNT=N [ALLOW_MAINNET=1]"
+	@echo "  transfer-plan TO=0x... AMOUNT=N"
+	@echo "  transfer-submit TO=0x... AMOUNT=N [ALLOW_MAINNET=1]"
+	@echo "  paraclear-deposit-plan AMOUNT=N"
+	@echo "  paraclear-deposit-submit AMOUNT=N [ALLOW_MAINNET=1]"
 	@echo ""
 	@echo "Each CLI target echoes the command it runs; add -n to only print it."
 
@@ -257,6 +265,30 @@ deposit-status:
 
 deposit-watch:
 	$(call run,$(CLI) deposit watch$(if $(WATCH_TIMEOUT), --watch-timeout $(WATCH_TIMEOUT))$(if $(INTERVAL), --interval $(INTERVAL))$(if $(LIMIT), --limit $(LIMIT)))
+
+withdraw-plan:
+	@[ -n "$(L1)" ] && [ -n "$(AMOUNT)" ] || { echo 'usage: make withdraw-plan L1=0x... AMOUNT=N'; exit 1; }
+	$(call run,$(CLI) withdraw plan --l1-address $(L1) --amount $(AMOUNT))
+
+withdraw-submit:
+	@[ -n "$(L1)" ] && [ -n "$(AMOUNT)" ] || { echo 'usage: make withdraw-submit L1=0x... AMOUNT=N [ALLOW_MAINNET=1]'; exit 1; }
+	$(call run,$(CLI) withdraw submit --l1-address $(L1) --amount $(AMOUNT)$(if $(ALLOW_MAINNET), --allow-mainnet))
+
+transfer-plan:
+	@[ -n "$(TO)" ] && [ -n "$(AMOUNT)" ] || { echo 'usage: make transfer-plan TO=0x... AMOUNT=N'; exit 1; }
+	$(call run,$(CLI) transfer plan --to $(TO) --amount $(AMOUNT))
+
+transfer-submit:
+	@[ -n "$(TO)" ] && [ -n "$(AMOUNT)" ] || { echo 'usage: make transfer-submit TO=0x... AMOUNT=N [ALLOW_MAINNET=1]'; exit 1; }
+	$(call run,$(CLI) transfer submit --to $(TO) --amount $(AMOUNT)$(if $(ALLOW_MAINNET), --allow-mainnet))
+
+paraclear-deposit-plan:
+	@test -n "$(AMOUNT)" || { echo 'usage: make paraclear-deposit-plan AMOUNT=N'; exit 1; }
+	$(call run,$(CLI) paraclear-deposit plan --amount $(AMOUNT))
+
+paraclear-deposit-submit:
+	@test -n "$(AMOUNT)" || { echo 'usage: make paraclear-deposit-submit AMOUNT=N [ALLOW_MAINNET=1]'; exit 1; }
+	$(call run,$(CLI) paraclear-deposit submit --amount $(AMOUNT)$(if $(ALLOW_MAINNET), --allow-mainnet))
 
 e2e:
 	@test -x "$(PYTHON)" || { echo "no $(PYTHON) — run 'make install' at the repository root first" >&2; exit 1; }

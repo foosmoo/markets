@@ -814,3 +814,125 @@ def test_interactive_ioc_fill_and_reduce_only_close_on_testnet(capsys):
             )
             assert close_filled == filled, close_row
             assert _signed_position_size(api, MARKET) == signed_before
+
+
+def test_fund_plans_on_testnet(capsys):
+    """e2e-1: live testnet withdraw, transfer, and paraclear-deposit plans without moving funds."""
+    import pytest
+
+    from tests.paradex.fakes import THROWAWAY_L2_ADDRESS
+
+    creds_path = creds.default_credentials_path()
+    status = creds.credential_store_status(creds_path, "testnet")
+    if not status["main_key_stored"]:
+        pytest.skip("testnet main signer is not stored in the OS keyring")
+
+    l1_addr = status["l1_address"] or "0x0F2598F9Ba9a44A5782cA23B6b15A2535C9Cb218"
+    assert int(THROWAWAY_L2_ADDRESS, 16) != int(status["l2_address"], 16)
+
+    assert (
+        cli.main(
+            [
+                "--env",
+                "testnet",
+                "--json",
+                "withdraw",
+                "plan",
+                "--l1-address",
+                l1_addr,
+                "--amount",
+                "1",
+            ]
+        )
+        == 0
+    )
+    w_payload = json.loads(capsys.readouterr().out)
+    assert w_payload["operation"] == "withdraw"
+    assert w_payload["blocked"] is None
+    assert w_payload["submitted"] is False
+    assert w_payload["account_kind"] in ("cairo0", "cairo1", "cairo1_multiowner")
+    assert int(w_payload["estimated_max_fee_units"]) > 0
+
+    assert (
+        cli.main(
+            [
+                "--env",
+                "testnet",
+                "--json",
+                "transfer",
+                "plan",
+                "--to",
+                THROWAWAY_L2_ADDRESS,
+                "--amount",
+                "1",
+            ]
+        )
+        == 0
+    )
+    t_payload = json.loads(capsys.readouterr().out)
+    assert t_payload["operation"] == "transfer"
+    assert t_payload["blocked"] is None
+    assert t_payload["submitted"] is False
+    assert int(t_payload["estimated_max_fee_units"]) > 0
+
+    pdep_rc = cli.main(
+        [
+            "--env",
+            "testnet",
+            "--json",
+            "paraclear-deposit",
+            "plan",
+            "--amount",
+            "1",
+        ]
+    )
+    p_payload = json.loads(capsys.readouterr().out)
+    assert p_payload["operation"] == "paraclear-deposit"
+    assert p_payload["account_kind"] in ("cairo0", "cairo1", "cairo1_multiowner")
+    if Decimal(str(p_payload["l2_wallet_balance"])) >= Decimal("1"):
+        assert pdep_rc == 0
+        assert p_payload["blocked"] is None
+    else:
+        assert pdep_rc == 1
+        assert "insufficient" in (p_payload["blocked"] or "").lower()
+
+
+def test_fund_submit_on_testnet(capsys):
+    """e2e-1: opt-in live testnet fund submission, skipped unless PARADEX_E2E_FUND_SUBMIT=1."""
+    import os
+
+    import pytest
+
+    if os.environ.get("PARADEX_E2E_FUND_SUBMIT") != "1":
+        pytest.skip("set PARADEX_E2E_FUND_SUBMIT=1 to run live testnet fund submit")
+
+    status = creds.credential_store_status(creds.default_credentials_path(), "testnet")
+    if not status["main_key_stored"]:
+        pytest.skip("testnet main signer is not stored in the OS keyring")
+
+    amount = os.environ.get("PARADEX_E2E_FUND_AMOUNT", "0.01")
+    target_l2 = os.environ.get("PARADEX_E2E_TRANSFER_TO")
+    if target_l2:
+        operation = "transfer"
+        argv = ["--to", target_l2]
+    else:
+        l1_addr = os.environ.get("PARADEX_E2E_WITHDRAW_L1") or status["l1_address"]
+        if not l1_addr:
+            pytest.skip(
+                "set PARADEX_E2E_WITHDRAW_L1=0x... or store a testnet l1_address"
+            )
+        operation = "withdraw"
+        argv = ["--l1-address", l1_addr]
+
+    rc = cli.main(
+        ["--env", "testnet", "--json", operation, "submit", *argv, "--amount", amount]
+    )
+    assert rc == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["operation"] == operation
+    assert payload["submitted"] is True
+    assert payload["execution_status"] == "SUCCEEDED"
+    assert payload["tx_hash"].startswith("0x")
+    assert "auth clear signer" in payload["reminders"][0]
+    if operation == "withdraw":
+        assert "app.paradex.trade" in payload["reminders"][1]

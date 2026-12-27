@@ -239,3 +239,70 @@ def test_subprocess_subkey_create_scrubs_main_and_clear_verbs(tmp_path):
         assert clear_env_res.returncode == 0, clear_env_res.stderr
         assert json.loads(clear_env_res.stdout)["cleared"] is True
         assert not creds_path.exists()
+
+
+def test_subprocess_fund_plan_and_submit_over_fake_server(tmp_path):
+    """cli-1: console script executes withdraw plan, submit, and mainnet guard over FakeServer."""
+    if not CONSOLE_SCRIPT.exists():
+        pytest.skip("console script not installed")
+
+    creds_path = _store(tmp_path)
+    l1 = "0x0f2598f9ba9a44a5782ca23b6b15a2535c9cb218"
+    with FakeServer() as server:
+        plan_res = _run(
+            server,
+            creds_path,
+            "--json",
+            "withdraw",
+            "plan",
+            "--l1-address",
+            l1,
+            "--amount",
+            "10",
+            command=[str(CONSOLE_SCRIPT)],
+        )
+        assert plan_res.returncode == 0, plan_res.stderr
+        plan = json.loads(plan_res.stdout)
+        assert plan["blocked"] is None
+        assert plan["submitted"] is False
+        assert server.starknet_rpc.invoke_requests == []
+
+        submit_res = _run(
+            server,
+            creds_path,
+            "--json",
+            "withdraw",
+            "submit",
+            "--l1-address",
+            l1,
+            "--amount",
+            "10",
+            command=[str(CONSOLE_SCRIPT)],
+        )
+        assert submit_res.returncode == 0, submit_res.stderr
+        submitted = json.loads(submit_res.stdout)
+        assert submitted["submitted"] is True
+        assert submitted["tx_hash"] == "0xabc123"
+        assert len(server.starknet_rpc.invoke_requests) == 1
+
+        guard_res = subprocess.run(
+            [
+                str(CONSOLE_SCRIPT),
+                "--env",
+                "mainnet",
+                "--credentials",
+                str(creds_path),
+                "withdraw",
+                "submit",
+                "--l1-address",
+                l1,
+                "--amount",
+                "10",
+            ],
+            env=_child_env(server, creds_path),
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        assert guard_res.returncode == 1
+        assert "allow-mainnet" in guard_res.stderr
