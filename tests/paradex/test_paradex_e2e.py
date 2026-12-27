@@ -85,6 +85,94 @@ def test_trades_on_testnet(capsys):
     assert len(payload["results"]) <= 5
 
 
+def test_order_plan_margin_preview_on_testnet(capsys):
+    """e2e-1: live read-only order plan exercises v2 market batching, margin, and fee preview."""
+    api = _live_api()
+    markets = api.fetch_markets({"market": MARKET})
+    spec = orders.find_market(markets.get("results") or [], MARKET)
+    summary = api.fetch_markets_summary({"market": MARKET})
+    mark = Decimal(str((summary.get("results") or [{}])[0]["mark_price"]))
+    price = _round_to(mark / 2, spec.price_tick, ROUND_FLOOR)
+    min_size = (spec.min_notional or Decimal("0")) / price
+    size = _round_to(min_size, spec.size_increment, ROUND_CEILING)
+
+    # Default interactive mode with --margin-mode auto.
+    assert (
+        cli.main(
+            [
+                "--env",
+                "testnet",
+                "--json",
+                "order",
+                "plan",
+                "--market",
+                MARKET,
+                "--side",
+                "buy",
+                "--size",
+                str(size),
+                "--price",
+                str(price),
+                "--instruction",
+                "POST_ONLY",
+            ]
+        )
+        == 0
+    )
+    auto_out = json.loads(capsys.readouterr().out)
+    assert auto_out["margin_status"] in {"ok", "unsupported", "unavailable"}
+    if auto_out["margin_status"] == "ok":
+        assert auto_out["margin_methodology"] in {"cross_margin", "portfolio_margin"}
+        assert auto_out["margin"]["imr_after"] is not None
+        assert auto_out["margin"]["free_collateral_after"] is not None
+    else:
+        assert auto_out["margin"] is None
+        assert auto_out["margin_error"]
+    assert auto_out["fee_status"] in {"ok", "unavailable"}
+    if auto_out["fee_status"] == "ok":
+        assert auto_out["estimates"]["fee_role"] == "maker"
+        assert auto_out["estimates"]["fee_source"] == "interactive_fee"
+    else:
+        assert auto_out["estimates"] is None
+        assert auto_out["fee_error"]
+
+    # Explicit --pro --margin-mode portfolio.
+    assert (
+        cli.main(
+            [
+                "--env",
+                "testnet",
+                "--pro",
+                "--json",
+                "order",
+                "plan",
+                "--market",
+                MARKET,
+                "--side",
+                "buy",
+                "--size",
+                str(size),
+                "--price",
+                str(price),
+                "--instruction",
+                "POST_ONLY",
+                "--margin-mode",
+                "portfolio",
+            ]
+        )
+        == 0
+    )
+    pm_out = json.loads(capsys.readouterr().out)
+    assert pm_out["margin_methodology"] == "portfolio_margin"
+    assert pm_out["margin_status"] in {"ok", "unsupported", "unavailable"}
+    if pm_out["margin_status"] == "ok":
+        assert pm_out["margin"]["imr_after"] is not None
+    else:
+        assert pm_out["margin"] is None
+        assert pm_out["margin_error"]
+    assert pm_out["fee_status"] in {"ok", "unavailable"}
+
+
 def test_place_and_cancel_a_resting_order_on_testnet():
     """e2e-1: a real resting order is placed, found, cancelled, and confirmed gone."""
     api = _live_api()

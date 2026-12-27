@@ -115,9 +115,9 @@ Writes refuse to run against mainnet unless `--allow-mainnet` is passed. Testnet
 | `balances` | List token balances |
 | `positions [--market M] [--all]` | List open positions (include closed with `--all`) |
 | `orders [--market M] [--history] [--client-id ID] [--status OPEN\|CLOSED\|NEW] [--side buy\|sell] [--start ...] [--end ...] [--limit N]` | List open orders, or query closed and filled order history with `orders --history` |
-| `order plan --market M --side buy\|sell (--size N \| --notional USD) [--price P\|mark] [--instruction GTC\|POST_ONLY\|IOC]` | Validate a limit order and print its preview and BBO spread without submitting |
+| `order plan --market M --side buy\|sell (--size N \| --notional USD) [--price P\|mark] [--instruction GTC\|POST_ONLY\|IOC] [--margin-mode auto\|cross\|portfolio]` | Validate a limit order and print its preview, BBO spread, SDK margin, and fee estimate without submitting |
 | `order place --market M --side buy\|sell (--size N \| --notional USD) [--price P\|mark] [--instruction GTC\|POST_ONLY\|IOC] [--client-id ID] [--reduce-only] [--allow-mainnet]` | Validate and submit a limit order |
-| `order modify ORDER_ID [--price P\|mark] [--size N \| --notional USD] [--instruction GTC\|POST_ONLY\|IOC] [--dry-run] [--allow-mainnet]` | Modify an open limit order's price, size, or USD notional (`--dry-run` previews only) |
+| `order modify ORDER_ID [--price P\|mark] [--size N \| --notional USD] [--instruction GTC\|POST_ONLY\|IOC] [--dry-run] [--margin-mode auto\|cross\|portfolio] [--allow-mainnet]` | Modify an open limit order's price, size, or USD notional (`--dry-run` previews margin and fees without submitting) |
 | `order show (ORDER_ID \| --client-id ID)` | Show market, side, size, price, and status for one open order |
 | `order cancel (ORDER_ID \| --client-id ID) [--allow-mainnet]` | Cancel one open order by server id or `--client-id` |
 | `order cancel-all [--market M] [--allow-mainnet]` | Cancel all open orders, optionally for one market |
@@ -148,7 +148,9 @@ Order commands are **limit-only** (`--type market` is rejected): testnet options
 - Order commands check the signing key against `/onboarding`. A **main signer** triggers a non-blocking warning because it can also withdraw and transfer; a **subkey** prints no warning.
 - Market orders, stop/TP/SL, and MMP are out of scope.
 
-`order place` reports free collateral rather than calculating margin, and exits non-zero with the API error if Paradex rejects the order. The opt-in live test (`MARKETS_E2E=1`) places and cancels a resting testnet order.
+- `order plan` and `order modify --dry-run` run SDK-backed margin and fee previews via `paradex_py.margin` and symbol-batched `/v2/markets` endpoints (live `order place` and live `order modify` skip this fan-out to keep submission fast). `--margin-mode` (`MARGIN_MODE=` in src/paradex/Makefile) selects `auto` (reads `GET /v1/account/margin`), `cross`, or `portfolio` with no silent fallback across methodologies. Unsupported states (`SPOT`, isolated active markets, multi-underlying portfolio margin) report `margin_status: unsupported` and failed fetches report `unavailable` with null values instead of zeroed numbers.
+- Previews simulate the post-fill net position (removing the target `order_id` first on `order modify --dry-run`) to show before, after, and delta Initial Margin Requirement (IMR), Maintenance Margin Requirement (MMR), portfolio delta, and post-trade free collateral. Fee estimates are mode-aware (`interactive_fee` in interactive mode; `account/info` tier or `api_fee` in pro mode, with option fee caps and floors) and include signed limit-vs-mid basis points from BBO without calling orderbook.
+- `order place` reports free collateral rather than calculating margin, and exits non-zero with the API error if Paradex rejects the order. The opt-in live test (`MARKETS_E2E=1`) places and cancels a resting testnet order.
 
 ## Deposit Planning and Verification
 

@@ -121,16 +121,61 @@ MARKET_RAW = {
     "price_tick_size": "0.1",
     "min_notional": "10",
     "max_order_size": "100",
+    "delta1_cross_margin_params": {
+        "imf_base": "0.02",
+        "imf_shift": "0",
+        "imf_factor": "0",
+        "mmf_factor": "0.5",
+    },
+    "fee_config": {
+        "interactive_fee": {
+            "maker_fee": {"fee": "0"},
+            "taker_fee": {"fee": "0"},
+        },
+        "api_fee": {
+            "maker_fee": {"fee": "0"},
+            "taker_fee": {"fee": "0.0002"},
+        },
+        "rpi_fee": {
+            "maker_fee": {"fee": "0"},
+            "taker_fee": {"fee": "0.0002"},
+        },
+    },
 }
 SUMMARY_RAW = {
     "symbol": "BTC-USD-PERP",
     "mark_price": "50000",
+    "underlying_price": "50000",
+    "risk_free_rate": "0",
     "bid": "43000",
     "ask": "48000",
     "volume_24h": "123",
     "open_interest": "10",
     "funding_rate": "0.0001",
     "price_change_24h": "0.01",
+}
+PM_CONFIG_RAW = {
+    "results": [
+        {
+            "base_asset": "BTC",
+            "hedged_margin_factor": 0.01,
+            "unhedged_margin_factor": 0.02,
+            "mmf_factor": 0.5,
+            "funding_provision_hour": 8,
+            "vol_shock_params": {
+                "dte_floor_days": 1.0,
+                "vega_power_short_dte": 0.3,
+                "vega_power_long_dte": 0.15,
+                "min_vol_shock_up": 0.2,
+            },
+            "scenarios": [
+                {"spot_shock": -0.15, "vol_shock": 0.25, "weight": 1.0},
+                {"spot_shock": -0.15, "vol_shock": -0.25, "weight": 1.0},
+                {"spot_shock": 0.15, "vol_shock": 0.25, "weight": 1.0},
+                {"spot_shock": 0.15, "vol_shock": -0.25, "weight": 1.0},
+            ],
+        }
+    ]
 }
 ACCOUNT_RAW = {
     "account": THROWAWAY_L2_ADDRESS,
@@ -145,12 +190,44 @@ ACCOUNT_RAW = {
     "status": "ACTIVE",
     "seq_no": 1,
 }
+ACCOUNT_MARGIN_RAW = {
+    "account": THROWAWAY_L2_ADDRESS,
+    "margin_methodology": "cross_margin",
+    "configs": [
+        {
+            "market": "BTC-USD-PERP",
+            "leverage": 50,
+            "margin_type": "CROSS",
+            "isolated_margin_leverage": 10,
+        }
+    ],
+}
+ACCOUNT_INFO_RAW = {
+    "results": [
+        {
+            "account": THROWAWAY_L2_ADDRESS,
+            "kind": "main",
+            "isolated_market": "",
+            "fees": {
+                "maker_rate": "0",
+                "taker_rate": "0.0002",
+                "dated_option_maker_rate": "-0.0001",
+                "dated_option_taker_rate": "0.0003",
+                "perp_option_maker_rate": "0.0001",
+                "perp_option_taker_rate": "0.000175",
+                "spot_maker_rate": "0",
+                "spot_taker_rate": "0.0002",
+            },
+        }
+    ]
+}
 BALANCES_RAW = {"results": [{"token": "USDC", "size": "1000"}]}
 ONBOARDING_RAW = {"address": THROWAWAY_L2_ADDRESS, "exists": True}
 
 PUBLIC_ROUTES: dict[tuple[str, str], dict] = {
     ("GET", "markets"): {"results": [MARKET_RAW]},
     ("GET", "markets/summary"): {"results": [SUMMARY_RAW]},
+    ("GET", "system/portfolio-margin-config"): PM_CONFIG_RAW,
     ("GET", "bbo/BTC-USD-PERP"): {
         "market": "BTC-USD-PERP",
         "bid": "43000",
@@ -181,6 +258,8 @@ PUBLIC_ROUTES: dict[tuple[str, str], dict] = {
 
 AUTH_ROUTES: dict[tuple[str, str], dict] = {
     ("GET", "account"): ACCOUNT_RAW,
+    ("GET", "account/margin"): ACCOUNT_MARGIN_RAW,
+    ("GET", "account/info"): ACCOUNT_INFO_RAW,
     ("GET", "balance"): BALANCES_RAW,
     ("GET", "positions"): {"results": []},
     ("GET", "orders"): {"results": []},
