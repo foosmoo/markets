@@ -33,6 +33,8 @@ from paradex.credentials import Credential
 STARK_FIELD_PRIME = 2**251 + 17 * 2**192 + 1
 DEFAULT_POLL_ATTEMPTS = 20
 DEFAULT_POLL_INTERVAL = 3.0
+# JSON-RPC codes the fullnode returns for a just-submitted tx it has not indexed.
+_TRANSIENT_STATUS_CODES = frozenset({-32603, 29})
 
 CLEAR_SIGNER_REMINDER_TEMPLATE = (
     "Reminder: run `paradex --env {env} auth clear signer` once fund moves are "
@@ -308,11 +310,7 @@ def _unwrap_version(value: Any) -> tuple[int, int, int] | None:
         k in inner for k in ("major", "minor", "patch")
     ):
         return int(inner["major"]), int(inner["minor"]), int(inner["patch"])
-    if (
-        hasattr(inner, "major")
-        and hasattr(inner, "minor")
-        and hasattr(inner, "patch")
-    ):
+    if hasattr(inner, "major") and hasattr(inner, "minor") and hasattr(inner, "patch"):
         return int(inner.major), int(inner.minor), int(inner.patch)
     if isinstance(inner, (list, tuple)) and len(inner) >= 3:
         return int(inner[0]), int(inner[1]), int(inner[2])
@@ -659,7 +657,13 @@ async def _wait_for_tx(
             status = await starknet_account.client.get_transaction_status(tx_hash)
         except ClientError as exc:
             msg = (exc.message or "").lower()
-            if exc.code == -32603 or "internal error" in msg:
+            # Right after submission the node may not have indexed the tx yet:
+            # "Internal error" (-32603) or "Transaction hash not found" (29).
+            if (
+                exc.code in _TRANSIENT_STATUS_CODES
+                or "internal error" in msg
+                or "transaction hash not found" in msg
+            ):
                 await _async_sleep(interval)
                 continue
             raise _wrap_rpc_error(
@@ -781,7 +785,9 @@ async def _execute_async(
 
         if operation == "withdraw":
             if validated_l1 is None or bridge_address_hex is None:
-                raise FundError("withdraw requires --l1-address and USDC l2_bridge_address")
+                raise FundError(
+                    "withdraw requires --l1-address and USDC l2_bridge_address"
+                )
             bridge_contract = await load_contract(
                 starknet_account,
                 int(bridge_address_hex, 16),

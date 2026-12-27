@@ -64,7 +64,12 @@ def _render_result(result: FundMoveResult) -> str:
     if result.l2_wallet_balance is not None:
         items.append(("l2 wallet bal", f"{result.l2_wallet_balance} USDC"))
     if result.estimated_max_fee is not None:
-        items.append(("est max fee", f"{result.estimated_max_fee} STRK (units {result.estimated_max_fee_units})"))
+        items.append(
+            (
+                "est max fee",
+                f"{result.estimated_max_fee} STRK (units {result.estimated_max_fee_units})",
+            )
+        )
     if result.submitted and result.tx_hash:
         items.append(("tx hash", result.tx_hash))
         if result.finality_status:

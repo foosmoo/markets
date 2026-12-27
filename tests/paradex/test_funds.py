@@ -867,6 +867,47 @@ def test_fund_submit_signs_polls_tx_status_and_handles_revert(
         assert "argent/multicall-failed" in err
 
 
+def test_fund_submit_retries_tx_not_found_status_lag(tmp_path, monkeypatch, capsys):
+    """submit-1: code 29 'Transaction hash not found' right after submit is node lag, not failure."""
+    _fast_poll(monkeypatch)
+    path = _store_main(tmp_path)
+    rpc = FakeStarknetRpc(
+        tx_hash="0x555444",
+        status_queue=[
+            {"error": {"code": 29, "message": "Transaction hash not found"}},
+            {"error": {"code": 29, "message": "Transaction hash not found"}},
+            {
+                "result": {
+                    "finality_status": "ACCEPTED_ON_L2",
+                    "execution_status": "SUCCEEDED",
+                }
+            },
+        ],
+    )
+    with FakeServer(starknet_rpc=rpc) as server:
+        _patch_rest_to_server(monkeypatch, server)
+        rc = cli.main(
+            [
+                "--env",
+                "testnet",
+                "--credentials",
+                str(path),
+                "--json",
+                "transfer",
+                "submit",
+                "--to",
+                OTHER_L2,
+                "--amount",
+                "5",
+            ]
+        )
+        assert rc == 0, capsys.readouterr().err
+        data = json.loads(capsys.readouterr().out)
+        assert data["tx_hash"] == "0x555444"
+        assert data["execution_status"] == "SUCCEEDED"
+        assert len(rpc.invoke_requests) == 1
+
+
 def test_fund_commands_degraded_rpc_abi_config_and_keyring_failures(
     tmp_path, monkeypatch, capsys
 ):
