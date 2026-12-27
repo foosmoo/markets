@@ -52,6 +52,25 @@ def test_make_order_plan_echoes_the_command():
     assert "--notional 250" in notional_printed
     assert "--size" not in notional_printed
 
+    margin_plan = make_echo(
+        "order-plan",
+        MARKET="BTC-USD-PERP",
+        SIDE="buy",
+        SIZE="0.01",
+        MARGIN_MODE="portfolio",
+    )
+    assert "--margin-mode portfolio" in margin_plan
+
+    margin_modify = make_echo(
+        "order-modify",
+        ORDER_ID="ord-1",
+        PRICE="49000",
+        DRY_RUN="1",
+        MARGIN_MODE="cross",
+    )
+    assert "--dry-run" in margin_modify
+    assert "--margin-mode cross" in margin_modify
+
 
 def test_make_order_place_passes_allow_mainnet():
     with_flag = make_echo(

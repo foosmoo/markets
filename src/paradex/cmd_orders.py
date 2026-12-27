@@ -5,6 +5,9 @@ from __future__ import annotations
 import argparse
 from typing import Any, Callable
 
+from paradex_py.api.markets_v2 import expand_markets_v2
+
+from paradex import margin as margin_mod
 from paradex import orders
 from paradex.client import jsonable, key_kind, market_book_target
 from paradex.cmd_auth import _load_credential
@@ -309,11 +312,19 @@ def _fetch_bbo_context(
     )
 
 
+def _extract_market_rows(markets_payload: Any) -> list[dict[str, Any]]:
+    if isinstance(markets_payload, dict) and "configs" in markets_payload:
+        return expand_markets_v2(markets_payload)
+    if isinstance(markets_payload, dict):
+        return list(markets_payload.get("results") or [])
+    return []
+
+
 def _prepare_request_with_api(
     api: Any, client: Any, credential: Any, request: orders.OrderRequest
-) -> tuple[orders.PreparedOrder, str | None, str, dict[str, Any]]:
+) -> tuple[orders.PreparedOrder, str | None, str, dict[str, Any], Any]:
     markets = api.fetch_markets({"market": request.market})
-    spec = orders.find_market(markets.get("results") or [], request.market)
+    spec = orders.find_market(_extract_market_rows(markets), request.market)
 
     mark = None
     if (request.price or "").strip().lower() == orders.PRICE_MARK:
@@ -334,20 +345,173 @@ def _prepare_request_with_api(
         prepared,
         auth_mode=getattr(credential, "auth_mode", DEFAULT_AUTH_MODE),
     )
-    return prepared, free_collateral, key_kind(client, credential), bbo_ctx
+    return prepared, free_collateral, key_kind(client, credential), bbo_ctx, account
 
 
 def _build_order_context(
     ctx: Context, args: argparse.Namespace
-) -> tuple[Any, orders.PreparedOrder, str | None, str, dict[str, Any], str]:
+) -> tuple[Any, orders.PreparedOrder, str | None, str, dict[str, Any], str, Any]:
     """Shared validation and preview for `order plan` and `order place`."""
     credential = _load_credential(ctx)
     client = _cli().make_authenticated_client(ctx.env, credential, ctx.timeout)
     api = _api(client)
-    prepared, free_collateral, kind, bbo_ctx = _prepare_request_with_api(
+    prepared, free_collateral, kind, bbo_ctx, account = _prepare_request_with_api(
         api, client, credential, _order_request(args)
     )
-    return api, prepared, free_collateral, kind, bbo_ctx, credential.auth_mode
+    return (
+        api,
+        prepared,
+        free_collateral,
+        kind,
+        bbo_ctx,
+        credential.auth_mode,
+        account,
+    )
+
+
+def _error_text(exc: Exception) -> str:
+    return str(exc) or exc.__class__.__name__
+
+
+def _fetch_margin_and_fee_context(
+    api: Any,
+    prepared: orders.PreparedOrder,
+    *,
+    account_summary: Any,
+    bbo_ctx: dict[str, Any],
+    auth_mode: str,
+    margin_mode: str = "auto",
+    drop_order_id: str | None = None,
+) -> dict[str, Any]:
+    mode = margin_mod.parse_margin_mode(margin_mode)
+    fetch_errors: dict[str, str] = {}
+
+    account_info: dict[str, Any] | None = None
+    try:
+        account_info = margin_mod.first_account_info(api.fetch_account_info())
+    except Exception as exc:  # noqa: BLE001 - degraded preview context
+        fetch_errors["account_info"] = _error_text(exc)
+
+    account_margin: dict[str, Any] | None = None
+    if mode == "auto":
+        try:
+            raw_margin = api._get_authorized(path="account/margin")
+            account_margin = (
+                raw_margin if isinstance(raw_margin, dict) else jsonable(raw_margin)
+            )
+        except Exception as exc:  # noqa: BLE001 - degraded preview context
+            fetch_errors["account_margin"] = _error_text(exc)
+
+    positions_resp: Any = None
+    try:
+        positions_resp = api.fetch_positions()
+    except Exception as exc:  # noqa: BLE001 - degraded preview context
+        fetch_errors["positions"] = _error_text(exc)
+
+    orders_resp: Any = None
+    try:
+        orders_resp = api.fetch_orders()
+    except Exception as exc:  # noqa: BLE001 - degraded preview context
+        fetch_errors["orders"] = _error_text(exc)
+
+    balances_resp: Any = None
+    try:
+        balances_resp = api.fetch_balances()
+    except Exception as exc:  # noqa: BLE001 - degraded preview context
+        fetch_errors["balance"] = _error_text(exc)
+
+    resolved_methodology = (
+        "portfolio_margin"
+        if mode == "portfolio"
+        else (
+            "cross_margin"
+            if mode == "cross"
+            else str((account_margin or {}).get("margin_methodology") or "")
+            .strip()
+            .lower()
+        )
+    )
+    pm_config_resp: Any = None
+    if resolved_methodology == "portfolio_margin":
+        try:
+            pm_config_resp = api.fetch_portfolio_margin_config()
+        except Exception as exc:  # noqa: BLE001 - degraded preview context
+            fetch_errors["pm_config"] = _error_text(exc)
+
+    symbols = margin_mod.active_margin_symbols(
+        target_market=prepared.spec.symbol,
+        positions_resp=positions_resp,
+        orders_resp=orders_resp,
+        balances_resp=balances_resp,
+        include_underlying_perp=(resolved_methodology == "portfolio_margin"),
+    )
+    chunks = margin_mod.chunk_symbols(symbols, chunk_size=100)
+
+    market_bodies: list[dict[str, Any]] = []
+    try:
+        for chunk in chunks:
+            payload = api.fetch_markets_v2({"symbol": chunk})
+            if isinstance(payload, dict):
+                market_bodies.append(payload)
+    except Exception as exc:  # noqa: BLE001 - degraded preview context
+        fetch_errors["markets"] = _error_text(exc)
+
+    summary_bodies: list[dict[str, Any]] = []
+    try:
+        for chunk in chunks:
+            payload = api.fetch_markets_summary_v2({"symbol": chunk})
+            if isinstance(payload, dict):
+                summary_bodies.append(payload)
+    except Exception as exc:  # noqa: BLE001 - degraded preview context
+        fetch_errors["markets_summary"] = _error_text(exc)
+
+    markets_list, summaries_list = margin_mod.expand_v2_markets_and_summaries(
+        market_bodies, summary_bodies
+    )
+    market_spec_raw = next(
+        (m for m in markets_list if m.get("symbol") == prepared.spec.symbol), None
+    )
+    summary_row = next(
+        (s for s in summaries_list if s.get("symbol") == prepared.spec.symbol), None
+    )
+
+    account_value = getattr(account_summary, "account_value", None)
+    free_collateral = getattr(account_summary, "free_collateral", None)
+
+    result = margin_mod.evaluate_margin(
+        target_market=prepared.spec.symbol,
+        side=prepared.order.order_side.value,
+        size=prepared.order.size,
+        reduce_only=prepared.order.reduce_only,
+        account_value=account_value,
+        free_collateral=free_collateral,
+        positions_resp=positions_resp,
+        orders_resp=orders_resp,
+        balances_resp=balances_resp,
+        markets=markets_list,
+        summaries=summaries_list,
+        account_info=account_info,
+        account_margin=account_margin,
+        pm_config_resp=pm_config_resp,
+        margin_mode=mode,
+        drop_order_id=drop_order_id,
+        fetch_errors=fetch_errors,
+    )
+    result.update(
+        margin_mod.evaluate_fee_and_slippage(
+            side=prepared.order.order_side.value,
+            size=prepared.order.size,
+            price=prepared.price,
+            instruction=prepared.order.instruction,
+            bbo_ctx=bbo_ctx,
+            market_spec=market_spec_raw,
+            summary_row=summary_row,
+            account_info=account_info,
+            auth_mode=auth_mode,
+            account_info_error=fetch_errors.get("account_info"),
+        )
+    )
+    return result
 
 
 def _format_bbo_line(data: dict[str, Any]) -> str:
@@ -364,43 +528,103 @@ def _format_bbo_line(data: dict[str, Any]) -> str:
     return "-"
 
 
+def _format_margin_lines(data: dict[str, Any]) -> list[str]:
+    if "margin_status" not in data:
+        return []
+    status = data.get("margin_status")
+    methodology = data.get("margin_methodology") or "-"
+    lines: list[str] = []
+    if status == "ok" and isinstance(data.get("margin"), dict):
+        m = data["margin"]
+        lines.extend(
+            [
+                f"margin mode    {methodology}",
+                f"init. margin   {m['imr_before']} -> {m['imr_after']}  (delta {m['imr_delta']})",
+                f"maint. margin  {m['mmr_before']} -> {m['mmr_after']}  (delta {m['mmr_delta']})",
+                f"free after     {m['free_collateral_after']}",
+                f"port. delta    {m['portfolio_delta_before']} -> {m['portfolio_delta_after']}",
+            ]
+        )
+    else:
+        reason = data.get("margin_error") or "unavailable"
+        mode_part = f" ({methodology})" if methodology != "-" else ""
+        lines.append(f"margin mode    {status}{mode_part}: {reason}")
+
+    fee_status = data.get("fee_status")
+    if fee_status == "ok" and isinstance(data.get("estimates"), dict):
+        est = data["estimates"]
+        cap_part = ", capped" if est.get("fee_capped") else ""
+        mid_part = (
+            f"  (vs mid {est['limit_vs_mid_bps']} bps)"
+            if est.get("limit_vs_mid_bps") is not None
+            else ""
+        )
+        lines.append(
+            f"est. fee       {est['estimated_fee_usdc']} USDC  "
+            f"({est['fee_role']} {est['fee_rate']} via {est['fee_source']}{cap_part}){mid_part}"
+        )
+    elif fee_status is not None:
+        lines.append(
+            f"est. fee       {fee_status} ({data.get('fee_error') or 'unavailable'})"
+        )
+    return lines
+
+
 def _render_order_preview(data: dict) -> str:
     size_line = data["size"]
     if data.get("size_source") == "notional" and data.get("requested_notional"):
         size_line += f"  (from notional {data['requested_notional']})"
     price = data["price"] + ("  (from mark)" if data["price_source"] == "mark" else "")
-    return "\n".join(
-        [
-            f"market         {data['market']}",
-            f"side           {data['side']}",
-            f"type           {data['type']}  {data['instruction']}",
-            f"size           {size_line}",
-            f"price          {price}",
-            f"notional       {data['notional']}",
-            f"bbo            {_format_bbo_line(data)}",
-            f"client id      {data['client_id']}",
-            f"reduce only    {data['reduce_only']}",
-            f"free collat.   {data['free_collateral'] or '-'}",
-            f"key kind       {data['key_kind']}",
-            f"token usage    {data.get('token_usage', DEFAULT_AUTH_MODE)}",
-        ]
-    )
+    lines = [
+        f"market         {data['market']}",
+        f"side           {data['side']}",
+        f"type           {data['type']}  {data['instruction']}",
+        f"size           {size_line}",
+        f"price          {price}",
+        f"notional       {data['notional']}",
+        f"bbo            {_format_bbo_line(data)}",
+        f"client id      {data['client_id']}",
+        f"reduce only    {data['reduce_only']}",
+        f"free collat.   {data['free_collateral'] or '-'}",
+        *_format_margin_lines(data),
+        f"key kind       {data['key_kind']}",
+        f"token usage    {data.get('token_usage', DEFAULT_AUTH_MODE)}",
+    ]
+    return "\n".join(lines)
 
 
 def _append_preview_warnings(message: str, data: dict[str, Any], kind: str) -> str:
-    if data.get("bbo_warning"):
-        message += "\n\n" + str(data["bbo_warning"])
+    for field in ("bbo_warning", "reduce_only_warning", "margin_warning"):
+        if data.get(field):
+            message += "\n\n" + str(data[field])
     if kind == "main":
         message += "\n\n" + MAIN_KEY_WARNING
     return message
 
 
 def cmd_order_plan(ctx: Context, args: argparse.Namespace) -> Output:
-    _, prepared, free_collateral, kind, bbo_ctx, token_usage = _build_order_context(
-        ctx, args
-    )
+    margin_mode = margin_mod.parse_margin_mode(getattr(args, "margin_mode", None))
+    (
+        api,
+        prepared,
+        free_collateral,
+        kind,
+        bbo_ctx,
+        token_usage,
+        account_summary,
+    ) = _build_order_context(ctx, args)
     data = orders.preview(prepared, free_collateral=free_collateral)
     data.update(bbo_ctx)
+    data.update(
+        _fetch_margin_and_fee_context(
+            api,
+            prepared,
+            account_summary=account_summary,
+            bbo_ctx=bbo_ctx,
+            auth_mode=token_usage,
+            margin_mode=margin_mode,
+        )
+    )
     data["key_kind"] = kind
     data["token_usage"] = token_usage
     message = "plan only: no order is submitted\n\n" + _render_order_preview(data)
@@ -409,9 +633,15 @@ def cmd_order_plan(ctx: Context, args: argparse.Namespace) -> Output:
 
 
 def cmd_order_place(ctx: Context, args: argparse.Namespace) -> Output:
-    api, prepared, free_collateral, kind, bbo_ctx, token_usage = _build_order_context(
-        ctx, args
-    )
+    (
+        api,
+        prepared,
+        free_collateral,
+        kind,
+        bbo_ctx,
+        token_usage,
+        _account_summary,
+    ) = _build_order_context(ctx, args)
     result = api.submit_order(prepared.order)
     result = result if isinstance(result, dict) else jsonable(result)
 
@@ -436,6 +666,18 @@ def cmd_order_place(ctx: Context, args: argparse.Namespace) -> Output:
 
 
 def cmd_order_modify(ctx: Context, args: argparse.Namespace) -> Output:
+    raw_margin_mode = getattr(args, "margin_mode", None)
+    dry_run = bool(getattr(args, "dry_run", False))
+    if raw_margin_mode is not None and not dry_run:
+        raise ValueError(
+            "--margin-mode is only supported with --dry-run on `order modify`"
+        )
+    margin_mode = (
+        margin_mod.parse_margin_mode(raw_margin_mode)
+        if raw_margin_mode is not None
+        else "auto"
+    )
+
     raw_size = getattr(args, "size", None)
     raw_notional = getattr(args, "notional", None)
     raw_price = getattr(args, "price", None)
@@ -471,8 +713,8 @@ def cmd_order_modify(ctx: Context, args: argparse.Namespace) -> Output:
         client_id=getattr(args, "client_id", None),
         reduce_only=reduce_override,
     )
-    prepared, free_collateral, kind, bbo_ctx = _prepare_request_with_api(
-        api, client, credential, request
+    prepared, free_collateral, kind, bbo_ctx, account_summary = (
+        _prepare_request_with_api(api, client, credential, request)
     )
     data = orders.preview(prepared, free_collateral=free_collateral)
     data.update(bbo_ctx)
@@ -480,7 +722,18 @@ def cmd_order_modify(ctx: Context, args: argparse.Namespace) -> Output:
     data["token_usage"] = credential.auth_mode
     data["order_id"] = args.order_id
 
-    if getattr(args, "dry_run", False):
+    if dry_run:
+        data.update(
+            _fetch_margin_and_fee_context(
+                api,
+                prepared,
+                account_summary=account_summary,
+                bbo_ctx=bbo_ctx,
+                auth_mode=credential.auth_mode,
+                margin_mode=margin_mode,
+                drop_order_id=args.order_id,
+            )
+        )
         message = "dry run: no modification is submitted\n\n" + _render_order_preview(
             data
         )
@@ -821,6 +1074,12 @@ def register_order_parsers(
         description="Builds the same order `order place` would send, checks it against the market, and prints it.",
     )
     _add_order_arguments(order_plan)
+    order_plan.add_argument(
+        "--margin-mode",
+        choices=margin_mod.MARGIN_MODES,
+        default="auto",
+        help="margin preview methodology: auto, cross, or portfolio (default: %(default)s)",
+    )
     order_plan.set_defaults(func=cmd_order_plan)
 
     order_place = order_sub.add_parser(
@@ -844,6 +1103,12 @@ def register_order_parsers(
     _add_order_arguments(order_modify, for_modify=True)
     order_modify.add_argument(
         "--dry-run", action="store_true", help="validate and preview without submitting"
+    )
+    order_modify.add_argument(
+        "--margin-mode",
+        choices=margin_mod.MARGIN_MODES,
+        default=None,
+        help="margin preview methodology for --dry-run: auto, cross, or portfolio",
     )
     add_write_arguments(order_modify)
     order_modify.set_defaults(func=cmd_order_modify)

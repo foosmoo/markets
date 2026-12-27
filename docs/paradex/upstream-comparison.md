@@ -31,7 +31,7 @@ Runtime state stayed unchanged during the rename. Credentials remain under the m
 | Market data | Markets, summary, BBO, orderbook, klines | None | Markets, BBO, book, klines, trades, funding |
 | Options | Client-side DTE, strike, expiry, type filter | None | Raw market list with JMESPath |
 | Orders | Limit-only, notional floor, modify, cancel | None | Limit, market, stop; no modify |
-| Pre-trade checks | Tick, size, BBO spread, free collateral | None | SDK margin delta, fee, slippage |
+| Pre-trade checks | Tick, size, BBO spread, SDK XM/PM margin, mode-aware fee | None | SDK margin delta, fee, slippage |
 | Subkeys | Full lifecycle, rename, keyring, scrub main | API CRUD, EVM SIWE support | Local keygen (plaintext JSON) and audit |
 | L1 deposits | Plan, check, signing page, status, watch | None | None |
 | L2 fund moves | None | Deposit to Paraclear, withdraw, transfer | None |
@@ -79,10 +79,6 @@ Remaining product gaps in our paradex package are tracked in GitHub issues.
 
 Open backlog items are tracked as GitHub issues against this repository rather than duplicated here. Because issue labeling conventions are still settling, browse the open issues for paradex directly:
 
-- Margin and fee preview in order plan: [issue #75](https://github.com/foosmoo/markets/issues/75)
-- Public historical funding rates command: [issue #76](https://github.com/foosmoo/markets/issues/76)
-- Public recent trades command: [issue #77](https://github.com/foosmoo/markets/issues/77)
-- Read-only API token and JWT audit alongside subkeys: [issue #78](https://github.com/foosmoo/markets/issues/78)
 - Evaluation of L2 fund moves (withdraw and transfer): [issue #79](https://github.com/foosmoo/markets/issues/79)
 
 Future updates should re-check upstream versions before assuming any gap remains open.

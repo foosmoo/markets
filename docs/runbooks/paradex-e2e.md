@@ -142,9 +142,10 @@ Substitute the `public_key` printed by `subkey-create` into `PUBKEY=0x...`. Pass
 Pick a limit price roughly half of the current `BTC-USD-PERP` mark price (shown as `40000` and `40100` below) with `INSTRUCTION=POST_ONLY` so the order rests instead of filling immediately:
 
 ```bash
-# Preview contract-sized and USD notional orders with live BBO spread context.
+# Preview contract-sized and USD notional orders with live BBO, margin, and fee context.
 make -C src/paradex order-plan MARKET=BTC-USD-PERP SIDE=buy SIZE=0.001 PRICE=mark
 make -C src/paradex order-plan MARKET=BTC-USD-PERP SIDE=buy NOTIONAL=100 PRICE=40000 INSTRUCTION=POST_ONLY
+make -C src/paradex order-plan MARKET=BTC-USD-PERP SIDE=buy SIZE=0.001 PRICE=40000 MARGIN_MODE=portfolio PRO=1
 
 # Place a resting order with an explicit client_id, inspect, modify, and cancel it.
 make -C src/paradex order-place MARKET=BTC-USD-PERP SIDE=buy NOTIONAL=100 PRICE=40000 INSTRUCTION=POST_ONLY CLIENT_ID=runbook-1
@@ -168,6 +169,7 @@ Verify each behavior as you go:
 - Under the active subkey, `order-plan` and `order-place` show `key kind       subkey` (suppressing the main-signer withdrawal warning) and `token usage    interactive`.
 - `NOTIONAL=100` floors the contract size down to `order_size_increment` so effective notional never exceeds 100 USD.
 - Previews include **Best Bid and Offer** (BBO) context (`ok`, `empty`, or `unavailable`) and warn if a `POST_ONLY` price crosses the fetched best ask or bid.
+- `order-plan` and `order-modify DRY_RUN=1` include SDK-backed margin mode, initial and maintenance margin deltas, post-trade free collateral, mode-aware fee estimates, and signed limit-vs-mid bps. Pass `MARGIN_MODE=cross` or `MARGIN_MODE=portfolio` to override auto detection from `GET /v1/account/margin`. Live `order-place` and `order-modify` skip this preview fan-out.
 - `order-modify` inherits omitted fields from the open order, signs a SNIP-12 `ModifyOrder` payload, and supports both `PRICE=...` and `NOTIONAL=...` updates.
 - Pass a fresh `CLIENT_ID=...` if you repeat the cycle, because `order-show CLIENT_ID=...` queries open orders only.
 
@@ -201,7 +203,7 @@ make -C src/paradex auth-keys
 make -C src/paradex subkey-revoke PUBKEY=0xSUBKEY_PUBKEY
 ```
 
-`make -C src/paradex e2e` executes the 12 default testnet live checks (public system, markets, options, historical `funding-data`, recent `trades`, account, bridge preflight, `auth keys` audit, resting order place/cancel, subkey lifecycle, `POST_ONLY` partial `order modify` with `client_id` and history, and notional sizing; a 13th IOC fill check remains opt-in).
+`make -C src/paradex e2e` executes the 13 default testnet live checks (public system, markets, options, historical `funding-data`, recent `trades`, account, bridge preflight, `auth keys` audit, `order plan` margin and fee preview, resting order place/cancel, subkey lifecycle, `POST_ONLY` partial `order modify` with `client_id` and history, and notional sizing; a 14th IOC fill check remains opt-in).
 
 ## Recovery Notes
 

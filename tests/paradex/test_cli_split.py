@@ -19,6 +19,7 @@ EXTRACTED_MODULES = (
     "paradex.cmd_markets",
     "paradex.cmd_orders",
     "paradex.cmd_deposit",
+    "paradex.margin",
 )
 
 
@@ -99,6 +100,17 @@ def test_extracted_modules_import_independently():
         "cmd_deposit_status",
     ):
         assert hasattr(cmd_deposit, attr)
+
+    margin_mod = importlib.import_module("paradex.margin")
+    for attr in (
+        "MARGIN_MODES",
+        "parse_margin_mode",
+        "evaluate_margin",
+        "evaluate_fee_and_slippage",
+        "net_post_fill_positions",
+        "expand_v2_markets_and_summaries",
+    ):
+        assert hasattr(margin_mod, attr)
 
 
 def test_cli_is_a_thin_facade_over_command_modules():
