@@ -220,9 +220,9 @@ def test_order_plan_cross_margin_perp_and_option(sdk, run, capsys):
         margin_methodology="cross_margin",
     )
     assert Decimal(m["imr_before"]) == Decimal(str(round(expected_before["IMR"], 4)))
-    assert Decimal(m["imr_after"]) == Decimal(
-        str(expected_after["IMR"])
-    ).quantize(Decimal("0.0001"))
+    assert Decimal(m["imr_after"]) == Decimal(str(expected_after["IMR"])).quantize(
+        Decimal("0.0001")
+    )
     assert Decimal(m["imr_before"]) + Decimal(m["imr_delta"]) == Decimal(m["imr_after"])
     assert Decimal(m["mmr_before"]) + Decimal(m["mmr_delta"]) == Decimal(m["mmr_after"])
     assert Decimal(m["free_collateral_after"]) == Decimal(m["account_value"]) - Decimal(
@@ -807,7 +807,9 @@ def test_mode_aware_limit_fee_and_mid_bps_estimates(sdk, run, capsys):
 
     # Pro fallback to api_fee when account_info.fees omits the specific rate.
     sdk.paradex.routes[("GET", "account/info")] = {
-        "results": [{"account": THROWAWAY_L2_ADDRESS, "isolated_market": "", "fees": {}}]
+        "results": [
+            {"account": THROWAWAY_L2_ADDRESS, "isolated_market": "", "fees": {}}
+        ]
     }
     assert (
         run(

@@ -158,9 +158,7 @@ def _active_orders(orders_resp: Any) -> list[dict[str, Any]]:
             continue
         market = str(row.get("market") or "").strip()
         size_key = (
-            "remaining_size"
-            if row.get("remaining_size") not in (None, "")
-            else "size"
+            "remaining_size" if row.get("remaining_size") not in (None, "") else "size"
         )
         size = _to_decimal(row.get(size_key))
         if not market or size is None or size <= _ZERO:
@@ -435,9 +433,7 @@ def _check_isolated_unsupported(
                 market = str(entry.get("market") or "").strip()
                 margin_type = str(entry.get("margin_type") or "").strip().upper()
                 if market in active_markets and margin_type == "ISOLATED":
-                    return (
-                        f"isolated margin on active market {market} is not supported"
-                    )
+                    return f"isolated margin on active market {market} is not supported"
     return None
 
 
@@ -555,7 +551,9 @@ def evaluate_margin(
         )
     )
     scoped_summaries = [
-        row for row in summaries if str(row.get("symbol") or "").strip() in needed_symbols
+        row
+        for row in summaries
+        if str(row.get("symbol") or "").strip() in needed_symbols
     ]
     scoped_markets = [
         row for row in markets if str(row.get("symbol") or "").strip() in needed_symbols
