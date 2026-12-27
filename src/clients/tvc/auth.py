@@ -42,9 +42,9 @@ SERVICE = "markets.tradingview"
 CALLBACK_PATH = "/callback"
 
 # TradingView's edge (CloudFront) answers 403 to HTTP requests that carry no
-# User-Agent. The SDK builds the OAuth discovery and registration requests from
-# scratch, so they arrive without one; a request hook fills it in for every
-# request, including those the auth flow yields.
+# User-Agent. Newer httpx2 releases send a generic default, and the SDK builds
+# the OAuth discovery and registration requests from scratch; a request hook
+# sets our identity on every request, including those the auth flow yields.
 USER_AGENT = "markets-tvc/0.1 (+https://github.com/foosmoo/markets)"
 
 
@@ -364,9 +364,8 @@ def build_provider(
 
 
 async def _ensure_user_agent(request: httpx2.Request) -> None:
-    """Fill in the User-Agent the SDK's own OAuth requests omit (see USER_AGENT)."""
-    if "user-agent" not in request.headers:
-        request.headers["user-agent"] = USER_AGENT
+    """Set our User-Agent on every request (see USER_AGENT)."""
+    request.headers["user-agent"] = USER_AGENT
 
 
 def _http_client(provider: OAuthClientProvider) -> httpx2.AsyncClient:
