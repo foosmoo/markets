@@ -173,6 +173,18 @@ Verify each behavior as you go:
 - `order-modify` inherits omitted fields from the open order, signs a SNIP-12 `ModifyOrder` payload, and supports both `PRICE=...` and `NOTIONAL=...` updates.
 - Pass a fresh `CLIENT_ID=...` if you repeat the cycle, because `order-show CLIENT_ID=...` queries open orders only.
 
+### Guarded L2 Fund Move Preflight
+
+While `PRESERVE_SIGNER=1` from Section 5 keeps the testnet main signer in the OS keyring, run the three read-only L2 fund-move preflight plans:
+
+```bash
+make -C src/paradex withdraw-plan L1=0x0F2598F9Ba9a44A5782cA23B6b15A2535C9Cb218 AMOUNT=1
+make -C src/paradex transfer-plan TO=0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcde AMOUNT=1
+make -C src/paradex paraclear-deposit-plan AMOUNT=1
+```
+
+Replace the placeholder `L1` and `TO` addresses with real test destinations before running a live `submit`. Both `withdraw-plan` and `transfer-plan` verify Paraclear balance, API `free_collateral`, and L2 fee estimates without submitting. `paraclear-deposit-plan` inspects L2 wallet ERC-20 USDC balance outside Paraclear and exits 1 with `BLOCKED` if the wallet balance is below `AMOUNT`.
+
 ## 7. Guardrail and Negative-Path Checks
 
 Run these checks to confirm local safety guards and error paths exit non-zero without guessing or substituting data:
@@ -180,6 +192,7 @@ Run these checks to confirm local safety guards and error paths exit non-zero wi
 ```bash
 # Mainnet write guard blocks writes without ALLOW_MAINNET=1 before reading keys.
 make -C src/paradex order-cancel-all PARADEX_ENV=mainnet
+make -C src/paradex transfer-submit TO=0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcde AMOUNT=1 PARADEX_ENV=mainnet
 
 # Legacy 'prod' environment name is refused in favor of 'mainnet'.
 make -C src/paradex system PARADEX_ENV=prod
@@ -203,7 +216,7 @@ make -C src/paradex auth-keys
 make -C src/paradex subkey-revoke PUBKEY=0xSUBKEY_PUBKEY
 ```
 
-`make -C src/paradex e2e` executes the 13 default testnet live checks (public system, markets, options, historical `funding-data`, recent `trades`, account, bridge preflight, `auth keys` audit, `order plan` margin and fee preview, resting order place/cancel, subkey lifecycle, `POST_ONLY` partial `order modify` with `client_id` and history, and notional sizing; a 14th IOC fill check remains opt-in).
+`make -C src/paradex e2e` executes the 14 default testnet live checks (public system, markets, options, historical `funding-data`, recent `trades`, account, bridge preflight, `auth keys` audit, `order plan` margin and fee preview, L2 fund-move `plan` preflights, resting order place/cancel, subkey lifecycle, `POST_ONLY` partial `order modify` with `client_id` and history, and notional sizing; optional IOC fill and `PARADEX_E2E_FUND_SUBMIT=1` fund submit checks remain opt-in).
 
 ## Recovery Notes
 

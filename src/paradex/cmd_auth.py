@@ -59,6 +59,8 @@ def cmd_auth_set(ctx: Context, args: argparse.Namespace) -> Output:
         raise CredentialError("no private key provided")
 
     is_subkey = bool(getattr(args, "subkey", False))
+    active_subkey_pub: str | None = None
+    saved_l1_address: str | None = None
     if is_subkey:
         subkey_pub = derive_public_key(private_key)
         save_subkey_credential(
@@ -72,6 +74,8 @@ def cmd_auth_set(ctx: Context, args: argparse.Namespace) -> Output:
             force=args.force,
         )
         credential = load_credential(ctx.credentials_path, ctx.env)
+        saved_l1_address = credential.l1_address
+        active_subkey_pub = subkey_pub
     else:
         subkey_pub = None
         credential = Credential(
@@ -80,6 +84,9 @@ def cmd_auth_set(ctx: Context, args: argparse.Namespace) -> Output:
             l1_address=getattr(args, "l1_address", None),
         )
         save_credential(ctx.credentials_path, ctx.env, credential, force=args.force)
+        post_status = credential_store_status(ctx.credentials_path, ctx.env)
+        saved_l1_address = credential.l1_address or post_status["l1_address"]
+        active_subkey_pub = post_status["subkey_public_key"]
 
     verified = False
     account: str | None = None
@@ -102,23 +109,31 @@ def cmd_auth_set(ctx: Context, args: argparse.Namespace) -> Output:
         f"  l2_private_key: {mask_private_key(credential.l2_private_key)}",
         f"  secret_storage: keyring ({KEYRING_SERVICE})",
     ]
-    if credential.l1_address:
-        lines.append(f"  l1_address:     {credential.l1_address}")
+    if not is_subkey and active_subkey_pub:
+        lines.append(
+            f"  active_key:     subkey ({active_subkey_pub}) (preserved for trading)"
+        )
+    if saved_l1_address:
+        lines.append(f"  l1_address:     {saved_l1_address}")
     if args.check:
         lines.append(f"  auth check:     OK (account {account})")
 
+    data: dict[str, Any] = {
+        "environment": ctx.env,
+        "credentials_path": str(ctx.credentials_path),
+        "l2_address": credential.l2_address,
+        "l1_address": saved_l1_address,
+        "key_type": key_type,
+        "subkey_public_key": subkey_pub,
+        "secret_storage": "keyring",
+        "verified": verified,
+        "account": account,
+    }
+    if not is_subkey and active_subkey_pub:
+        data["active_subkey_public_key"] = active_subkey_pub
+
     return Output(
-        data={
-            "environment": ctx.env,
-            "credentials_path": str(ctx.credentials_path),
-            "l2_address": credential.l2_address,
-            "l1_address": credential.l1_address,
-            "key_type": key_type,
-            "subkey_public_key": subkey_pub,
-            "secret_storage": "keyring",
-            "verified": verified,
-            "account": account,
-        },
+        data=data,
         message="\n".join(lines),
     )
 

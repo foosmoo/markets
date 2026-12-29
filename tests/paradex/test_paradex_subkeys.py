@@ -651,7 +651,7 @@ def test_subkey_docs_and_spec_follow_contract():
         "auth subkey use",
         "--preserve-signer",
         "auth clear signer",
-        "nine guarded write commands",
+        "twelve guarded write commands",
     ):
         assert token in paradex_readme
     for doc in (paradex_readme, key_guide, runbook):

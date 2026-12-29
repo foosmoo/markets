@@ -162,6 +162,46 @@ def test_make_trades_wrapper():
     assert "trades" in make_echo("help-commands")
 
 
+def test_make_fund_move_wrappers():
+    """cli-1: all 6 L2 fund-move Make targets exist and pass flags cleanly."""
+    help_text = make_echo("help-commands")
+    for target in (
+        "withdraw-plan",
+        "withdraw-submit",
+        "transfer-plan",
+        "transfer-submit",
+        "paraclear-deposit-plan",
+        "paraclear-deposit-submit",
+    ):
+        assert target in help_text
+
+    l1 = "0x0f2598f9ba9a44a5782ca23b6b15a2535c9cb218"
+    l2 = "0x0222222222222222222222222222222222222222222222222222222222222222"
+
+    w_plan = make_echo("withdraw-plan", L1=l1, AMOUNT="5")
+    assert f"withdraw plan --l1-address {l1} --amount 5" in w_plan
+    assert "--allow-mainnet" not in w_plan
+
+    w_sub_no = make_echo("withdraw-submit", L1=l1, AMOUNT="5")
+    assert f"withdraw submit --l1-address {l1} --amount 5" in w_sub_no
+    assert "--allow-mainnet" not in w_sub_no
+
+    w_sub_yes = make_echo("withdraw-submit", L1=l1, AMOUNT="5", ALLOW_MAINNET="1")
+    assert "--allow-mainnet" in w_sub_yes
+
+    t_plan = make_echo("transfer-plan", TO=l2, AMOUNT="10")
+    assert f"transfer plan --to {l2} --amount 10" in t_plan
+
+    t_sub = make_echo("transfer-submit", TO=l2, AMOUNT="10", ALLOW_MAINNET="1")
+    assert f"transfer submit --to {l2} --amount 10 --allow-mainnet" in t_sub
+
+    d_plan = make_echo("paraclear-deposit-plan", AMOUNT="25")
+    assert "paraclear-deposit plan --amount 25" in d_plan
+
+    d_sub = make_echo("paraclear-deposit-submit", AMOUNT="25", ALLOW_MAINNET="1")
+    assert "paraclear-deposit submit --amount 25 --allow-mainnet" in d_sub
+
+
 def test_root_aggregates_the_project_targets():
     """The root Makefile delegates rather than including the project file."""
     printed = make_echo("test", project=HERE)

@@ -19,6 +19,8 @@ EXTRACTED_MODULES = (
     "paradex.cmd_markets",
     "paradex.cmd_orders",
     "paradex.cmd_deposit",
+    "paradex.cmd_funds",
+    "paradex.funds",
     "paradex.margin",
 )
 
@@ -112,6 +114,29 @@ def test_extracted_modules_import_independently():
     ):
         assert hasattr(margin_mod, attr)
 
+    funds_mod = importlib.import_module("paradex.funds")
+    for attr in (
+        "FundError",
+        "parse_usdc_amount",
+        "resolve_usdc_token",
+        "validate_l1_recipient",
+        "validate_l2_recipient",
+        "execute_fund_move",
+    ):
+        assert hasattr(funds_mod, attr)
+
+    cmd_funds = importlib.import_module("paradex.cmd_funds")
+    for attr in (
+        "register_fund_parsers",
+        "cmd_withdraw_plan",
+        "cmd_withdraw_submit",
+        "cmd_transfer_plan",
+        "cmd_transfer_submit",
+        "cmd_paraclear_deposit_plan",
+        "cmd_paraclear_deposit_submit",
+    ):
+        assert hasattr(cmd_funds, attr)
+
 
 def test_cli_is_a_thin_facade_over_command_modules():
     """split-2: cli.py stays under 800 lines and delegates to cmd_* modules."""
@@ -199,6 +224,12 @@ def test_cli_facade_reexports_all_command_and_helper_symbols():
         "cmd_deposit_watch",
         "cmd_deposit_check",
         "cmd_deposit_status",
+        "cmd_withdraw_plan",
+        "cmd_withdraw_submit",
+        "cmd_transfer_plan",
+        "cmd_transfer_submit",
+        "cmd_paraclear_deposit_plan",
+        "cmd_paraclear_deposit_submit",
     )
     for attr in expected:
         assert hasattr(cli, attr), f"cli missing re-exported attribute {attr!r}"

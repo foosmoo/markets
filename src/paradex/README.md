@@ -4,7 +4,7 @@
 
 Usable end-to-end for its intended scope: OS keyring auth, subkeys, guarded limit-order lifecycle, and L1-to-L2 deposits are documented, covered by offline and degraded-path tests, and verified live on Paradex testnet via the runbook.
 
-Command-line client for the [Paradex](https://app.paradex.trade) REST API, built on the paradex-py SDK. It queries public market data, reads account state behind a Layer 2 (L2) key, plans key-free Ethereum (Layer 1, L1) deposits, and executes guarded **limit** orders.
+Command-line client for the [Paradex](https://app.paradex.trade) REST API, built on the paradex-py SDK. It queries public market data, reads account state behind a Layer 2 (L2) key, plans key-free Ethereum (Layer 1, L1) deposits, executes guarded **limit** orders, and runs guarded L2 USDC fund moves (`withdraw`, `transfer`, and `paraclear-deposit`).
 
 This package exists because the official tradeparadex tools split administration (paradex-cli) and AI-agent access (mcp-paradex-py) without covering OS keyring storage, mainnet write guards, key-free L1 deposits, atomic order modify, or Python 3.14. See [why the paradex package exists](../../docs/paradex/upstream-comparison.md) for the full comparison and links to open backlog issues.
 
@@ -84,7 +84,7 @@ The paradex CLI defaults to stateless **interactive** mode (`token_usage=interac
 
 ## Mainnet Write Guard
 
-Writes refuse to run against mainnet unless `--allow-mainnet` is passed. Testnet requires no flag, and read commands are never blocked. The nine guarded write commands are `auth subkey create`, `auth subkey rename`, `auth subkey cidrs`, `auth subkey revoke`, `deposit page`, `order place`, `order modify`, `order cancel`, and `order cancel-all`.
+Writes refuse to run against mainnet unless `--allow-mainnet` is passed. Testnet requires no flag, and read commands are never blocked. The twelve guarded write commands are `auth subkey create`, `auth subkey rename`, `auth subkey cidrs`, `auth subkey revoke`, `deposit page`, `order place`, `order modify`, `order cancel`, `order cancel-all`, `withdraw submit`, `transfer submit`, and `paraclear-deposit submit`.
 
 **Key storage and subkey guidance.** L2 private keys live in the OS keyring (markets.paradex) with zero plaintext secrets on disk. When no keyring backend is available or unlocked, authenticated commands fail loudly rather than writing plaintext keys. Running `paradex auth subkey create --name cli` generates a trade-only **subkey**, activates it, and scrubs the **main signer** from the OS keyring by default (pass `--preserve-signer` to keep it, or run `paradex auth clear signer` later) so trading commands instantiate ParadexSubkey (`can_withdraw=False`). See [key management and security](../../docs/paradex/key-management.md) for the threat model, blast-radius controls, and safe keyring inspection commands.
 
@@ -132,6 +132,12 @@ Writes refuse to run against mainnet unless `--allow-mainnet` is passed. Testnet
 | `deposit page ... [--allow-mainnet]` | Build the plan and serve a local wallet-signing page |
 | `deposit status [--l1-address 0x<YOUR_L1_ETH_ADDRESS>]` | Show L2 account state and transfers, plus L1 confirmations and message nonce when an L1 address is known |
 | `deposit watch [--watch-timeout S] [--interval S]` | Poll until the deposit credits on L2 or times out |
+| `withdraw plan --l1-address 0x<L1> --amount <USDC>` | Preflight an L2-to-L1 USDC withdrawal and estimate L2 fee without submitting |
+| `withdraw submit --l1-address 0x<L1> --amount <USDC> [--allow-mainnet]` | Sign and submit Stage-1 L2 withdrawal to the StarkGate bridge |
+| `transfer plan --to 0x<L2> --amount <USDC>` | Preflight a Paraclear L2 USDC transfer and estimate fee without submitting |
+| `transfer submit --to 0x<L2> --amount <USDC> [--allow-mainnet]` | Sign and submit a Paraclear L2 USDC transfer |
+| `paraclear-deposit plan --amount <USDC>` | Preflight an L2 ERC-20 USDC deposit into Paraclear without submitting |
+| `paraclear-deposit submit --amount <USDC> [--allow-mainnet]` | Sign and submit an L2 ERC-20 USDC deposit into Paraclear |
 
 Every command prints a table or key-value block by default; pass `--json` for raw output. Run `auth status --check` to make one authenticated request and exit non-zero if rejected.
 
@@ -166,6 +172,16 @@ Order commands are **limit-only** (`--type market` is rejected): testnet options
 Run `deposit check` before approving an allowance. It checks each bridge's identity, balance, per-token cap, recent LogDeposit events, and simulated deposit, reporting open, blocked, or not tested. Wallet shortfalls report not tested instead of blocked.
 
 `deposit page` serves a local (127.0.0.1) page that sends approve, waits for its receipt, sends deposit, and posts transaction hashes back to the CLI (`--out PATH` saves the HTML). `deposit status` combines L2 transfer state with L1 confirmations and the **message nonce** (the bridge's L1-to-L2 sequence number) whenever an L1 address is available (`--l1-address` or stored). When an RPC node has pruned old receipts, `deposit status` reports N (receipt unavailable) rather than claiming the transaction is unmined. Use `deposit watch` to poll until the L2 credit lands and deploys the account.
+
+## Guarded L2 Fund Moves
+
+Outbound L2 USDC fund moves require the main Starknet signer in the OS keyring (markets.paradex). Trade-only subkeys and scrubbed stores fail loudly before preparing or submitting any transaction.
+
+- Re-import loop: run `paradex auth set --address 0x<YOUR_L2_ADDRESS>` to temporarily load the main signer, run your `plan` and `submit` commands, and then run `paradex auth clear signer`. Re-importing the main signer for the same account preserves an existing valid active subkey so daily trading stays on ParadexSubkey.
+- USDC lookup by symbol: token resolution reads the `USDC` entry from `/system/config` `bridged_tokens` rather than indexing element zero (which is ETH on live Paradex). Amounts are scaled with exact `Decimal` math (6 decimals for ERC-20 or bridge, 8 decimals for Paraclear). Non-positive, `NaN`, or excess-precision inputs fail before any RPC call.
+- Account compatibility: inspects Cairo 0 (Argent v0.2/v0.3 proxy) and Cairo 1 (Argent v0.4.0 single-owner and v0.5.0 multi-owner) contracts. Active guardian multisig accounts and EVM-native EIP-191 signers fail loudly.
+- Preflight and guards: `plan` subcommands verify balances, API `free_collateral` (for `withdraw` and `transfer`), and L2 fee estimates without submitting. `submit` subcommands require `--allow-mainnet` on mainnet, rerun preflight, sign InvokeV3, poll for terminal execution status (retrying transient `-32603` RPC lag), and print a reminder to run `paradex auth clear signer`.
+- Withdraw Stage 2: `withdraw submit` executes Stage 1 on L2 (`initiate_token_withdraw` on StarkGate v2 or `initiate_withdraw` on v1). Complete the Stage-2 Ethereum L1 claim in app.paradex.trade after Starknet L1 finality.
 
 ## Operational and Testing Notes
 

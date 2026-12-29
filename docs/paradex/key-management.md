@@ -71,6 +71,12 @@ To remove the main signer later without creating a new subkey, run `auth clear s
 
 Wallet-derived main signers can be re-imported from the Paradex Wallet menu with `auth set`. Standalone Starknet keys require an offline backup before scrubbing.
 
+When you need to run a guarded L2 fund move (`withdraw`, `transfer`, or `paraclear-deposit`) after scrubbing the main signer, follow this three-step loop:
+
+1. Run `.venv/bin/paradex --env mainnet auth set --address 0x<YOUR_L2_ADDRESS> --check` to re-import and verify the main signer in the OS keyring. Re-importing for the same L2 address preserves an existing valid active subkey for daily trading.
+2. Run the fund move (`plan` first, then `submit --allow-mainnet` on mainnet).
+3. Run `.venv/bin/paradex --env mainnet auth clear signer` immediately afterward. Because the active subkey stayed preserved, `auth clear signer` succeeds directly without running `auth subkey use`.
+
 Without scrubbing, the withdrawal-capable main signer stays in the same unlocked keyring as the subkey. A compromised local process can simply read the main signer instead.
 
 ### 3. IP CIDR allowlist
