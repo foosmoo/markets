@@ -201,6 +201,30 @@ def test_make_fund_move_wrappers():
     d_sub = make_echo("paraclear-deposit-submit", AMOUNT="25", ALLOW_MAINNET="1")
     assert "paraclear-deposit submit --amount 25 --allow-mainnet" in d_sub
 
+    d_plan_all = make_echo("paraclear-deposit-plan", ALL="1")
+    assert "paraclear-deposit plan --all" in d_plan_all
+    assert "--amount" not in d_plan_all
+
+    d_sub_all = make_echo("paraclear-deposit-submit", ALL="1", ALLOW_MAINNET="1")
+    assert "paraclear-deposit submit --all --allow-mainnet" in d_sub_all
+    assert "--amount" not in d_sub_all
+
+    for target in ("paraclear-deposit-plan", "paraclear-deposit-submit"):
+        missing = subprocess.run(
+            ["make", "-C", str(PROJECT), "-n", target],
+            cwd=HERE,
+            capture_output=True,
+            text=True,
+        )
+        assert missing.returncode != 0
+        both = subprocess.run(
+            ["make", "-C", str(PROJECT), "-n", target, "AMOUNT=10", "ALL=1"],
+            cwd=HERE,
+            capture_output=True,
+            text=True,
+        )
+        assert both.returncode != 0
+
 
 def test_root_aggregates_the_project_targets():
     """The root Makefile delegates rather than including the project file."""

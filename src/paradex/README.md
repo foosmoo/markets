@@ -136,8 +136,8 @@ Writes refuse to run against mainnet unless `--allow-mainnet` is passed. Testnet
 | `withdraw submit --l1-address 0x<L1> --amount <USDC> [--allow-mainnet]` | Sign and submit Stage-1 L2 withdrawal to the StarkGate bridge |
 | `transfer plan --to 0x<L2> --amount <USDC>` | Preflight a Paraclear L2 USDC transfer and estimate fee without submitting |
 | `transfer submit --to 0x<L2> --amount <USDC> [--allow-mainnet]` | Sign and submit a Paraclear L2 USDC transfer |
-| `paraclear-deposit plan --amount <USDC>` | Preflight an L2 ERC-20 USDC deposit into Paraclear without submitting |
-| `paraclear-deposit submit --amount <USDC> [--allow-mainnet]` | Sign and submit an L2 ERC-20 USDC deposit into Paraclear |
+| `paraclear-deposit plan (--amount <USDC> \| --all)` | Preflight an L2 ERC-20 USDC sweep into Paraclear without submitting |
+| `paraclear-deposit submit (--amount <USDC> \| --all) [--allow-mainnet]` | Sign and submit an L2 ERC-20 USDC sweep into Paraclear |
 
 Every command prints a table or key-value block by default; pass `--json` for raw output. Run `auth status --check` to make one authenticated request and exit non-zero if rejected.
 
@@ -171,7 +171,7 @@ Order commands are **limit-only** (`--type market` is rejected): testnet options
 
 Run `deposit check` before approving an allowance. It checks each bridge's identity, balance, per-token cap, recent LogDeposit events, and simulated deposit, reporting open, blocked, or not tested. Wallet shortfalls report not tested instead of blocked.
 
-`deposit page` serves a local (127.0.0.1) page that sends approve, waits for its receipt, sends deposit, and posts transaction hashes back to the CLI (`--out PATH` saves the HTML). `deposit status` combines L2 transfer state with L1 confirmations and the **message nonce** (the bridge's L1-to-L2 sequence number) whenever an L1 address is available (`--l1-address` or stored). When an RPC node has pruned old receipts, `deposit status` reports N (receipt unavailable) rather than claiming the transaction is unmined. Use `deposit watch` to poll until the L2 credit lands and deploys the account.
+`deposit page` serves a local (127.0.0.1) page that sends approve, waits for its receipt, sends deposit, and posts transaction hashes back to the CLI (`--out PATH` saves the HTML). `deposit status` combines L2 transfer state with L1 confirmations and the **message nonce** (the bridge's L1-to-L2 sequence number) whenever an L1 address is available (`--l1-address` or stored). When an RPC node has pruned old receipts, `deposit status` reports N (receipt unavailable) rather than claiming the transaction is unmined. When a `DEPOSIT` transfer shows status `AVAILABLE`, `deposit status` also probes the L2 wallet ERC-20 USDC balance outside Paraclear and prints a `paraclear-deposit plan --all` recovery hint only when funds are present (reporting `l2 note` if the RPC probe is unavailable). Use `deposit watch` to poll until the L2 credit lands and deploys the account.
 
 ## Guarded L2 Fund Moves
 
@@ -182,12 +182,13 @@ Outbound L2 USDC fund moves require the main Starknet signer in the OS keyring (
 - Account compatibility: inspects Cairo 0 (Argent v0.2/v0.3 proxy) and Cairo 1 (Argent v0.4.0 single-owner and v0.5.0 multi-owner) contracts. Active guardian multisig accounts and EVM-native EIP-191 signers fail loudly.
 - Preflight and guards: `plan` subcommands verify balances, API `free_collateral` (for `withdraw` and `transfer`), and L2 fee estimates without submitting. `submit` subcommands require `--allow-mainnet` on mainnet, rerun preflight, sign InvokeV3, poll for terminal execution status (retrying transient `-32603` RPC lag), and print a reminder to run `paradex auth clear signer`.
 - Withdraw Stage 2: `withdraw submit` executes Stage 1 on L2 (`initiate_token_withdraw` on StarkGate v2 or `initiate_withdraw` on v1). Complete the Stage-2 Ethereum L1 claim in app.paradex.trade after Starknet L1 finality.
+- Recovery sweep: `paraclear-deposit` is for recovering L2 ERC-20 USDC held outside Paraclear (for example after a plain StarkGate deposit). Pass `--all` (`ALL=1` in src/paradex/Makefile) to sweep the full L2 wallet USDC balance without entering an exact amount.
 
 ## Operational and Testing Notes
 
 - **Testnet is the default first stop.** `--env testnet` targets Paradex testnet and Sepolia (chain 11155111). The first credited deposit deploys the account and triggers an automatic credit of 100,000 USDC (not 1,000,000). Sub-accounts require a deployed parent (INVALID_PARENT_ACCOUNT).
 - **Testnet book behavior.** Testnet options quote marks, IVs, and greeks with empty bid/ask books (0 open interest). Testnet perps carry thin, wide books (for example 43k/48k on BTC-USD-PERP), which reinforces the limit-only design.
-- **L1 hash backfill lag and stuck deposits.** Paradex attributes L1 hashes to L2 deposits with a short delay, so `deposit status` can briefly show missing L1 hashes. On this deployment, depositCancelRequest reverts NO_MESSAGE_TO_CANCEL, so recovering a stuck AVAILABLE deposit requires operator intervention. Always probe with a small first deposit.
+- **L1 hash backfill lag and stuck deposits.** Paradex attributes L1 hashes to L2 deposits with a short delay, so `deposit status` can briefly show missing L1 hashes. If a plain StarkGate deposit minted ERC-20 USDC to your L2 account wallet outside Paraclear, `deposit status` reports `l2 wallet usdc` and you can recover it self-service with `paraclear-deposit plan --all` and `paraclear-deposit submit --all` (add `--allow-mainnet` on mainnet). If a deposit never minted on L2 and remains stuck at the bridge, `depositCancelRequest` reverts NO_MESSAGE_TO_CANCEL and operator intervention is required. Always probe with a small first deposit.
 - **Signing-page JavaScript execution.** test_paradex_page_js.py executes the rendered script under quickjs with DOM and wallet stubs to catch syntax and account-mismatch bugs (quickjs compiles from source during `make install`).
 - **Wire and live coverage.** Offline tests cover request encoding, real SDK HTTP transport (httpx.MockTransport), and console-script subprocesses, while `MARKETS_E2E=1` runs opt-in live checks against Paradex testnet. Live deposits still require manual wallet signing via [the Paradex testnet runbook](../../docs/runbooks/paradex-e2e.md).
 

@@ -896,6 +896,29 @@ def test_fund_plans_on_testnet(capsys):
         assert pdep_rc == 1
         assert "insufficient" in (p_payload["blocked"] or "").lower()
 
+    all_rc = cli.main(
+        [
+            "--env",
+            "testnet",
+            "--json",
+            "paraclear-deposit",
+            "plan",
+            "--all",
+        ]
+    )
+    all_payload = json.loads(capsys.readouterr().out)
+    assert all_payload["operation"] == "paraclear-deposit"
+    assert all_payload["submitted"] is False
+    if Decimal(str(all_payload["l2_wallet_balance"])) > 0:
+        assert all_rc == 0
+        assert all_payload["amount"] == all_payload["l2_wallet_balance"]
+    else:
+        assert all_rc == 1
+        assert (
+            "no l2 wallet usdc balance to sweep"
+            in (all_payload["blocked"] or "").lower()
+        )
+
 
 def test_fund_submit_on_testnet(capsys):
     """e2e-1: opt-in live testnet fund submission, skipped unless PARADEX_E2E_FUND_SUBMIT=1."""
