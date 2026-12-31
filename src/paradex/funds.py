@@ -33,6 +33,7 @@ from paradex.credentials import Credential
 STARK_FIELD_PRIME = 2**251 + 17 * 2**192 + 1
 DEFAULT_POLL_ATTEMPTS = 20
 DEFAULT_POLL_INTERVAL = 3.0
+NO_WALLET_USDC_TO_SWEEP = "no L2 wallet USDC balance to sweep (have 0 USDC)"
 # JSON-RPC codes the fullnode returns for a just-submitted tx it has not indexed.
 _TRANSIENT_STATUS_CODES = frozenset({-32603, 29})
 
@@ -682,13 +683,56 @@ async def _wait_for_tx(
     )
 
 
+async def _read_l2_wallet_usdc_balance_async(
+    *,
+    config: Any,
+    credential: Credential,
+    timeout: float = 15.0,
+) -> tuple[int, str]:
+    """Read raw L2 ERC-20 USDC balance held outside Paraclear."""
+    usdc_token = resolve_usdc_token(config, require_bridge=False)
+    token_decimals = int(usdc_token.decimals)
+    usdc_int = int(str(usdc_token.l2_token_address), 16)
+    starknet_account = _build_starknet_account(config, credential, timeout=timeout)
+    try:
+        usdc_contract = await load_contract(
+            starknet_account, usdc_int, use_proxy_checks=True
+        )
+        balance_fn = (
+            "balance_of" if "balance_of" in usdc_contract.functions else "balanceOf"
+        )
+        units = _unwrap_int(
+            await usdc_contract.functions[balance_fn].call(
+                account=starknet_account.address
+            )
+        )
+    except Exception as exc:  # noqa: BLE001
+        raise _wrap_rpc_error(exc, "read L2 wallet USDC balance") from exc
+    return units, format_token_units(units, token_decimals)
+
+
+def read_l2_wallet_usdc_balance(
+    *,
+    config: Any,
+    credential: Credential,
+    timeout: float = 15.0,
+) -> tuple[int, str]:
+    """Read raw L2 ERC-20 USDC balance held outside Paraclear synchronously."""
+    return asyncio.run(
+        _read_l2_wallet_usdc_balance_async(
+            config=config, credential=credential, timeout=timeout
+        )
+    )
+
+
 async def _execute_async(
     *,
     operation: str,
     env: str,
     config: Any,
     credential: Credential,
-    amount_raw: str,
+    amount_raw: str | None,
+    sweep_all: bool,
     submit: bool,
     timeout: float,
     l1_recipient: str | None,
@@ -701,11 +745,20 @@ async def _execute_async(
     usdc_token = resolve_usdc_token(config, require_bridge=(operation == "withdraw"))
     paraclear_decimals = int(config.paraclear_decimals)
     token_decimals = int(usdc_token.decimals)
-    parsed_amount = parse_usdc_amount(
-        amount_raw,
-        token_decimals=token_decimals,
-        paraclear_decimals=paraclear_decimals,
-    )
+    if sweep_all:
+        if operation != "paraclear-deposit":
+            raise FundError(
+                f"--all is only supported for paraclear-deposit, not {operation!r}"
+            )
+        if amount_raw is not None:
+            raise FundError("pass either --amount or --all, not both")
+        parsed_amount: UsdcAmount | None = None
+    else:
+        parsed_amount = parse_usdc_amount(
+            amount_raw or "",
+            token_decimals=token_decimals,
+            paraclear_decimals=paraclear_decimals,
+        )
 
     warnings: list[str] = []
     validated_l1: str | None = None
@@ -763,6 +816,7 @@ async def _execute_async(
     calls: list[Any] = []
 
     if operation in ("withdraw", "transfer"):
+        assert parsed_amount is not None
         if parsed_amount.paraclear_units > paraclear_balance_units:
             shortfall = format_token_units(
                 parsed_amount.paraclear_units - paraclear_balance_units,
@@ -877,6 +931,33 @@ async def _execute_async(
             )
         )
         wallet_balance_str = format_token_units(wallet_balance_units, token_decimals)
+        if sweep_all:
+            if wallet_balance_units <= 0:
+                return FundMoveResult(
+                    operation=operation,
+                    env=env,
+                    account=credential.l2_address,
+                    account_kind=inspection.kind.value,
+                    owner_type=inspection.owner_type,
+                    amount="0",
+                    token_units=0,
+                    paraclear_units=0,
+                    usdc_l2_address=usdc_address_hex,
+                    paraclear_address=paraclear_address_hex,
+                    submitted=False,
+                    blocked=NO_WALLET_USDC_TO_SWEEP,
+                    allowance_entrypoint=allowance_entrypoint,
+                    paraclear_balance=paraclear_balance_str,
+                    free_collateral=free_collateral_str,
+                    l2_wallet_balance="0",
+                    warnings=tuple(warnings),
+                )
+            parsed_amount = parse_usdc_amount(
+                wallet_balance_str,
+                token_decimals=token_decimals,
+                paraclear_decimals=paraclear_decimals,
+            )
+        assert parsed_amount is not None
         if parsed_amount.token_units > wallet_balance_units:
             shortfall = format_token_units(
                 parsed_amount.token_units - wallet_balance_units, token_decimals
@@ -901,6 +982,7 @@ async def _execute_async(
     else:
         raise FundError(f"unsupported fund operation {operation!r}")
 
+    assert parsed_amount is not None
     if shortfalls:
         blocked = "; ".join(shortfalls)
         return FundMoveResult(
@@ -1026,7 +1108,8 @@ def execute_fund_move(
     env: str,
     config: Any,
     credential: Credential,
-    amount_raw: str,
+    amount_raw: str | None = None,
+    sweep_all: bool = False,
     submit: bool,
     timeout: float = 30.0,
     l1_recipient: str | None = None,
@@ -1044,6 +1127,7 @@ def execute_fund_move(
             config=config,
             credential=credential,
             amount_raw=amount_raw,
+            sweep_all=sweep_all,
             submit=submit,
             timeout=timeout,
             l1_recipient=l1_recipient,
@@ -1060,6 +1144,7 @@ __all__ = [
     "CLEAR_SIGNER_REMINDER_TEMPLATE",
     "DEFAULT_POLL_ATTEMPTS",
     "DEFAULT_POLL_INTERVAL",
+    "NO_WALLET_USDC_TO_SWEEP",
     "STAGE2_CLAIM_REMINDER",
     "AccountInspection",
     "AccountKind",
@@ -1071,6 +1156,7 @@ __all__ = [
     "inspect_account_contract",
     "load_contract",
     "parse_usdc_amount",
+    "read_l2_wallet_usdc_balance",
     "resolve_usdc_token",
     "validate_l1_recipient",
     "validate_l2_recipient",

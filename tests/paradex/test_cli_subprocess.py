@@ -306,3 +306,17 @@ def test_subprocess_fund_plan_and_submit_over_fake_server(tmp_path):
         )
         assert guard_res.returncode == 1
         assert "allow-mainnet" in guard_res.stderr
+
+        sweep_plan_res = _run(
+            server,
+            creds_path,
+            "--json",
+            "paraclear-deposit",
+            "plan",
+            "--all",
+            command=[str(CONSOLE_SCRIPT)],
+        )
+        assert sweep_plan_res.returncode == 0, sweep_plan_res.stderr
+        sweep_plan = json.loads(sweep_plan_res.stdout)
+        assert sweep_plan["amount"] == "1000"
+        assert sweep_plan["submitted"] is False

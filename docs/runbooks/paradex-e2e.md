@@ -181,9 +181,10 @@ While `PRESERVE_SIGNER=1` from Section 5 keeps the testnet main signer in the OS
 make -C src/paradex withdraw-plan L1=0x0F2598F9Ba9a44A5782cA23B6b15A2535C9Cb218 AMOUNT=1
 make -C src/paradex transfer-plan TO=0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcde AMOUNT=1
 make -C src/paradex paraclear-deposit-plan AMOUNT=1
+make -C src/paradex paraclear-deposit-plan ALL=1
 ```
 
-Replace the placeholder `L1` and `TO` addresses with real test destinations before running a live `submit`. Both `withdraw-plan` and `transfer-plan` verify Paraclear balance, API `free_collateral`, and L2 fee estimates without submitting. `paraclear-deposit-plan` inspects L2 wallet ERC-20 USDC balance outside Paraclear and exits 1 with `BLOCKED` if the wallet balance is below `AMOUNT`.
+Replace the placeholder `L1` and `TO` addresses with real test destinations before running a live `submit`. Both `withdraw-plan` and `transfer-plan` verify Paraclear balance, API `free_collateral`, and L2 fee estimates without submitting. `paraclear-deposit-plan` inspects L2 wallet ERC-20 USDC balance outside Paraclear and exits 1 with `BLOCKED` if the wallet balance is below `AMOUNT` (or equal to 0 when `ALL=1` / `--all` is passed).
 
 ## 7. Guardrail and Negative-Path Checks
 
@@ -225,6 +226,6 @@ make -C src/paradex subkey-revoke PUBKEY=0xSUBKEY_PUBKEY
 - **Account status is UNSPECIFIED on orders or subkeys.** Complete Section 4 so the first credited deposit deploys the Paradex account.
 - **Signing page did not open or paused.** Check behind the active window for a hidden wallet popup, or open `http://127.0.0.1:8865` manually (`NO_OPEN=1`). Click Connect, tick the confirmation box, and click Send.
 - **Wrong account or network in the wallet.** The signing page disables Send when the connected account or chain disagrees with the plan. Switch accounts or networks in your wallet and click Reconnect.
-- **Deposit stays AVAILABLE with no L2 hash.** Self-service reclaim (`depositCancelRequest`) reverts on this deployment. Recovering a stuck deposit requires operator help, so probe with a small amount first.
+- **Deposit stays AVAILABLE with no L2 credit.** Run `deposit status` to check `l2 wallet usdc`. If ERC-20 USDC is sitting in your L2 account wallet outside Paraclear (for example from a plain StarkGate deposit), recover it self-service with `paraclear-deposit plan --all` and `paraclear-deposit submit --all` (add `--allow-mainnet` on mainnet; `ALL=1` in Make wrappers). If the bridge message never minted tokens on L2, `depositCancelRequest` reverts on this deployment and operator help is still required. Always probe with a small first deposit.
 - **`subkey-cidrs` or `CIDR=...` fails with HTTP 403.** Paradex rejects CIDR allowlists when account-level IP restrictions are not enabled on the account.
 - **Order rejected or filled immediately.** `order-place` prints the API rejection verbatim and exits non-zero. Use `INSTRUCTION=POST_ONLY` and a resting price away from mark when testing order modification and cancellation.

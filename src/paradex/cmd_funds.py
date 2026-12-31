@@ -96,7 +96,8 @@ def _run_fund_command(
     ctx: Context,
     *,
     operation: str,
-    amount_raw: str,
+    amount_raw: str | None = None,
+    sweep_all: bool = False,
     submit: bool,
     l1_recipient: str | None = None,
     l2_recipient: str | None = None,
@@ -132,11 +133,12 @@ def _run_fund_command(
     api = _api(client)
     config = getattr(client, "config", None) or api.fetch_system_config()
     usdc_token = resolve_usdc_token(config, require_bridge=(operation == "withdraw"))
-    parse_usdc_amount(
-        amount_raw,
-        token_decimals=int(usdc_token.decimals),
-        paraclear_decimals=int(config.paraclear_decimals),
-    )
+    if not sweep_all:
+        parse_usdc_amount(
+            amount_raw or "",
+            token_decimals=int(usdc_token.decimals),
+            paraclear_decimals=int(config.paraclear_decimals),
+        )
 
     free_collateral: Decimal | None = None
     if operation in ("withdraw", "transfer"):
@@ -155,6 +157,7 @@ def _run_fund_command(
         config=config,
         credential=main_cred,
         amount_raw=amount_raw,
+        sweep_all=sweep_all,
         submit=submit,
         timeout=ctx.timeout,
         l1_recipient=l1_recipient,
@@ -214,6 +217,7 @@ def cmd_paraclear_deposit_plan(ctx: Context, args: argparse.Namespace) -> Output
         ctx,
         operation="paraclear-deposit",
         amount_raw=args.amount,
+        sweep_all=bool(getattr(args, "sweep_all", False)),
         submit=False,
     )
 
@@ -223,6 +227,7 @@ def cmd_paraclear_deposit_submit(ctx: Context, args: argparse.Namespace) -> Outp
         ctx,
         operation="paraclear-deposit",
         amount_raw=args.amount,
+        sweep_all=bool(getattr(args, "sweep_all", False)),
         submit=True,
     )
 
@@ -302,7 +307,14 @@ def register_fund_parsers(
                 else "sign and submit L2 ERC-20 USDC deposit into Paraclear"
             ),
         )
-        p.add_argument("--amount", required=True, help="USDC amount to deposit")
+        amount_group = p.add_mutually_exclusive_group(required=True)
+        amount_group.add_argument("--amount", help="USDC amount to deposit")
+        amount_group.add_argument(
+            "--all",
+            dest="sweep_all",
+            action="store_true",
+            help="sweep the full L2 wallet USDC balance into Paraclear",
+        )
         if writes:
             add_write_arguments(p)
         p.set_defaults(func=func)

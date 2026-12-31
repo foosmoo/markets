@@ -99,8 +99,8 @@ help:
 	@echo "  withdraw-submit L1=0x... AMOUNT=N [ALLOW_MAINNET=1]"
 	@echo "  transfer-plan TO=0x... AMOUNT=N"
 	@echo "  transfer-submit TO=0x... AMOUNT=N [ALLOW_MAINNET=1]"
-	@echo "  paraclear-deposit-plan AMOUNT=N"
-	@echo "  paraclear-deposit-submit AMOUNT=N [ALLOW_MAINNET=1]"
+	@echo "  paraclear-deposit-plan (AMOUNT=N | ALL=1)"
+	@echo "  paraclear-deposit-submit (AMOUNT=N | ALL=1) [ALLOW_MAINNET=1]"
 	@echo ""
 	@echo "Each CLI target echoes the command it runs; add -n to only print it."
 
@@ -283,12 +283,12 @@ transfer-submit:
 	$(call run,$(CLI) transfer submit --to $(TO) --amount $(AMOUNT)$(if $(ALLOW_MAINNET), --allow-mainnet))
 
 paraclear-deposit-plan:
-	@test -n "$(AMOUNT)" || { echo 'usage: make paraclear-deposit-plan AMOUNT=N'; exit 1; }
-	$(call run,$(CLI) paraclear-deposit plan --amount $(AMOUNT))
+	$(if $(or $(and $(AMOUNT),$(ALL)),$(and $(if $(AMOUNT),,1),$(if $(ALL),,1))),$(error usage: make paraclear-deposit-plan (AMOUNT=N | ALL=1)))
+	$(call run,$(CLI) paraclear-deposit plan$(if $(AMOUNT), --amount $(AMOUNT))$(if $(ALL), --all))
 
 paraclear-deposit-submit:
-	@test -n "$(AMOUNT)" || { echo 'usage: make paraclear-deposit-submit AMOUNT=N [ALLOW_MAINNET=1]'; exit 1; }
-	$(call run,$(CLI) paraclear-deposit submit --amount $(AMOUNT)$(if $(ALLOW_MAINNET), --allow-mainnet))
+	$(if $(or $(and $(AMOUNT),$(ALL)),$(and $(if $(AMOUNT),,1),$(if $(ALL),,1))),$(error usage: make paraclear-deposit-submit (AMOUNT=N | ALL=1) [ALLOW_MAINNET=1]))
+	$(call run,$(CLI) paraclear-deposit submit$(if $(AMOUNT), --amount $(AMOUNT))$(if $(ALL), --all)$(if $(ALLOW_MAINNET), --allow-mainnet))
 
 e2e:
 	@test -x "$(PYTHON)" || { echo "no $(PYTHON) — run 'make install' at the repository root first" >&2; exit 1; }

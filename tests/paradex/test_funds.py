@@ -1108,6 +1108,16 @@ def test_docs_contract():
     assert "withdraw-plan" in runbook
     assert "transfer-plan" in runbook
     assert "paraclear-deposit-plan" in runbook
+    assert "--all" in readme
+    assert "--all" in runbook
+    assert "paraclear-deposit" in runbook
+    assert (
+        "recovering a stuck AVAILABLE deposit requires operator intervention"
+        not in readme
+    )
+    assert "Recovering a stuck deposit requires operator help" not in runbook
+    spec_sweep = ROOT / "docs" / "specs" / "paradex" / "paraclear-sweep-and-status.md"
+    assert "\u2014" not in spec_sweep.read_text(encoding="utf-8")
 
 
 def test_fund_helpers_and_edge_cases(monkeypatch):
@@ -1229,3 +1239,359 @@ def test_fund_helpers_and_edge_cases(monkeypatch):
                 expected_public_key=0x111,
             )
         )
+
+
+def test_paraclear_deposit_all_enforces_mainnet_guard_and_exclusivity(
+    tmp_path, monkeypatch, capsys
+):
+    """guard-1 / sweep-1: --all enforces mainnet guard and mutual exclusivity with --amount."""
+    path = _store_main(tmp_path, env="mainnet")
+    monkeypatch.setattr(creds, "keyring", UnavailableKeyring())
+
+    rc = cli.main(
+        [
+            "--env",
+            "mainnet",
+            "--credentials",
+            str(path),
+            "paraclear-deposit",
+            "submit",
+            "--all",
+        ]
+    )
+    assert rc == 1
+    assert "--allow-mainnet" in capsys.readouterr().err
+
+    rc_plan = cli.main(
+        [
+            "--env",
+            "mainnet",
+            "--credentials",
+            str(path),
+            "paraclear-deposit",
+            "plan",
+            "--all",
+        ]
+    )
+    assert rc_plan == 1
+    err_plan = capsys.readouterr().err
+    assert "--allow-mainnet" not in err_plan
+    assert "keyring" in err_plan.lower()
+
+    parser = cli.build_parser()
+    for verb in ("plan", "submit"):
+        with pytest.raises(SystemExit):
+            parser.parse_args(["paraclear-deposit", verb])
+        with pytest.raises(SystemExit):
+            parser.parse_args(["paraclear-deposit", verb, "--amount", "10", "--all"])
+
+
+def test_paraclear_deposit_all_plans_and_submits_exact_wallet_balance(
+    tmp_path, monkeypatch, capsys
+):
+    """sweep-1: --all resolves exact 6-decimal wallet balance for Cairo 1 and Cairo 0 USDC."""
+    path = _store_main(tmp_path)
+    _fast_poll(monkeypatch)
+
+    rpc = FakeStarknetRpc(wallet_usdc_balance=10_123_456)
+    with FakeServer(starknet_rpc=rpc) as server:
+        _patch_rest_to_server(monkeypatch, server)
+        rc = cli.main(
+            [
+                "--env",
+                "testnet",
+                "--credentials",
+                str(path),
+                "--json",
+                "paraclear-deposit",
+                "plan",
+                "--all",
+            ]
+        )
+        assert rc == 0, capsys.readouterr().err
+        plan = json.loads(capsys.readouterr().out)
+        assert plan["operation"] == "paraclear-deposit"
+        assert plan["amount"] == "10.123456"
+        assert plan["token_units"] == 10_123_456
+        assert plan["paraclear_units"] == 1_012_345_600
+        assert plan["l2_wallet_balance"] == "10.123456"
+        assert plan["allowance_entrypoint"] == "increase_allowance"
+        assert plan["blocked"] is None
+        assert plan["submitted"] is False
+        assert len(rpc.estimate_fee_requests) == 1
+        assert rpc.invoke_requests == []
+
+        rc_human = cli.main(
+            [
+                "--env",
+                "testnet",
+                "--credentials",
+                str(path),
+                "paraclear-deposit",
+                "plan",
+                "--all",
+            ]
+        )
+        assert rc_human == 0
+        out_human = capsys.readouterr().out
+        assert "10.123456 USDC" in out_human
+        assert "plan only: nothing was signed or submitted." in out_human
+
+        rc_sub = cli.main(
+            [
+                "--env",
+                "testnet",
+                "--credentials",
+                str(path),
+                "--json",
+                "paraclear-deposit",
+                "submit",
+                "--all",
+            ]
+        )
+        assert rc_sub == 0, capsys.readouterr().err
+        submitted = json.loads(capsys.readouterr().out)
+        assert submitted["submitted"] is True
+        assert submitted["tx_hash"] == "0xabc123"
+        assert submitted["amount"] == "10.123456"
+        assert len(rpc.invoke_requests) == 1
+        calldata = [
+            int(x, 16) for x in rpc.invoke_requests[0]["invoke_transaction"]["calldata"]
+        ]
+        assert get_selector_from_name("increase_allowance") in calldata
+        assert get_selector_from_name("deposit") in calldata
+        assert 10_123_456 in calldata
+        assert 1_012_345_600 in calldata
+
+    rpc_c0 = FakeStarknetRpc(wallet_usdc_balance=2_500_000, usdc_cairo0=True)
+    with FakeServer(starknet_rpc=rpc_c0) as server:
+        _patch_rest_to_server(monkeypatch, server)
+        rc_c0 = cli.main(
+            [
+                "--env",
+                "testnet",
+                "--credentials",
+                str(path),
+                "--json",
+                "paraclear-deposit",
+                "plan",
+                "--all",
+            ]
+        )
+        assert rc_c0 == 0, capsys.readouterr().err
+        plan_c0 = json.loads(capsys.readouterr().out)
+        assert plan_c0["allowance_entrypoint"] == "increaseAllowance"
+        assert plan_c0["amount"] == "2.5"
+        assert plan_c0["token_units"] == 2_500_000
+        assert plan_c0["paraclear_units"] == 250_000_000
+
+
+def test_paraclear_deposit_all_blocks_when_wallet_balance_is_zero(
+    tmp_path, monkeypatch, capsys
+):
+    """sweep-2: --all blocks cleanly without fee estimation or submit when balance is 0."""
+    path = _store_main(tmp_path)
+    expected_msg = "no L2 wallet USDC balance to sweep (have 0 USDC)"
+
+    for verb in ("plan", "submit"):
+        rpc = FakeStarknetRpc(wallet_usdc_balance=0)
+        with FakeServer(starknet_rpc=rpc) as server:
+            _patch_rest_to_server(monkeypatch, server)
+            rc = cli.main(
+                [
+                    "--env",
+                    "testnet",
+                    "--credentials",
+                    str(path),
+                    "--json",
+                    "paraclear-deposit",
+                    verb,
+                    "--all",
+                ]
+            )
+            assert rc == 1
+            payload = json.loads(capsys.readouterr().out)
+            assert payload["blocked"] == expected_msg
+            assert payload["amount"] == "0"
+            assert payload["token_units"] == 0
+            assert payload["paraclear_units"] == 0
+            assert payload["l2_wallet_balance"] == "0"
+            assert payload["submitted"] is False
+            assert rpc.estimate_fee_requests == []
+            assert rpc.invoke_requests == []
+
+            rc_human = cli.main(
+                [
+                    "--env",
+                    "testnet",
+                    "--credentials",
+                    str(path),
+                    "paraclear-deposit",
+                    verb,
+                    "--all",
+                ]
+            )
+            assert rc_human == 1
+            assert f"BLOCKED  {expected_msg}" in capsys.readouterr().out
+
+
+def test_deposit_status_surfaces_stranded_l2_wallet_usdc_and_hint(
+    tmp_path, monkeypatch, capsys
+):
+    """status-1: deposit status probes L2 wallet USDC on AVAILABLE deposits without false hints."""
+    path = _store_main(tmp_path, l1_address=None)
+    available_row = {
+        "id": "t1",
+        "created_at": 1_700_000_000_000,
+        "kind": "DEPOSIT",
+        "direction": "IN",
+        "token": "USDC",
+        "amount": "10",
+        "status": "AVAILABLE",
+        "bridge": "STARKGATE",
+        "external_txn_hash": "",
+    }
+    completed_row = {**available_row, "id": "t2", "status": "COMPLETED"}
+
+    rpc_stranded = FakeStarknetRpc(wallet_usdc_balance=10_000_000)
+    with FakeServer(
+        overrides={("GET", "transfers"): (200, {"results": [available_row]})},
+        starknet_rpc=rpc_stranded,
+    ) as server:
+        _patch_rest_to_server(monkeypatch, server)
+        rc = cli.main(
+            ["--env", "testnet", "--credentials", str(path), "deposit", "status"]
+        )
+        assert rc == 0, capsys.readouterr().err
+        out = capsys.readouterr().out
+        assert "l2 wallet usdc" in out
+        assert "10 USDC (outside Paraclear)" in out
+        assert "paraclear-deposit plan --all" in out
+
+        rc_json = cli.main(
+            [
+                "--env",
+                "testnet",
+                "--credentials",
+                str(path),
+                "--json",
+                "deposit",
+                "status",
+            ]
+        )
+        assert rc_json == 0
+        payload = json.loads(capsys.readouterr().out)
+        assert payload["l2_wallet_usdc"] == {
+            "status": "ok",
+            "balance": "10",
+            "units": 10_000_000,
+        }
+
+    rpc_zero = FakeStarknetRpc(wallet_usdc_balance=0)
+    with FakeServer(
+        overrides={("GET", "transfers"): (200, {"results": [available_row]})},
+        starknet_rpc=rpc_zero,
+    ) as server:
+        _patch_rest_to_server(monkeypatch, server)
+        rc = cli.main(
+            ["--env", "testnet", "--credentials", str(path), "deposit", "status"]
+        )
+        assert rc == 0
+        out = capsys.readouterr().out
+        assert "l2 wallet usdc" in out
+        assert "0 USDC" in out
+        assert "paraclear-deposit plan --all" not in out
+
+        rc_json = cli.main(
+            [
+                "--env",
+                "testnet",
+                "--credentials",
+                str(path),
+                "--json",
+                "deposit",
+                "status",
+            ]
+        )
+        assert rc_json == 0
+        payload = json.loads(capsys.readouterr().out)
+        assert payload["l2_wallet_usdc"] == {
+            "status": "ok",
+            "balance": "0",
+            "units": 0,
+        }
+
+    rpc_completed = FakeStarknetRpc(wallet_usdc_balance=10_000_000)
+    with FakeServer(
+        overrides={("GET", "transfers"): (200, {"results": [completed_row]})},
+        starknet_rpc=rpc_completed,
+    ) as server:
+        _patch_rest_to_server(monkeypatch, server)
+        rc_json = cli.main(
+            [
+                "--env",
+                "testnet",
+                "--credentials",
+                str(path),
+                "--json",
+                "deposit",
+                "status",
+            ]
+        )
+        assert rc_json == 0
+        payload = json.loads(capsys.readouterr().out)
+        assert payload["l2_wallet_usdc"] is None
+        assert rpc_completed.calls == []
+
+
+def test_deposit_status_reports_degraded_l2_wallet_probe_without_zeroing(
+    tmp_path, monkeypatch, capsys
+):
+    """deg-1: failed L2 wallet USDC probe reports unavailable without substituting 0."""
+    path = _store_main(tmp_path, l1_address=None)
+    available_row = {
+        "id": "t1",
+        "created_at": 1_700_000_000_000,
+        "kind": "DEPOSIT",
+        "direction": "IN",
+        "token": "USDC",
+        "amount": "10",
+        "status": "AVAILABLE",
+        "bridge": "STARKGATE",
+        "external_txn_hash": "",
+    }
+    rpc_broken = FakeStarknetRpc(
+        overrides={"starknet_call": {"code": -32000, "message": "fullnode unavailable"}}
+    )
+    with FakeServer(
+        overrides={("GET", "transfers"): (200, {"results": [available_row]})},
+        starknet_rpc=rpc_broken,
+    ) as server:
+        _patch_rest_to_server(monkeypatch, server)
+        rc = cli.main(
+            ["--env", "testnet", "--credentials", str(path), "deposit", "status"]
+        )
+        assert rc == 0
+        out = capsys.readouterr().out
+        assert "l2 note" in out
+        assert "L2 wallet USDC balance unavailable:" in out
+        assert "DEPOSIT" in out
+
+        rc_json = cli.main(
+            [
+                "--env",
+                "testnet",
+                "--credentials",
+                str(path),
+                "--json",
+                "deposit",
+                "status",
+            ]
+        )
+        assert rc_json == 0
+        payload = json.loads(capsys.readouterr().out)
+        probe = payload["l2_wallet_usdc"]
+        assert probe["status"] == "unavailable"
+        assert probe["balance"] is None
+        assert probe["units"] is None
+        assert probe["error"]

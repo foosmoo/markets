@@ -19,7 +19,9 @@ from paradex.credentials import (
     CredentialError,
     load_credential,
     load_l1_address,
+    load_main_credential,
 )
+from paradex.funds import FundError, read_l2_wallet_usdc_balance
 from paradex.deposit import (
     Plan,
     bridge_tokens,
@@ -735,6 +737,69 @@ def _message_nonce(detail: dict[str, Any] | None) -> str:
     return str(nonce) if nonce is not None else "-"
 
 
+def _has_available_deposit(transfers: list[dict[str, Any]]) -> bool:
+    return any(
+        str(t.get("kind", "")).upper() == "DEPOSIT"
+        and str(t.get("status", "")).upper() == "AVAILABLE"
+        for t in transfers
+    )
+
+
+def _probe_l2_wallet_usdc(
+    ctx: Context, client: Any, active_cred: Any
+) -> tuple[list[tuple[str, str]], dict[str, Any] | None]:
+    """Read L2 wallet USDC outside Paraclear when an AVAILABLE deposit exists."""
+    config = getattr(client, "config", None)
+    if config is None:
+        try:
+            config = _api(
+                _cli().make_public_client(ctx.env, ctx.timeout)
+            ).fetch_system_config()
+        except KeyError, AttributeError, ValueError, httpx.HTTPError:
+            return [], None
+
+    if not getattr(config, "starknet_fullnode_rpc_url", None):
+        return [], None
+    bridged = getattr(config, "bridged_tokens", None) or []
+    usdc = next((t for t in bridged if getattr(t, "symbol", None) == "USDC"), None)
+    if usdc is None or not getattr(usdc, "l2_token_address", None):
+        return [], None
+
+    try:
+        rpc_cred = load_main_credential(ctx.credentials_path, ctx.env)
+    except CredentialError:
+        rpc_cred = active_cred
+
+    try:
+        units, balance_str = read_l2_wallet_usdc_balance(
+            config=config,
+            credential=rpc_cred,
+            timeout=min(ctx.timeout, L1_DETAIL_TIMEOUT),
+        )
+    except (FundError, Exception) as exc:  # noqa: BLE001 - degraded read-only probe
+        return [("l2 note", f"L2 wallet USDC balance unavailable: {exc}")], {
+            "status": "unavailable",
+            "balance": None,
+            "units": None,
+            "error": str(exc),
+        }
+
+    if units > 0:
+        return [
+            ("l2 wallet usdc", f"{balance_str} USDC (outside Paraclear)"),
+            (
+                "recovery",
+                f"run: paradex --env {ctx.env} paraclear-deposit plan --all",
+            ),
+        ], {"status": "ok", "balance": balance_str, "units": units}
+
+    return [("l2 wallet usdc", "0 USDC")], {
+        "status": "ok",
+        "balance": "0",
+        "units": 0,
+    }
+
+
 def cmd_deposit_status(ctx: Context, args: argparse.Namespace) -> Output:
     c = _cli()
     credential = _load_credential(ctx)
@@ -779,6 +844,11 @@ def cmd_deposit_status(ctx: Context, args: argparse.Namespace) -> Output:
     )
     lines.append(f"balances       {held or 'none'}")
 
+    l2_wallet_usdc: dict[str, Any] | None = None
+    if _has_available_deposit(transfers):
+        extra_l2, l2_wallet_usdc = _probe_l2_wallet_usdc(ctx, client, credential)
+        lines.extend(f"{name:<14} {value}" for name, value in extra_l2)
+
     if transfers:
         base = ("TIME", "KIND", "DIR", "TOKEN", "AMOUNT", "STATUS", "BRIDGE", "L1 TX")
         rows = []
@@ -810,6 +880,7 @@ def cmd_deposit_status(ctx: Context, args: argparse.Namespace) -> Output:
             "transfers": {"results": transfers},
             "l1": [{"name": name, "value": value} for name, value in extra_l1],
             "l1_transfers": {h: d for h, d in details.items()},
+            "l2_wallet_usdc": l2_wallet_usdc,
         },
         message="\n".join(lines),
     )
