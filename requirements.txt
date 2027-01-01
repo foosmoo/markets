@@ -2,7 +2,7 @@ paradex-py==0.12.0
 httpx==0.27.2
 pytest==9.2.0
 pytest-cov==7.1.0
-coverage==7.18.0
+coverage==7.18.1
 # Test-only: runs the signing page's JavaScript so its logic is executed, not
 # string-matched. Builds from source.
 quickjs==1.19.4
@@ -10,7 +10,7 @@ quickjs==1.19.4
 # tradingview (MCP client for the TradingView server). mcp pulls a large tree
 # (httpx2, starlette, uvicorn, jsonschema, pyjwt, opentelemetry-api);
 # keyring stores the OAuth tokens in the OS keyring, never in plaintext.
-mcp==2.4.0
+mcp==2.4.1
 keyring==25.7.0
 
 # slack_bot (Socket Mode Slack bot). Slack Bolt and its SDK pinned exact.
@@ -22,7 +22,7 @@ matplotlib==3.11.2
 
 # rebalance-arb
 pandas==3.1.2
-numpy==2.5.5
+numpy==2.6.0
 yfinance==1.9.0
 lxml==6.2.1
 exchange_calendars==4.13.4
