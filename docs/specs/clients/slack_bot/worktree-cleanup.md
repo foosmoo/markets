@@ -97,7 +97,7 @@ theirs on disk for inspection.
 
 ## Build log
 
-- Issue #88 moved to Todo and legacy ready label added pending #90.
+- Issue #88 closed under Feature #108; the legacy ready label was removed during the issue type migration.
 - Scope questions answered before spec approval.
 - Added cleanup module, command routing, job runner sweep and config field.
 - Real git worktree tests confirmed branch preservation and active job safety.

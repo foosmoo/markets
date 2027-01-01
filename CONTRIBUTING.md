@@ -56,6 +56,10 @@ git push origin develop
 
 Do not push directly to develop or main.
 
+## Issue types
+
+Use native GitHub issue types: Feature for a parent capability, Task for a scoped story under a Feature, and Bug for a defect. Attach Tasks and Bugs to the Feature as sub-issues. Use documentation, dependencies and issue:blocked labels when they add context. See docs/specs/hygiene/label-scheme.md.
+
 ## Tests and specs
 
 - Tests live under tests/, mirroring src/.
@@ -80,7 +84,7 @@ You do not need to label a change as AI-generated. Describe what the change does
 
 ## Reporting a bug
 
-Check the existing issues first to avoid duplicates. Open a new issue with:
+Check the existing issues first to avoid duplicates. Open a Bug issue with:
 
 - the command and arguments you ran,
 - what you expected to happen,

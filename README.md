@@ -57,6 +57,10 @@ CI runs on pull requests and pushes to `develop` and `main`. It runs `make insta
 - `make e2e` runs opt-in live tests against real services (Paradex testnet, Binance, Yahoo, the TradingView MCP server, Slack and GitHub), gated by `MARKETS_E2E=1`.
 - [docs/runbooks/](docs/runbooks/) covers manual end-to-end journeys for each project.
 
+## Issues
+
+Use native GitHub issue types: Feature for a parent capability, Task for scoped story work under a Feature, and Bug for a defect. Link child issues as sub-issues. Use labels only for extra context and exceptions. See [docs/specs/hygiene/label-scheme.md](docs/specs/hygiene/label-scheme.md).
+
 ## Documentation
 
 - [AGENTS.md](AGENTS.md): repository layout, documentation style, branching rules, and build criteria.

@@ -3,7 +3,7 @@
 - **Slug:** slack-ops-roadmap
 - **Project:** common
 - **Date:** 2026-12-17
-- **Status:** Phase 1 and Phase 2 done; Phase 3 next
+- **Status:** Phase 1 and Phase 2 done; Phase 3 and Phase 4 in progress
 
 ## Request
 
@@ -64,11 +64,11 @@ Turn an existing GitHub issue into a harness-built pull request.
 Exit signal: met. Shipped in PR #73. A live build of issue #71 opened PR #72.
 The Phase 2 spec is docs/specs/clients/slack_bot/job-runner-build-triggers.md.
 
-### Phase 3: Production service and operations
+### Phase 3: Production service and operations (in progress)
 
 Make the bot reliable enough to run continuously.
 
-Tracking issues: #86, #87, #88.
+Tracking issue: #87. Closed work: #86 (service deployment, #96), #88 (worktree cleanup, #97).
 
 - Choose the always-on deployment host and process supervision.
 - Tune Socket Mode reconnect behavior. Handle job recovery after restart.
@@ -81,11 +81,11 @@ Tracking issues: #86, #87, #88.
 Exit signal: the service runs continuously under the documented runbook, with
 clear recovery steps and observable failures.
 
-### Phase 4: Service expansion: issue intake and updates
+### Phase 4: Service expansion: issue intake and updates (in progress)
 
 Make Slack a fast entry point for the GitHub backlog.
 
-Tracking issues: #89, #90, #91.
+Tracking issues: #89, #90, #91. Issue creation shipped in #98. Search, detail and updates remain.
 
 - Create an issue from a Slack command or message action. Reply with the issue
   link. Creating issues in the GitHub UI stays supported.
@@ -93,8 +93,9 @@ Tracking issues: #89, #90, #91.
 - Update labels, assignees, comments and state. Ask before destructive changes.
 - Use native GitHub issue statuses for workflow: Backlog, Todo, In progress,
   In review, Done, Not planned and Duplicate.
-- Use issue type labels defect, feature, documentation and dependencies, plus
-  issue:blocked for blocked work. Follow the label scheme from #91.
+- Use native GitHub issue types Feature, Task and Bug. Use documentation and
+  dependencies labels where they add context, plus issue:blocked for blocked
+  work. Follow the label scheme from #91.
 - Store Slack thread mappings and deduplication state locally.
 - Make retries idempotent so duplicate Slack events do not create duplicate
   issues.
@@ -102,8 +103,8 @@ Tracking issues: #89, #90, #91.
 - Manage issue workflow state during the build lifecycle: move the issue from
   Todo to In progress when a build starts, set In review when a PR opens, and
   define failure and cancellation transitions.
-- Follow the label scheme from #91: bare type labels, issue: and pr: exception
-  labels, and no labels that duplicate native GitHub state.
+- Follow the label scheme from #91: native issue types, issue: and pr: exception
+  labels, and no labels that duplicate native GitHub state or issue types.
 - Retire the legacy ready label after the build trigger reads Todo status in
   #90.
 - Reuse the confirmation, job state and operational foundation from Phases 2
@@ -121,7 +122,7 @@ ways, and permissions are documented.
 | Hosting | Run on this workstation for Phases 1 and 2. Choose an always-on host in Phase 3. | Fastest path to test the commands. | Decided 2026-12-18 |
 | GitHub access | Use a repo-scoped fine-grained token for fooosmoo/markets, stored in the OS keyring. Update the existing token permissions per phase. Revisit a GitHub App in Phase 3 if needed. | Limits access and fits one user. | Decided 2026-12-18 |
 | Issue intake timing | Build triggers use existing GitHub issues created in the GitHub UI. Slack issue intake and updates come in Phase 4. | Operationalize the core trigger loop before expanding the Slack command surface. | Decided 2026-12-18 |
-| Backlog model | Use GitHub Issues with native issue statuses (Backlog, Todo, In progress, In review, Done, Not planned, Duplicate), bare type labels defect/feature/documentation/dependencies, and issue:blocked. Add Projects later if needed. | Uses native workflow state and the #91 label scheme. | Revised 2026-12-20 |
+| Backlog model | Use GitHub Issues with native issue statuses (Backlog, Todo, In progress, In review, Done, Not planned, Duplicate), native issue types (Feature, Task, Bug), and labels only for extra context and exceptions (documentation, dependencies, issue:blocked). Add Projects later if needed. | Uses native workflow state, issue types and the #91 label scheme. | Revised 2027-01-01 |
 | Access policy | Only the repo owner, fooosmoo, may trigger issue writes and builds. Limit status reads to a dedicated allowlisted channel. | Smallest initial blast radius. | Decided 2026-12-17 |
 | Harness integration | Use a harness adapter boundary. The first adapter uses the OpenCode service API with one isolated worktree per job. | Keeps job records independent from any one coding harness. | Decided 2026-12-18 |
 | State storage | Keep GitHub as the source of truth. Use local SQLite for job records, adapter-owned harness metadata, Slack thread mappings and dedupe state. | Keeps durable work items in GitHub while local runtime state stays flexible. | Decided 2026-12-18 |
@@ -144,6 +145,6 @@ ways, and permissions are documented.
 
 ## Next step
 
-Write the Phase 3 spec for production service and operations. Cover host and
-process supervision, reconnect and recovery behavior, observability and kill
-switch, backup and runbook steps, worktree cleanup and contract tests.
+Finish the remaining Phase 3 and Phase 4 work tracked under Feature #108. #87
+covers the remaining operations controls, #89 covers issue search and updates,
+and #90 covers build lifecycle status and labels.

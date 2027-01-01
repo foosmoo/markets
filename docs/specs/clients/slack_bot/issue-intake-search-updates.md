@@ -69,7 +69,7 @@ Search and detail:
 
 - `/markets issues` keeps the current open issue list output.
 - `/markets issues cleanup` searches issue text and defaults to open issues.
-- `/markets issues cleanup label=feature assignee=foosmoo status=todo` combines
+- `/markets issues cleanup label=documentation assignee=foosmoo status=todo` combines
   an AND filter. `all=true` includes closed issues.
 - `/markets issue 88` shows one issue with native status, state, labels,
   assignees and age.
