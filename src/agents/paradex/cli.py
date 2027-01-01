@@ -195,7 +195,7 @@ def _cmd_auth(args: argparse.Namespace) -> int:
             )
             cfg.save_api_key(saved_cfg.provider, secret)
         cfg.save_config(path, saved_cfg)
-        masked = cfg.mask_secret(secret if require_key else None)
+        masked = "****" if require_key else "(not set)"
         payload = {
             "config_path": str(path),
             "provider": saved_cfg.provider,
@@ -213,30 +213,40 @@ def _cmd_auth(args: argparse.Namespace) -> int:
 
     if args.auth_command == "clear":
         removed = cfg.clear_api_key(agent_cfg.provider)
-        payload = {"provider": agent_cfg.provider, "removed": removed}
-        _emit(
-            payload,
-            f"removed key for {agent_cfg.provider}"
-            if removed
-            else f"no stored key for {agent_cfg.provider}",
-            as_json=args.as_json,
-        )
+        if removed:
+            removed_flag = True
+            message = f"removed key for {agent_cfg.provider}"
+        else:
+            removed_flag = False
+            message = f"no stored key for {agent_cfg.provider}"
+        payload = {"provider": agent_cfg.provider, "removed": removed_flag}
+        _emit(payload, message, as_json=args.as_json)
         return 0
 
     # auth status
     key_val = cfg.load_api_key(
         agent_cfg.provider, required=bool(args.check and agent_cfg.require_api_key)
     )
+    if key_val:
+        key_status = "****"
+        key_stored = True
+    else:
+        key_status = "(not set)"
+        key_stored = False
+    if agent_cfg.require_api_key:
+        require_key = True
+    else:
+        require_key = False
     payload = {
         "config_path": str(path),
         "provider": agent_cfg.provider,
         "model": agent_cfg.model,
         "base_url": agent_cfg.base_url,
         "default_env": agent_cfg.default_env,
-        "require_api_key": agent_cfg.require_api_key,
+        "require_api_key": require_key,
         "keyring_service": cfg.KEYRING_SERVICE,
-        "api_key_stored": bool(key_val),
-        "api_key_masked": cfg.mask_secret(key_val),
+        "api_key_stored": key_stored,
+        "api_key_masked": key_status,
     }
     if args.check:
         cfg.build_pydantic_model(agent_cfg, api_key=key_val)
@@ -248,7 +258,7 @@ def _cmd_auth(args: argparse.Namespace) -> int:
             f"base_url        {agent_cfg.base_url or '(default)'}",
             f"default_env     {agent_cfg.default_env}",
             f"keyring         {cfg.KEYRING_SERVICE}",
-            f"api_key         {cfg.mask_secret(key_val)}",
+            f"api_key         {key_status}",
         ]
     )
     _emit(payload, msg, as_json=args.as_json)
