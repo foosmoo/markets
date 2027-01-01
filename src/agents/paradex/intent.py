@@ -75,15 +75,26 @@ _UNSUPPORTED_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
 
 _INSTRUCTION_WORDS = ("post_only", "post-only", "post only", "ioc", "gtc")
 
+_IMPLIED_MARKET_REASON_HINTS = (
+    "no limit price",
+    "without a limit price",
+    "omitted limit price",
+    "missing limit price",
+    "implies a market",
+    "implied market",
+    "market entry",
+)
+
 CLASSIFIER_INSTRUCTIONS = """
 Classify the user's Paradex request into a single IntentEnvelope.
 Rules:
 - Normal deposit prompts ("deposit 100 USDC", "bridge USDC from L1") MUST use category "l1_deposit".
 - Use "l2_recovery_sweep" ONLY when the user explicitly asks to sweep/recover stranded L2 wallet USDC into Paraclear.
+- An open, add, reduce, or close request that omits a limit price is NOT a market order: classify it as "order_or_position" with price=null and instruction=null so the next stage can fetch live BBO and ask the user for a limit price.
 - Do NOT invent a limit price or set price="mark" unless the user explicitly specified a price or the word "mark".
 - Do NOT invent an instruction (GTC/POST_ONLY/IOC) unless the user explicitly specified one.
-- Reject market orders, stop/TP/SL orders, L1 private keys, Stage-2 L1 claims, and background loops as "unsupported".
-- Use "clarify" when a request is genuinely ambiguous.
+- Reject explicit market-order requests ("market order", "at market"), stop/TP/SL orders, L1 private keys, Stage-2 L1 claims, and background loops as "unsupported".
+- Use "clarify" when a request is genuinely ambiguous (for example, missing market symbol).
 """.strip()
 
 
@@ -127,6 +138,18 @@ def normalize_and_validate_intent(
             )
 
     updated = intent
+    if (
+        updated.category == "unsupported"
+        and updated.order_action in ("open", "add", "reduce", "close")
+        and updated.market
+        and not updated.price
+    ):
+        hint_text = f"{updated.reason or ''} {updated.summary or ''}".lower()
+        if any(hint in hint_text for hint in _IMPLIED_MARKET_REASON_HINTS):
+            updated = updated.model_copy(
+                update={"category": "order_or_position", "reason": None}
+            )
+
     # Footgun prevention (D5): never route generic deposit prompts to paraclear-deposit.
     if updated.category == "l2_recovery_sweep" and not any(
         keyword in lowered for keyword in _RECOVERY_KEYWORDS

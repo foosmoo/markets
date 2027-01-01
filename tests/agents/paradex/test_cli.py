@@ -67,6 +67,26 @@ def test_cli_auth_set_status_and_clear(tmp_path: Path, monkeypatch, capsys) -> N
     assert cli.main(["--config", str(cfg_path), "auth", "status"]) == 0
     assert "api_key" in capsys.readouterr().out
 
+    # Empty or aborted key prompt fails without writing config.toml.
+    aborted_cfg = tmp_path / "aborted.toml"
+    monkeypatch.setattr(cli, "_prompt_secret", lambda _prompt: "   ")
+    assert (
+        cli.main(
+            [
+                "--config",
+                str(aborted_cfg),
+                "auth",
+                "set",
+                "--provider",
+                "openrouter",
+                "--model",
+                "deepseek/deepseek-v4.1-flash-1214",
+            ]
+        )
+        == 1
+    )
+    assert not aborted_cfg.exists()
+
 
 def test_chat_repl_resets_plan_receipts_each_turn(tmp_path: Path) -> None:
     """cli-1: chat REPL clears PlanReceipts between turns so approvals never carry over."""

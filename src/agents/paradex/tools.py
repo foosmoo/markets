@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from decimal import ROUND_DOWN, Decimal, InvalidOperation
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Literal
 
 from pydantic_ai import Agent, DeferredToolRequests, RunContext
 
@@ -62,8 +62,9 @@ from paradex.page import render_page, serve_page
 ACTOR_INSTRUCTIONS = """
 You are paradex-agent, a careful trading and operations assistant for Paradex.
 - Always call a read or plan tool before proposing any state-changing action.
-- Never assume a limit price or time-in-force instruction when the user omitted one; call quote_for_price_selection instead.
+- Never assume a limit price or time-in-force instruction when the user omitted one; call tool_quote_for_price_selection instead.
 - Never call execute_* or launch_* tools unless the corresponding plan tool succeeded with status "planned" in this turn.
+- When the user asked to perform a state-changing action (not merely to plan or preview) and the plan tool returned status "planned" with the matching execute_* or launch_* tool available, call that execute_* or launch_* tool in this same turn using the exact planned params from the receipt. Do not stop to ask for confirmation in text: calling execute_* or launch_* does not execute immediately; it triggers the host's deterministic [y/N] confirmation gate, and PlanReceipts expire at the end of the turn.
 - Keep answers concise, factual, and grounded strictly in tool outputs.
 """.strip()
 
@@ -855,19 +856,22 @@ def build_actor_agent(
     @agent.tool
     def tool_plan_position_or_order(
         ctx: RunContext[AgentDeps],
-        action: str,
+        action: Literal["open", "add", "reduce", "close"],
         market: str,
-        side: str | None = None,
+        side: Literal["buy", "sell"] | None = None,
         size: str | None = None,
         notional_usd: str | None = None,
         reduce_pct: str | None = None,
         price: str | None = None,
-        instruction: str | None = None,
+        instruction: Literal["GTC", "POST_ONLY", "IOC"] | None = None,
         client_id: str | None = None,
         reduce_only: bool = False,
         margin_mode: str = "auto",
     ) -> dict[str, Any]:
-        """Plan a limit order (open, add, reduce, close) and mint a PlanReceipt."""
+        """Plan a limit order (open, add, reduce, close) and mint a PlanReceipt.
+
+        Pass instruction strictly as GTC, POST_ONLY, or IOC.
+        """
         return plan_position_or_order(
             ctx.deps,
             action=action,
@@ -890,7 +894,7 @@ def build_actor_agent(
         price: str | None = None,
         size: str | None = None,
         notional_usd: str | None = None,
-        instruction: str | None = None,
+        instruction: Literal["GTC", "POST_ONLY", "IOC"] | None = None,
         margin_mode: str = "auto",
     ) -> dict[str, Any]:
         """Dry-run an atomic order modification and mint a PlanReceipt."""
@@ -976,10 +980,10 @@ def build_actor_agent(
         def execute_limit_order(
             ctx: RunContext[AgentDeps],
             market: str,
-            side: str,
+            side: Literal["buy", "sell"],
             size: str,
             price: str,
-            instruction: str,
+            instruction: Literal["GTC", "POST_ONLY", "IOC"],
             reduce_only: bool,
             client_id: str,
         ) -> dict[str, Any]:
@@ -1022,7 +1026,7 @@ def build_actor_agent(
             order_id: str,
             price: str,
             size: str,
-            instruction: str,
+            instruction: Literal["GTC", "POST_ONLY", "IOC"],
         ) -> dict[str, Any]:
             """Submit a planned atomic order modification after human approval."""
             params = {

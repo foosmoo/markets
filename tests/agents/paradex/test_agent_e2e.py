@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 import os
+import uuid
 from decimal import Decimal
 
 import pytest
@@ -23,6 +25,9 @@ def _require_e2e_env() -> tuple[cfg.AgentConfig, str]:
         pytest.skip("set MARKETS_E2E=1 to run live OpenRouter + Paradex testnet tests")
 
     agent_cfg = cfg.load_config(cfg.default_config_path())
+    model_override = os.environ.get("PARADEX_AGENT_MODEL", "").strip()
+    if model_override:
+        agent_cfg = replace(agent_cfg, model=model_override).validate()
     api_key = os.environ.get("OPENROUTER_API_KEY")
     if not api_key:
         try:
@@ -81,6 +86,12 @@ def test_e2e_omitted_price_bbo_pause_and_plan_only_preview() -> None:
     assert paused.exit_code == 0, paused.message
     assert paused.status == "needs_price_selection"
 
+    cred = creds.load_credential(creds.default_credentials_path(), "testnet")
+    client = paradex_cli.make_authenticated_client("testnet", cred, 20.0)
+    bbo = client.api_client.fetch_bbo("BTC-USD-PERP/interactive")
+    bid = Decimal(str(bbo.get("bid") or "40000"))
+    plan_price = str(int((bid * Decimal("0.9")) // 1))
+
     plan_deps = tools_mod.AgentDeps(
         env="testnet",
         credentials_path=creds.default_credentials_path(),
@@ -91,7 +102,7 @@ def test_e2e_omitted_price_bbo_pause_and_plan_only_preview() -> None:
         secrets=(api_key,),
     )
     planned = session.run_turn(
-        "Plan a POST_ONLY buy limit order for 0.001 BTC-USD-PERP at 40000.",
+        f"Plan a POST_ONLY buy limit order for 0.001 BTC-USD-PERP at {plan_price}.",
         model=model,
         deps=plan_deps,
     )
@@ -103,14 +114,14 @@ def test_e2e_confirmed_resting_order_place_and_cancel_on_testnet() -> None:
     """e2e-1: confirmed POST_ONLY resting buy order placed and cancelled cleanly."""
     agent_cfg, api_key = _require_e2e_env()
     model = cfg.build_pydantic_model(agent_cfg, api_key=api_key)
-    client_id = "agent-e2e-rest"
+    client_id = f"agent-e2e-{uuid.uuid4().hex[:8]}"
     placed_order_id: str | None = None
 
     cred = creds.load_credential(creds.default_credentials_path(), "testnet")
     client = paradex_cli.make_authenticated_client("testnet", cred, 20.0)
     bbo = client.api_client.fetch_bbo("BTC-USD-PERP/interactive")
     bid = Decimal(str(bbo.get("bid") or "40000"))
-    resting_price = str(int((bid * Decimal("0.5")) // 1))
+    resting_price = str(int((bid * Decimal("0.9")) // 1))
 
     try:
         deps = tools_mod.AgentDeps(
@@ -131,8 +142,8 @@ def test_e2e_confirmed_resting_order_place_and_cancel_on_testnet() -> None:
             deps=deps,
         )
         assert res.exit_code == 0, res.message
-        if res.executed:
-            placed_order_id = str(res.data.get("order_id") or "")
+        assert res.executed, res.message
+        placed_order_id = str(res.data.get("order_id") or "")
     finally:
         ctx = Context(
             env="testnet",
@@ -149,4 +160,15 @@ def test_e2e_confirmed_resting_order_place_and_cancel_on_testnet() -> None:
                 client.api_client.cancel_order_by_client_id(client_id)
             except Exception:
                 pass
+        open_orders = (
+            client.api_client.fetch_orders({"market": "BTC-USD-PERP"}).get("results")
+            or []
+        )
+        remaining = [
+            o
+            for o in open_orders
+            if o.get("client_id") == client_id
+            or (placed_order_id and str(o.get("id") or "") == placed_order_id)
+        ]
+        assert not remaining, f"E2E order left open on testnet: {remaining}"
         _ = ctx

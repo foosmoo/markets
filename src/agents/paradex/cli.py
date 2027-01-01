@@ -22,7 +22,14 @@ from paradex.funds import FundError
 
 
 def _prompt_secret(prompt: str) -> str:
-    return getpass.getpass(prompt)
+    try:
+        if not sys.stdin.isatty():
+            return sys.stdin.readline().strip()
+        return getpass.getpass(prompt)
+    except EOFError as exc:
+        raise cfg.AgentConfigError(
+            "no API key provided and stdin is not interactive"
+        ) from exc
 
 
 def _add_global_options(
@@ -181,22 +188,25 @@ def _cmd_auth(args: argparse.Namespace) -> int:
             default_env=agent_cfg.default_env,
             require_api_key=require_key,
         )
-        cfg.save_config(path, saved_cfg)
+        secret: str | None = None
         if require_key:
             secret = _prompt_secret(
                 f"Enter API key for {saved_cfg.provider} (stored in OS keyring {cfg.KEYRING_SERVICE}): "
             )
             cfg.save_api_key(saved_cfg.provider, secret)
+        cfg.save_config(path, saved_cfg)
+        masked = cfg.mask_secret(secret if require_key else None)
         payload = {
             "config_path": str(path),
             "provider": saved_cfg.provider,
             "model": saved_cfg.model,
             "base_url": saved_cfg.base_url,
             "api_key_stored": require_key,
+            "api_key_masked": masked,
         }
         _emit(
             payload,
-            f"saved config to {path} (provider={saved_cfg.provider}, model={saved_cfg.model})",
+            f"saved config to {path} (provider={saved_cfg.provider}, model={saved_cfg.model}, api_key={masked})",
             as_json=args.as_json,
         )
         return 0

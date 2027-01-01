@@ -382,6 +382,7 @@ def test_actor_agent_end_to_end_deferred_approval_and_execution(tmp_path: Path) 
         assert res.status == "ok"
         assert res.executed[0]["action"] == "limit_order"
         assert res.data["order_id"] == "ord-1"
+        assert "confirmation gate" in tools_mod.ACTOR_INSTRUCTIONS
 
 
 def test_l1_deposit_plan_and_session_clarify_and_bbo_pause(tmp_path: Path) -> None:

@@ -96,3 +96,48 @@ def test_unsupported_verbs_rejected_deterministically() -> None:
         out = intent_mod.normalize_and_validate_intent(raw, prompt)
         assert out.category == "unsupported", prompt
         assert out.reason
+
+
+def test_omitted_price_position_request_is_not_rejected_as_implied_market_order() -> (
+    None
+):
+    """cls-1 / D6: omitted limit price pauses for BBO instead of failing as market order."""
+    misclassified = intent_mod.IntentEnvelope(
+        category="unsupported",
+        summary="User wants to open a 0.001 BTC-USD-PERP long position with no limit price given.",
+        market="BTC-USD-PERP",
+        order_action="open",
+        side="buy",
+        size="0.001",
+        price=None,
+        reason="no limit price specified implies a market order",
+    )
+    recovered = intent_mod.normalize_and_validate_intent(
+        misclassified, "Open a 0.001 BTC-USD-PERP long position."
+    )
+    assert recovered.category == "order_or_position"
+    assert recovered.price is None
+    assert recovered.reason is None
+
+    # Genuine unsupported requests without a limit price stay unsupported.
+    trailing = intent_mod.IntentEnvelope(
+        category="unsupported",
+        summary="open a trailing order",
+        market="BTC-USD-PERP",
+        order_action="open",
+        side="buy",
+        size="0.001",
+        reason="trailing orders are unsupported",
+    )
+    assert (
+        intent_mod.normalize_and_validate_intent(
+            trailing, "open a trailing order on BTC-USD-PERP"
+        ).category
+        == "unsupported"
+    )
+    assert (
+        intent_mod.normalize_and_validate_intent(
+            misclassified, "place a market order to buy 0.001 BTC-USD-PERP"
+        ).category
+        == "unsupported"
+    )
