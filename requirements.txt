@@ -27,3 +27,12 @@ yfinance==1.9.0
 lxml==6.2.1
 exchange_calendars==4.13.4
 requests==2.34.2
+
+# paradex-agent (PydanticAI slim with OpenRouter / OpenAI-compatible support)
+pydantic-ai-slim==2.85.0
+pydantic-graph==2.85.0
+openai==3.77.0
+jiter==0.21.0
+griffelib==2.5.0
+genai-prices==0.4.2
+logfire-api==6.3.0

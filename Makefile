@@ -6,9 +6,9 @@ PYTHON := $(VENV)/bin/python
 PIP := $(VENV)/bin/pip
 PYTEST := $(VENV)/bin/pytest
 
-PROJECTS := paradex clients/tvc clients/slack_bot quant/ibp quant/rebalance_arb quant/risk
+PROJECTS := paradex clients/tvc clients/slack_bot quant/ibp quant/rebalance_arb quant/risk agents/paradex
 
-.PHONY: help venv install test coverage coverage-html e2e run-paradex run-rebalance-arb run-ibp run-tvc run-slack-bot run-risk freeze help-commands
+.PHONY: help venv install test coverage coverage-html e2e run-paradex run-rebalance-arb run-ibp run-tvc run-slack-bot run-risk run-paradex-agent freeze help-commands
 
 help:
 	@echo "Available targets:"
@@ -23,6 +23,7 @@ help:
 	@echo "  make run-tvc        - Show the tvc (TradingView MCP) client usage"
 	@echo "  make run-slack-bot  - Show the Slack bot CLI usage"
 	@echo "  make run-risk       - Show the risk-metric (Relative Risk Metric) usage"
+	@echo "  make run-paradex-agent - Show the paradex-agent CLI usage"
 	@echo "  make freeze         - Save exact installed versions to requirements.txt"
 	@echo "  make help-commands  - Point at the Paradex CLI make targets"
 
@@ -65,6 +66,9 @@ run-slack-bot:
 
 run-risk:
 	$(MAKE) -C src/quant/risk run
+
+run-paradex-agent:
+	$(MAKE) -C src/agents/paradex run
 
 freeze:
 	$(PIP) freeze > requirements.txt

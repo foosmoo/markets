@@ -15,10 +15,11 @@ ibp = "quant.ibp.btc_slicer:main"
 tvc = "clients.tvc.cli:main"
 markets-bot = "clients.slack_bot.cli:main"
 risk-metric = "quant.risk.cli:main"
+paradex-agent = "agents.paradex.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["paradex*", "clients*", "quant*"]
+include = ["paradex*", "clients*", "quant*", "agents*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
