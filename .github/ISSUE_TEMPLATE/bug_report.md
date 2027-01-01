@@ -2,7 +2,7 @@
 name: Bug report
 about: Report something that does not work as documented or expected
 title: ""
-labels: bug
+type: Bug
 assignees: ""
 ---
 

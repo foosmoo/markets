@@ -1,8 +1,8 @@
 ---
 name: Task
-about: Define a scoped change or feature with acceptance criteria
+about: Define a scoped story or task, usually under a Feature, with acceptance criteria
 title: ""
-labels: ""
+type: Task
 assignees: ""
 ---
 

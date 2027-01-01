@@ -63,6 +63,19 @@ Use quasi-STE (Simplified Technical English) for durable documentation under `do
 - **Keep tables compact.** Use short column and row headers without bolding every first-column label, and move longer parameter definitions into superscript legends below the table.
 - **Render math cleanly.** Use `$...$` inline and `$$...$$` display blocks for formulas. Escape literal currency dollar signs as `\$`. Avoid wrapping inline math directly inside parentheses (`($...$)`) or using backslash-punctuation spacing (`\,`, `\;`, `\!`), which GitHub Markdown parses before MathJax.
 
+## Issue types and labels
+
+Use native GitHub issue types and statuses. Do not use labels for workflow
+state or issue type.
+
+- Feature: a parent capability, equivalent to a Rally Feature. Keep child work under it with native sub-issues.
+- Task: scoped work under a Feature, equivalent to a Rally Story.
+- Bug: broken behavior or a regression, equivalent to a Rally Defect.
+- Use labels only for extra context and exceptions: documentation, dependencies, issue:blocked, pr:held and pr:do-not-merge.
+- Keep the legacy ready label until #90 moves the Slack build trigger to Todo status.
+
+See docs/specs/hygiene/label-scheme.md.
+
 ## Branching and merging
 
 Long-lived branches:
