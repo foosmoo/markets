@@ -137,10 +137,11 @@ Restart the bot after a config or code change:
 sudo systemctl restart markets-bot.service
 ```
 
-On start, the runner recovers queued, running and waiting jobs from the SQLite
-job store. An active OpenCode session is reattached when the adapter reference
-is still valid. A missing or unknown session is marked orphaned and the Slack
-thread is updated.
+On start, the runner recovers the active job, one that is running or waiting,
+from the SQLite job store. Its OpenCode session is reattached when the adapter
+reference is still valid. A missing or unknown session is marked orphaned and
+the Slack thread is updated. Queued jobs stay in the store. The worker starts
+the oldest one on its next pass when no job is active.
 
 To check a job after restart, run /markets job in #markets-bot and inspect the
 job thread. Restarting opencode.service interrupts active OpenCode sessions.
