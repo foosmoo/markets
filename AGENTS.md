@@ -15,8 +15,11 @@ A Python monorepo. Packages live under `src/` and their tests under
 - `src/quant/rebalance_arb/`: NDX rebalance flow scanner.
 - `src/quant/risk/`: Relative Risk Metric analysis (`risk-metric` CLI) with
   pluggable price sources (tvc / binance / yahoo / csv).
+- `src/agents/paradex/`: guarded CLI agent (`paradex-agent` CLI) built on
+  `pydantic-ai-slim[openrouter]` calling `paradex` workflows in-process.
 - `tests/paradex/`, `tests/clients/tvc/`, `tests/quant/ibp/`,
-  `tests/quant/rebalance_arb/`, `tests/quant/risk/`: their tests.
+  `tests/quant/rebalance_arb/`, `tests/quant/risk/`, `tests/agents/paradex/`:
+  their tests.
 
 At the root, `make install` creates `.venv` and installs the packages;
 `make test`, `make coverage` and `make e2e` aggregate the project targets. Each

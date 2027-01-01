@@ -14,6 +14,7 @@ Packages live under `src/` and their tests live under `tests/`. All tools follow
 | Quant | src/quant/ibp/ | ![ideation](docs/assets/badges/ideation.svg) | Binance BTCUSDT 5-minute session slicer (US, APAC, London, CME fixing) | [README](src/quant/ibp/README.md) · [Runbook](docs/runbooks/ibp-e2e.md) |
 | Quant | src/quant/rebalance_arb/ | ![ideation](docs/assets/badges/ideation.svg) | Nasdaq-100 quarterly rebalance flow and earnings collision scanner | [README](src/quant/rebalance_arb/README.md) · [Runbook](docs/runbooks/rebalance-arb-e2e.md) |
 | Quant | src/quant/risk/ | ![mature](docs/assets/badges/mature.svg) | Relative Risk Metric analysis with pluggable price sources (TradingView via tvc, Binance, Yahoo, CSV) | [README](src/quant/risk/README.md) · [Study](docs/quant/risk/v507-tuning-study.md) |
+| Agents | src/agents/paradex/ | ![building](docs/assets/badges/building.svg) | Guarded CLI agent for Paradex workflows on pydantic-ai-slim (OpenRouter and OpenAI-compatible) | [README](src/agents/paradex/README.md) · [Runbook](docs/runbooks/paradex-agent-e2e.md) |
 
 ## Module Maturity
 

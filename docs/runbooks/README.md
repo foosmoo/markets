@@ -16,6 +16,7 @@ tools are meant to be used. They complement the automated layers:
 | ibp | [ibp-e2e.md](ibp-e2e.md) | none (covered by the live test) |
 | rebalance-arb | [rebalance-arb-e2e.md](rebalance-arb-e2e.md) | none (covered by the live test) |
 | slack_bot | [slack-bot.md](slack-bot.md) | render systemd services from config, sync encrypted credentials and verify them |
+| paradex-agent | [paradex-agent-e2e.md](paradex-agent-e2e.md) | store OpenRouter API key in keyring and confirm resting testnet order |
 
 Run the offline suite before any of these; a red offline suite is cheaper to fix
 than a manual run.
