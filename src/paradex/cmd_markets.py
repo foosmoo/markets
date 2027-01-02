@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import math
 from datetime import datetime, timezone
 from typing import Any, Callable, Sequence
 
@@ -372,8 +373,8 @@ def cmd_klines(ctx: Context, args: argparse.Namespace) -> Output:
 def cmd_funding_data(ctx: Context, args: argparse.Namespace) -> Output:
     if args.limit <= 0:
         raise ValueError("--limit must be a positive integer")
-    if args.days <= 0:
-        raise ValueError("--days must be positive")
+    if not math.isfinite(args.days) or args.days <= 0:
+        raise ValueError("--days must be positive and finite")
     now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
     end_at = parse_time(args.end, now_ms)
     start_at = parse_time(args.start, end_at - int(args.days * 86_400_000))
@@ -410,8 +411,8 @@ def cmd_funding_data(ctx: Context, args: argparse.Namespace) -> Output:
 def cmd_trades(ctx: Context, args: argparse.Namespace) -> Output:
     if args.limit <= 0:
         raise ValueError("--limit must be a positive integer")
-    if args.days is not None and args.days <= 0:
-        raise ValueError("--days must be positive")
+    if args.days is not None and (not math.isfinite(args.days) or args.days <= 0):
+        raise ValueError("--days must be positive and finite")
     if args.start is not None and args.days is not None:
         raise ValueError("--start and --days cannot be used together")
 

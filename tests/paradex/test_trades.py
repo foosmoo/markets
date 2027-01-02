@@ -216,6 +216,17 @@ def test_trades_rejects_invalid_args(monkeypatch, capsys, argv):
     assert capsys.readouterr().err.strip()
 
 
+@pytest.mark.parametrize("command", ["trades", "funding-data"])
+@pytest.mark.parametrize("days", ["inf", "nan", "-inf"])
+def test_nonfinite_days_rejected_before_request(monkeypatch, capsys, command, days):
+    stub = StubTradesApi()
+    monkeypatch.setattr(cli, "make_public_client", lambda env, timeout: stub)
+
+    assert cli.main([command, "BTC-USD-PERP", f"--days={days}"]) == 1
+    assert stub.calls == []
+    assert "--days must be" in capsys.readouterr().err
+
+
 def test_trades_empty_results(monkeypatch, capsys):
     """tr-3: empty results return exit code 0 cleanly."""
     stub = StubTradesApi(pages=[{"results": [], "next": None}])
